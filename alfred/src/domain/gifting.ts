@@ -1,4 +1,5 @@
 // Gifts: Alfred finds options that fit the budget and the date; the user picks.
+import { inr } from '../core/util.ts';
 import type { Adjustment, CalendarEvent, Need, Person } from './schemas.ts';
 
 const DAY_MS = 86_400_000;
@@ -30,7 +31,7 @@ export function giftNeeds(people: Person[], occasions: CalendarEvent[]): { needs
     needs.push({
       id: `need_gift_${person.id}_${occasion.start}`, source: 'gift', item: person.interests[0] ?? 'gift',
       qty: 1, unit: 'pc', perishable: false, maxPrice: person.giftBudget, byDate: occasion.start,
-      reason: `${occasion.title} on ${shortDate(occasion.start)}; budget ₹${person.giftBudget}`,
+      reason: `${occasion.title} on ${shortDate(occasion.start)}; budget ${inr(person.giftBudget)}`,
     });
   }
   return { needs, adjustments };

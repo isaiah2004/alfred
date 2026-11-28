@@ -1,4 +1,4 @@
-import { round2 } from '../core/util.ts';
+import { inrExact, inrPer, round2 } from '../core/util.ts';
 import type { Candidate, Decision, Need, Option, TasteMemory } from './schemas.ts';
 
 export function packsFor(need: Need, c: Candidate): number {
@@ -24,21 +24,21 @@ export function decide(need: Need, candidates: Candidate[], memory: TasteMemory)
   if (!stock.length) return result('no_candidates', 'not available at any store this week');
   if (need.source === 'gift') {
     const choices = stock.filter((c) => need.maxPrice === undefined || option(c).price! <= need.maxPrice);
-    return result('gift_needs_you', `${choices.length} gift options fit the ₹${need.maxPrice ?? 'unlimited'} budget.`, undefined, true, choices);
+    return result('gift_needs_you', `${choices.length} gift options fit the ${need.maxPrice === undefined ? 'open' : inrExact(need.maxPrice)} budget.`, undefined, true, choices);
   }
   if (need.source === 'wishlist') {
     const cheapest = [...stock].sort((a, b) => a.price - b.price || a.storeId.localeCompare(b.storeId) || a.productId.localeCompare(b.productId))[0]!;
     return cheapest.price <= (need.maxPrice ?? -1)
-      ? result('wishlist_target', `₹${cheapest.price} meets your ₹${need.maxPrice} target.`, cheapest)
-      : result('wishlist_target', `above your target ₹${need.maxPrice ?? 'unset'} (now ₹${cheapest.price})`);
+      ? result('wishlist_target', `${inrExact(cheapest.price)} meets your ${inrExact(need.maxPrice!)} target.`, cheapest)
+      : result('wishlist_target', `above your target ${need.maxPrice === undefined ? 'unset' : inrExact(need.maxPrice)} (now ${inrExact(cheapest.price)})`);
   }
   const remembered = stock.find((c) => c.productId === memory[need.item]);
-  if (remembered) return result('remembered_pick', `Your previous pick costs ₹${option(remembered).price} for ${packsFor(need, remembered)} packs.`, remembered);
+  if (remembered) return result('remembered_pick', `Your previous pick costs ${inrExact(option(remembered).price!)} for ${packsFor(need, remembered)} packs.`, remembered);
   const first = stock[0]!;
-  if (stock.length === 1) return result('single_option', `1 in-stock option costs ₹${option(first).price}.`, first);
+  if (stock.length === 1) return result('single_option', `1 in-stock option costs ${inrExact(option(first).price!)}.`, first);
   const next = stock[1]!;
   if (unitPrice(first) < unitPrice(next) && unitPrice(first) <= unitPrice(next) * 0.85) {
-    return result('clear_unit_price_winner', `₹${unitPrice(first)} per ${first.unit} is at least 15% below ₹${unitPrice(next)}.`, first);
+    return result('clear_unit_price_winner', `${inrPer(unitPrice(first), first.unit)} is at least 15% below ${inrPer(unitPrice(next), next.unit)}.`, first);
   }
-  return result('taste_brand_choice', `${Math.min(3, stock.length)} brand options start at ₹${unitPrice(first)} per ${first.unit}.`, first, true);
+  return result('taste_brand_choice', `${Math.min(3, stock.length)} brand options start at ${inrPer(unitPrice(first), first.unit)}.`, first, true);
 }

@@ -20,7 +20,7 @@ test("Meera's birthday with the sample people produces one gift need with her bu
   const result = giftNeeds(people, [birthday]);
   assert.deepEqual(result, { adjustments: [], needs: [{
     id: 'need_gift_p_meera_2026-12-09', source: 'gift', item: 'running', qty: 1, unit: 'pc', perishable: false,
-    maxPrice: 3000, byDate: '2026-12-09', reason: "Meera's birthday on Wed 9 Dec; budget ₹3000",
+    maxPrice: 3000, byDate: '2026-12-09', reason: "Meera's birthday on Wed 9 Dec; budget ₹3,000",
   }] });
   assert.deepEqual(Need.parse(result.needs[0]), result.needs[0]);
 });

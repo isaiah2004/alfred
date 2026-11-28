@@ -227,6 +227,18 @@ export class Db {
     return row ? JSON.parse(row.json) : undefined;
   }
 
+  /** The newest Sunday (non mid-week) session, so a mid-week top-up never hides it. */
+  latestWeekSession(): unknown {
+    const row = this.get<{ json: string }>("SELECT json FROM week_sessions WHERE id NOT LIKE 'mid~_%' ESCAPE '~' ORDER BY updated_at DESC, rowid DESC LIMIT 1");
+    return row ? JSON.parse(row.json) : undefined;
+  }
+
+  /** The newest mid-week sessions in any state, newest first. */
+  recentMidweekSessions(limit: number): unknown[] {
+    return this.all<{ json: string }>("SELECT json FROM week_sessions WHERE id LIKE 'mid~_%' ESCAPE '~' ORDER BY updated_at DESC, rowid DESC LIMIT ?", limit)
+      .map((r) => JSON.parse(r.json));
+  }
+
   /** Mid-week sessions still waiting for the user, newest first; callers parse each one. */
   pendingMidweekSessions(): unknown[] {
     return this.all<{ json: string }>(
