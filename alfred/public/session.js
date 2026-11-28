@@ -19,7 +19,7 @@ const money = (n) => RUPEES.format(n);
 const storeName = (id) => STORES[id] ?? id;
 const words = (id) => id.replaceAll('_', ' ');
 const total = (carts) => carts.reduce((sum, c) => sum + c.total, 0);
-const staleStores = (s) => s.results.filter((r) => r.status === 'needs_reapproval').map((r) => r.storeId);
+const resultFor = (s, storeId) => s.results.find((r) => r.storeId === storeId);
 
 function el(tag, props, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -49,7 +49,7 @@ function choiceCard(s, d) {
     const chosen = o.id === d.chosenId;
     const meta = [o.storeId && storeName(o.storeId), o.price !== undefined && money(o.price),
       chosen && (d.status === 'pending' ? 'Suggested' : 'Your pick')].filter(Boolean).join(' · ');
-    const node = button(`${d.id} ${o.id}`, 'option', () => act('pick', { decisionId: d.id, optionId: o.id }),
+    const node = button(`${d.id} ${o.id}`, 'option', () => chosen || act('pick', { decisionId: d.id, optionId: o.id }),
       text('span', o.label), text('small', meta));
     node.setAttribute('aria-pressed', String(chosen));
     node.disabled = busy || s.status !== 'ready';
@@ -60,7 +60,7 @@ function choiceCard(s, d) {
   group.setAttribute('aria-label', words(d.topic));
   return el('article', { className: 'card' },
     text('h3', words(d.topic)), text('p', d.reason),
-    !d.chosenId && text('p', 'Nothing picked yet.', 'note'), group);
+    !d.chosenId && text('p', d.options.length ? 'Nothing picked yet.' : 'There is nothing to choose from.', 'note'), group);
 }
 
 function storeCard(cart, result) {
@@ -93,26 +93,35 @@ function decidedList(s) {
 }
 
 function approval(s) {
-  const stale = staleStores(s);
-  const carts = stale.length ? s.carts.filter((c) => stale.includes(c.storeId)) : s.carts;
-  const waiting = s.decisions.filter((d) => d.status === 'pending').length;
-  const open = s.status !== 'killed' && (stale.length > 0 || s.status === 'ready' || s.status === 'approved');
+  // Approving covers every cart that has not been submitted, which is also what a retry re-asks.
+  const left = s.carts.filter((c) => c.lines.length && resultFor(s, c.storeId)?.status !== 'submitted');
+  const again = left.map((c) => resultFor(s, c.storeId)).filter((r) => r?.status === 'needs_reapproval' || r?.status === 'failed');
+  const stale = again.some((r) => r.status === 'needs_reapproval');
+  const tastes = s.decisions.filter((d) => d.kind === 'taste' && d.status === 'pending');
+  const missing = tastes.filter((d) => d.chosenId === undefined).map((d) => words(d.topic));
+  const open = ['ready', 'approved', 'partial', 'failed'].includes(s.status) && left.length > 0;
+
   let note = '';
   if (s.status === 'killed') note = 'Stopped by the kill switch.';
-  else if (stale.length) note = 'A cart changed after you approved it. Check it above, then approve it again.';
   else if (s.status === 'draft') note = 'Alfred is still preparing this week.';
+  else if (!open && !s.results.length) note = 'Nothing to order this week.';
   else if (!open) {
-    note = s.results.length && s.results.every((r) => r.status === 'submitted')
+    note = s.results.every((r) => r.status === 'submitted')
       ? 'All orders are placed.' : 'Finished. Check the result for each store above.';
-  } else if (waiting) note = `${waiting} ${waiting === 1 ? 'choice is' : 'choices are'} still open above.`;
+  } else if (missing.length) note = `Pick an option for ${missing.join(' and ')} before approving.`;
+  else if (stale) note = 'A store cart no longer matches what you approved. Check the reason above, then approve again.';
+  else if (again.length) note = 'Not every order went through. The reason is shown under the store.';
+  else if (tastes.length) note = 'Approving accepts the suggested picks above.';
 
   const status = text('p', note, 'note');
   if (!open) Object.assign(status, { tabIndex: -1 }).dataset.key = 'approve'; // keeps focus after the button goes
   status.setAttribute('role', 'status');
-  const label = stale.length ? `Re-approve ${stale.map(storeName).join(' and ')}` : 'Approve all';
+  const names = again.map((r) => storeName(r.storeId)).join(' and ');
+  let label = 'Approve all';
+  if (again.length) label = stale ? `Re-approve ${names}` : `Try ${names} again`;
   const approve = open && button('approve', 'primary', () => act('approve', { comboHash: s.comboHash }),
-    busy ? 'Working…' : `${label} · ${money(total(carts))}`);
-  if (approve) approve.disabled = busy || !carts.some((c) => c.lines.length);
+    busy ? 'Working…' : `${label} · ${money(total(left))}`);
+  if (approve) approve.disabled = busy || missing.length > 0;
   const alert = error && text('p', error, 'error');
   if (alert) alert.setAttribute('role', 'alert');
   return el('div', { className: 'approval card' }, alert, status, approve);
@@ -127,7 +136,7 @@ function view(s) {
     tastes.length && text('h2', 'Decide'),
     ...tastes.map((d) => choiceCard(s, d)),
     s.carts.length && text('h2', 'Your carts'),
-    ...s.carts.map((c) => storeCard(c, s.results.find((r) => r.storeId === c.storeId))),
+    ...s.carts.map((c) => storeCard(c, resultFor(s, c.storeId))),
     decidedList(s),
     approval(s),
   ].filter(Boolean);

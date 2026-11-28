@@ -27,8 +27,10 @@ All three answer `{ session }` (`GET` answers `{ session: null }` when there is 
 - Taste decisions as "Decide" cards; the suggested option is pre-selected and a pick is posted.
 - One section per store cart with lines, total and, after submit, its result.
 - Collapsible "Decided for you": rule decisions and adjustments, each with rule tag and reason.
-- One primary button: "Approve all" with the combo total; "Re-approve <store>" when a store is
-  `needs_reapproval`. Disabled while a request is in flight.
+- One primary button: "Approve all" with the total still to be ordered; "Re-approve <store>" when a
+  store is `needs_reapproval`, "Try <store> again" when one failed. Disabled while a request is in
+  flight and while a taste decision has no pick (checkout would refuse).
+- The shell's own `#session` summary in `public/app.js` is removed so it cannot overwrite the page.
 - Store, product and reason text is set with `textContent` only.
 
 ## Owned files
