@@ -1,6 +1,7 @@
 // Small building blocks for the phone pages. Server text only ever becomes text nodes.
 import { el } from './api.js';
-import { money, plural, storeName, words } from './format.js';
+import { day, money, plural, storeName, words } from './format.js';
+import { resultFor } from './mobile-model.js';
 
 const ICONS = {
   total: 'M3 7h18v12H3zM3 11h18M7 15h4',
@@ -10,6 +11,12 @@ const ICONS = {
   arrow: 'M4 12h15M13 6l6 6-6 6',
   back: 'M15 5l-7 7 7 7',
   spark: 'M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z',
+  home: 'M4 11l8-7 8 7v9H4z',
+  list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
+  pulse: 'M3 12h4l3-7 4 14 3-7h4',
+  shield: 'M12 3l8 3v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z',
+  power: 'M12 3v9M7 6.5a8 8 0 1 0 10 0',
+  play: 'M8 5l11 7-11 7z',
 };
 
 export function icon(name) {
@@ -54,8 +61,8 @@ export const steps = (title, rows) => div('card steps', div('steps-title', title
   span(`tick ${r.state}`, r.state === 'done' && icon('check'), r.state === 'bad' && '!'),
   span('', r.title, r.note && el('small', {}, r.note))))));
 
-/** Some server sentences print bare rupees (₹1299); show them like every other price. */
-export const tidy = (text) => text.replace(/₹(\d+(?:\.\d+)?)(?![\d.]|,\d)/g, (_, n) => money(Number(n))).replace(/\b1 packs\b/g, plural(1, 'pack'));
+/** Some server sentences print bare rupees (₹1299) or timestamps; show them like everywhere else. */
+export const tidy = (text) => text.replace(/\b\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d\d:\d\d)/g, day).replace(/₹(\d+(?:\.\d+)?)(?!\d|[.,]\d)/g, (_, n) => money(Number(n))).replace(/\b1 packs\b/g, plural(1, 'pack'));
 
 export const topic = (id) => words(id).replace(/^./, (c) => c.toUpperCase());
 export const sum = (carts) => carts.reduce((total, c) => total + c.total, 0);
@@ -68,3 +75,15 @@ export function decided(s) {
   const changes = s.adjustments.map((a) => ({ state: 'done', title: topic(a.rule), note: [words(s.needs.find((n) => n.id === a.needId)?.item ?? ''), tidy(a.reason)].filter(Boolean).join(': ') }));
   return [rules.length > 0 && steps('Settled by rule', rules), changes.length > 0 && steps('Changed for your week', changes)];
 }
+
+export const BADGES = { submitted: ['ok', 'Ordered'], handed_off: ['pick', 'Ready to pay'], failed: ['bad', 'Failed'], needs_reapproval: ['warn', 'Approve again'], pending: ['', 'Pending'] };
+
+/** One row per store: what is in the cart and, after approval, what happened to it. */
+export const storeRows = (s) => s.carts.filter((c) => c.lines.length || resultFor(s, c.storeId)).map((c) => {
+  const r = resultFor(s, c.storeId);
+  const [tone, label] = r ? (Object.hasOwn(BADGES, r.status) ? BADGES[r.status] : ['', topic(r.status)]) : ['', 'In cart'];
+  return div('card row', thumb(c.storeId),
+    div('grow', el('strong', {}, `${storeName(c.storeId)} · ${plural(c.lines.length, 'item')}`),
+      el('small', {}, r?.orderId ? `Order ${r.orderId}` : r?.detail ? tidy(words(r.detail)) : c.lines.map((l) => l.name).join(', '))),
+    div('end', el('b', { className: 'price num' }, money(c.total)), chip(tone, label)));
+});
