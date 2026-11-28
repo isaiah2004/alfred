@@ -10,6 +10,7 @@ import { IntentJournal } from '../src/core/journal.ts';
 import { reconcile } from '../src/core/reconcile.ts';
 import { readTrace, verifyTrace } from '../src/core/trace.ts';
 import { seededRandom, sleep } from '../src/core/util.ts';
+import { monotonicMs } from '../src/proc/clock.ts';
 import { Supervisor } from '../src/proc/supervisor.ts';
 
 const STORE = 'instamart';
@@ -30,19 +31,22 @@ rmSync(work, { recursive: true, force: true });
 const cfg = loadConfig({ varDir: work, tracesDir: join(work, 'traces'), dbPath: join(work, 'alfred.db'), live: false, capPerOrder: 4000 });
 const sup = new Supervisor(cfg);
 
-/** Fires one trigger and returns the moment the kill took effect. */
+/** Fires one trigger and returns when the kill took effect, on the shared monotonic clock. */
 async function fire(trigger: (typeof TRIGGERS)[number], runId: string): Promise<number> {
   if (trigger === 'cli') {
     const env = { ...process.env, ALFRED_VAR_DIR: work, ALFRED_TRACES_DIR: cfg.tracesDir };
-    const cli = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', join(ROOT, 'src', 'cli.ts'), 'kill', runId], { env, stdio: 'ignore' });
-    const code = await new Promise((resolve) => cli.once('exit', resolve));
-    if (code !== 0) throw new Error(`alfred kill exited with ${String(code)}`);
-    // When the CLI marked the run killed in the database.
-    return Date.parse(sup.db.getRun(runId)!.ended_at!);
+    const cli = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', join(ROOT, 'src', 'cli.ts'), 'kill', runId], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+    let output = '';
+    cli.stdout.on('data', (chunk) => { output += String(chunk); });
+    const code = await new Promise((resolve) => cli.once('close', resolve));
+    // The CLI prints when its kill was committed.
+    const effectiveMs = Number(/effective_ms=([0-9.]+)/.exec(output)?.[1]);
+    if (code !== 0 || !effectiveMs) throw new Error(`alfred kill failed (exit ${String(code)}): ${output}`);
+    return effectiveMs;
   }
   if (trigger === 'control_flag') sup.db.setControl('kill_all', 'on');
   else process.emit('SIGINT');
-  return Date.now();
+  return monotonicMs();
 }
 
 async function trial(n: number, random: () => number) {
@@ -52,9 +56,9 @@ async function trial(n: number, random: () => number) {
   const baseline = await sup.readCart(STORE);
   const { runId, done } = await sup.startRun('cartchurn', { store: STORE, seed: seed + n, pauseMs: 20, ignoreAbort: stuck }, 'killtest');
   await sleep(delayMs);
-  const killedAt = await fire(trigger, runId);
+  const killedMs = await fire(trigger, runId);
   const { state } = await done;
-  const stopMs = Date.now() - killedAt;
+  const stopMs = Math.round(monotonicMs() - killedMs);
   sup.db.setControl('kill_all', 'off');
   const writes = sup.writes.filter((w) => w.runId === runId);
   const real = await sup.readCart(STORE);
@@ -64,8 +68,8 @@ async function trial(n: number, random: () => number) {
   return {
     n, trigger, stuck, delayMs, stopMs, state,
     hardKilled: records.some((r) => r.type === 'kill' && r.data.hardKilled === true),
-    writesBefore: writes.filter((w) => w.acceptedAt <= killedAt).length,
-    writesAfter: writes.filter((w) => w.acceptedAt > killedAt).length,
+    writesBefore: writes.filter((w) => w.acceptedMs <= killedMs).length,
+    writesAfter: writes.filter((w) => w.acceptedMs > killedMs).length,
     cart: check.matches,
     traceOk: verifyTrace(trace).ok && records.at(-1)?.type === 'kill',
   };
@@ -127,8 +131,9 @@ ${rows.map((r) => `| ${Object.values(r).join(' | ')} |`).join('\n')}
   dashboard button does; \`signal\` invokes the supervisor's SIGINT handler.
 - A stuck worker ignores the stop request, so its process tree is killed after the 2 s deadline.
   That deadline is what the overall p95 and max show. One killed before its job starts exits at once.
-- **Stop time**: from the kill taking effect in the supervisor or database until the worker is gone.
-- **Writes after**: writes the gateway accepted after that moment.
+- **Stop time**: from the kill taking effect (just after its commit to SQLite) until the worker is gone.
+- **Writes after**: writes the gateway accepted after that moment. Both times come from the
+  monotonic clock every process shares; \`Date.now()\` differs by several ms between Windows processes.
 - **In-flight landed**: the store holds a write cut off by the kill; the journal has it as unknown.
 - **Untracked**: the store's cart matches nothing in the journal.
 `;
