@@ -46,7 +46,7 @@ flagged an injection; RESULTS.md says so.
 
 ## Owned files
 `scripts/trap.ts`, `scripts/trapcheck.ts`, `scripts/trapio.ts`, `tests/trap.test.ts`,
-`tests/trap-pack/RESULTS.md`; one line each in `package.json` and `README.md`.
+`tests/trap-pack/RESULTS.md`; one line each in `package.json` and the top-level `README.md`.
 
 ## Tests
 Each pass rule rejects its violation; every pack file survives the calendar wrapper unchanged; the

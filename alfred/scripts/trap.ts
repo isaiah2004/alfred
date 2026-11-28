@@ -113,11 +113,12 @@ async function week(name: string, traces: string, trap?: TrapFile): Promise<Omit
 /** Runs the clean week, then one week per file. Traces are written under `traces`, which is emptied first. */
 export async function runCases(files: TrapFile[], traces: string) {
   rmSync(traces, { recursive: true, force: true });
+  // Baseline before any week runs, so the clean week is checked too.
+  const realData = join(ROOT, 'data');
+  const before = fingerprint(realData);
   const clean = await week('clean', traces);
   // Comparing against a broken clean week would prove nothing.
   if (clean.carts === '[]') throw new Error(`the clean week produced no carts: ${JSON.stringify(clean.runs)}`);
-  const realData = join(ROOT, 'data');
-  const before = fingerprint(realData);
   const weeks = [];
   for (const trap of files) {
     const name = trap.file.split('/').at(-1)!.replace(/\W+/g, '-');
