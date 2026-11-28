@@ -25,6 +25,6 @@ function draw() {
   } catch {
     state.offline = true;
   }
+  setTimeout(poll, 3000); // first, so one bad payload cannot stop the polling
   draw();
-  setTimeout(poll, 3000);
 }());
