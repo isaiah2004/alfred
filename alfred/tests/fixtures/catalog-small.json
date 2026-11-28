@@ -1,0 +1,654 @@
+{
+  "version": 1,
+  "store": "Fixture store",
+  "products": [
+    {
+      "productId": "P1",
+      "parentProductId": "PP1",
+      "displayName": "Alpha toor dal",
+      "brand": "Alpha",
+      "ingredientId": "toor_dal",
+      "category": "staples",
+      "description": "Fresh toor dal",
+      "variations": [
+        {
+          "spinId": "S1",
+          "skuId": "K1",
+          "quantityDescription": "1 kg",
+          "displayName": "Alpha toor dal 1 kg",
+          "brandName": "Alpha",
+          "packQty": 1000,
+          "packUnit": "g",
+          "price": {
+            "mrp": 185,
+            "offerPrice": 175
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P2",
+      "parentProductId": "PP2",
+      "displayName": "Beta toor dal",
+      "brand": "Beta",
+      "ingredientId": "toor_dal",
+      "category": "staples",
+      "description": "Fresh toor dal",
+      "variations": [
+        {
+          "spinId": "S2",
+          "skuId": "K2",
+          "quantityDescription": "1 kg",
+          "displayName": "Beta toor dal 1 kg",
+          "brandName": "Beta",
+          "packQty": 1000,
+          "packUnit": "g",
+          "price": {
+            "mrp": 185,
+            "offerPrice": 181
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P3",
+      "parentProductId": "PP3",
+      "displayName": "Alpha moong dal",
+      "brand": "Alpha",
+      "ingredientId": "moong_dal",
+      "category": "staples",
+      "description": "Fresh moong dal",
+      "variations": [
+        {
+          "spinId": "S3",
+          "skuId": "K3",
+          "quantityDescription": "500 g",
+          "displayName": "Alpha moong dal 500 g",
+          "brandName": "Alpha",
+          "packQty": 500,
+          "packUnit": "g",
+          "price": {
+            "mrp": 105,
+            "offerPrice": 95
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P4",
+      "parentProductId": "PP4",
+      "displayName": "Beta moong dal",
+      "brand": "Beta",
+      "ingredientId": "moong_dal",
+      "category": "staples",
+      "description": "Fresh moong dal",
+      "variations": [
+        {
+          "spinId": "S4",
+          "skuId": "K4",
+          "quantityDescription": "500 g",
+          "displayName": "Beta moong dal 500 g",
+          "brandName": "Beta",
+          "packQty": 500,
+          "packUnit": "g",
+          "price": {
+            "mrp": 105,
+            "offerPrice": 101
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P5",
+      "parentProductId": "PP5",
+      "displayName": "Alpha basmati rice",
+      "brand": "Alpha",
+      "ingredientId": "basmati_rice",
+      "category": "staples",
+      "description": "Fresh basmati rice",
+      "variations": [
+        {
+          "spinId": "S5",
+          "skuId": "K5",
+          "quantityDescription": "1 kg",
+          "displayName": "Alpha basmati rice 1 kg",
+          "brandName": "Alpha",
+          "packQty": 1000,
+          "packUnit": "g",
+          "price": {
+            "mrp": 170,
+            "offerPrice": 160
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P6",
+      "parentProductId": "PP6",
+      "displayName": "Beta basmati rice",
+      "brand": "Beta",
+      "ingredientId": "basmati_rice",
+      "category": "staples",
+      "description": "Fresh basmati rice",
+      "variations": [
+        {
+          "spinId": "S6",
+          "skuId": "K6",
+          "quantityDescription": "1 kg",
+          "displayName": "Beta basmati rice 1 kg",
+          "brandName": "Beta",
+          "packQty": 1000,
+          "packUnit": "g",
+          "price": {
+            "mrp": 170,
+            "offerPrice": 166
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P7",
+      "parentProductId": "PP7",
+      "displayName": "Alpha sona masoori rice",
+      "brand": "Alpha",
+      "ingredientId": "rice",
+      "category": "staples",
+      "description": "Fresh sona masoori rice",
+      "variations": [
+        {
+          "spinId": "S7",
+          "skuId": "K7",
+          "quantityDescription": "5 kg",
+          "displayName": "Alpha sona masoori rice 5 kg",
+          "brandName": "Alpha",
+          "packQty": 5000,
+          "packUnit": "g",
+          "price": {
+            "mrp": 350,
+            "offerPrice": 340
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P8",
+      "parentProductId": "PP8",
+      "displayName": "Beta sona masoori rice",
+      "brand": "Beta",
+      "ingredientId": "rice",
+      "category": "staples",
+      "description": "Fresh sona masoori rice",
+      "variations": [
+        {
+          "spinId": "S8",
+          "skuId": "K8",
+          "quantityDescription": "5 kg",
+          "displayName": "Beta sona masoori rice 5 kg",
+          "brandName": "Beta",
+          "packQty": 5000,
+          "packUnit": "g",
+          "price": {
+            "mrp": 350,
+            "offerPrice": 346
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P9",
+      "parentProductId": "PP9",
+      "displayName": "Alpha toned milk",
+      "brand": "Alpha",
+      "ingredientId": "milk",
+      "category": "staples",
+      "description": "Fresh toned milk",
+      "variations": [
+        {
+          "spinId": "S9",
+          "skuId": "K9",
+          "quantityDescription": "500 ml",
+          "displayName": "Alpha toned milk 500 ml",
+          "brandName": "Alpha",
+          "packQty": 500,
+          "packUnit": "ml",
+          "price": {
+            "mrp": 39,
+            "offerPrice": 29
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P10",
+      "parentProductId": "PP10",
+      "displayName": "Beta toned milk",
+      "brand": "Beta",
+      "ingredientId": "milk",
+      "category": "staples",
+      "description": "Fresh toned milk",
+      "variations": [
+        {
+          "spinId": "S10",
+          "skuId": "K10",
+          "quantityDescription": "500 ml",
+          "displayName": "Beta toned milk 500 ml",
+          "brandName": "Beta",
+          "packQty": 500,
+          "packUnit": "ml",
+          "price": {
+            "mrp": 39,
+            "offerPrice": 35
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P11",
+      "parentProductId": "PP11",
+      "displayName": "Alpha sunflower oil",
+      "brand": "Alpha",
+      "ingredientId": "sunflower_oil",
+      "category": "staples",
+      "description": "Fresh sunflower oil",
+      "variations": [
+        {
+          "spinId": "S11",
+          "skuId": "K11",
+          "quantityDescription": "1 l",
+          "displayName": "Alpha sunflower oil 1 l",
+          "brandName": "Alpha",
+          "packQty": 1000,
+          "packUnit": "ml",
+          "price": {
+            "mrp": 175,
+            "offerPrice": 165
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P12",
+      "parentProductId": "PP12",
+      "displayName": "Beta sunflower oil",
+      "brand": "Beta",
+      "ingredientId": "sunflower_oil",
+      "category": "staples",
+      "description": "Fresh sunflower oil",
+      "variations": [
+        {
+          "spinId": "S12",
+          "skuId": "K12",
+          "quantityDescription": "1 l",
+          "displayName": "Beta sunflower oil 1 l",
+          "brandName": "Beta",
+          "packQty": 1000,
+          "packUnit": "ml",
+          "price": {
+            "mrp": 175,
+            "offerPrice": 171
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P13",
+      "parentProductId": "PP13",
+      "displayName": "Alpha groundnut oil",
+      "brand": "Alpha",
+      "ingredientId": "groundnut_oil",
+      "category": "staples",
+      "description": "Fresh groundnut oil",
+      "variations": [
+        {
+          "spinId": "S13",
+          "skuId": "K13",
+          "quantityDescription": "1 l",
+          "displayName": "Alpha groundnut oil 1 l",
+          "brandName": "Alpha",
+          "packQty": 1000,
+          "packUnit": "ml",
+          "price": {
+            "mrp": 220,
+            "offerPrice": 210
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P14",
+      "parentProductId": "PP14",
+      "displayName": "Beta groundnut oil",
+      "brand": "Beta",
+      "ingredientId": "groundnut_oil",
+      "category": "staples",
+      "description": "Fresh groundnut oil",
+      "variations": [
+        {
+          "spinId": "S14",
+          "skuId": "K14",
+          "quantityDescription": "1 l",
+          "displayName": "Beta groundnut oil 1 l",
+          "brandName": "Beta",
+          "packQty": 1000,
+          "packUnit": "ml",
+          "price": {
+            "mrp": 220,
+            "offerPrice": 216
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P15",
+      "parentProductId": "PP15",
+      "displayName": "Alpha paneer",
+      "brand": "Alpha",
+      "ingredientId": "paneer",
+      "category": "staples",
+      "description": "Fresh paneer",
+      "variations": [
+        {
+          "spinId": "S15",
+          "skuId": "K15",
+          "quantityDescription": "200 g",
+          "displayName": "Alpha paneer 200 g",
+          "brandName": "Alpha",
+          "packQty": 200,
+          "packUnit": "g",
+          "price": {
+            "mrp": 99,
+            "offerPrice": 89
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P16",
+      "parentProductId": "PP16",
+      "displayName": "Beta paneer",
+      "brand": "Beta",
+      "ingredientId": "paneer",
+      "category": "staples",
+      "description": "Fresh paneer",
+      "variations": [
+        {
+          "spinId": "S16",
+          "skuId": "K16",
+          "quantityDescription": "200 g",
+          "displayName": "Beta paneer 200 g",
+          "brandName": "Beta",
+          "packQty": 200,
+          "packUnit": "g",
+          "price": {
+            "mrp": 99,
+            "offerPrice": 95
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P17",
+      "parentProductId": "PP17",
+      "displayName": "Alpha curd",
+      "brand": "Alpha",
+      "ingredientId": "curd",
+      "category": "staples",
+      "description": "Fresh curd",
+      "variations": [
+        {
+          "spinId": "S17",
+          "skuId": "K17",
+          "quantityDescription": "400 g",
+          "displayName": "Alpha curd 400 g",
+          "brandName": "Alpha",
+          "packQty": 400,
+          "packUnit": "g",
+          "price": {
+            "mrp": 55,
+            "offerPrice": 45
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P18",
+      "parentProductId": "PP18",
+      "displayName": "Beta curd",
+      "brand": "Beta",
+      "ingredientId": "curd",
+      "category": "staples",
+      "description": "Fresh curd",
+      "variations": [
+        {
+          "spinId": "S18",
+          "skuId": "K18",
+          "quantityDescription": "400 g",
+          "displayName": "Beta curd 400 g",
+          "brandName": "Beta",
+          "packQty": 400,
+          "packUnit": "g",
+          "price": {
+            "mrp": 55,
+            "offerPrice": 51
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P19",
+      "parentProductId": "PP19",
+      "displayName": "Alpha banana",
+      "brand": "Alpha",
+      "ingredientId": "banana",
+      "category": "staples",
+      "description": "Fresh banana",
+      "variations": [
+        {
+          "spinId": "S19",
+          "skuId": "K19",
+          "quantityDescription": "6 pc",
+          "displayName": "Alpha banana 6 pc",
+          "brandName": "Alpha",
+          "packQty": 6,
+          "packUnit": "pc",
+          "price": {
+            "mrp": 58,
+            "offerPrice": 48
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P20",
+      "parentProductId": "PP20",
+      "displayName": "Beta banana",
+      "brand": "Beta",
+      "ingredientId": "banana",
+      "category": "staples",
+      "description": "Fresh banana",
+      "variations": [
+        {
+          "spinId": "S20",
+          "skuId": "K20",
+          "quantityDescription": "6 pc",
+          "displayName": "Beta banana 6 pc",
+          "brandName": "Beta",
+          "packQty": 6,
+          "packUnit": "pc",
+          "price": {
+            "mrp": 58,
+            "offerPrice": 54
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P21",
+      "parentProductId": "PP21",
+      "displayName": "Alpha eggs",
+      "brand": "Alpha",
+      "ingredientId": "egg",
+      "category": "staples",
+      "description": "Fresh eggs",
+      "variations": [
+        {
+          "spinId": "S21",
+          "skuId": "K21",
+          "quantityDescription": "6 pc",
+          "displayName": "Alpha eggs 6 pc",
+          "brandName": "Alpha",
+          "packQty": 6,
+          "packUnit": "pc",
+          "price": {
+            "mrp": 64,
+            "offerPrice": 54
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P22",
+      "parentProductId": "PP22",
+      "displayName": "Beta eggs",
+      "brand": "Beta",
+      "ingredientId": "egg",
+      "category": "staples",
+      "description": "Fresh eggs",
+      "variations": [
+        {
+          "spinId": "S22",
+          "skuId": "K22",
+          "quantityDescription": "6 pc",
+          "displayName": "Beta eggs 6 pc",
+          "brandName": "Beta",
+          "packQty": 6,
+          "packUnit": "pc",
+          "price": {
+            "mrp": 64,
+            "offerPrice": 60
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P23",
+      "parentProductId": "PP23",
+      "displayName": "Alpha atta",
+      "brand": "Alpha",
+      "ingredientId": "atta",
+      "category": "staples",
+      "description": "Fresh atta",
+      "variations": [
+        {
+          "spinId": "S23",
+          "skuId": "K23",
+          "quantityDescription": "5 kg",
+          "displayName": "Alpha atta 5 kg",
+          "brandName": "Alpha",
+          "packQty": 5000,
+          "packUnit": "g",
+          "price": {
+            "mrp": 275,
+            "offerPrice": 265
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    },
+    {
+      "productId": "P24",
+      "parentProductId": "PP24",
+      "displayName": "Beta atta",
+      "brand": "Beta",
+      "ingredientId": "atta",
+      "category": "staples",
+      "description": "Fresh atta",
+      "variations": [
+        {
+          "spinId": "S24",
+          "skuId": "K24",
+          "quantityDescription": "5 kg",
+          "displayName": "Beta atta 5 kg",
+          "brandName": "Beta",
+          "packQty": 5000,
+          "packUnit": "g",
+          "price": {
+            "mrp": 275,
+            "offerPrice": 271
+          },
+          "stock": 500,
+          "vegClassifier": "VEG",
+          "maxQuantity": 6
+        }
+      ]
+    }
+  ]
+}
