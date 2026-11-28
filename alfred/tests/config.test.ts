@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { apiKeyFor, detectProvider, tokenPriceOverride } from '../src/config.ts';
+import { tokenPrices } from '../src/proc/model.ts';
 
 const VARS = ['ALFRED_PROVIDER', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY', 'OPENROUTER_API_KEY', 'ALFRED_PRICE_IN_PER_MTOK', 'ALFRED_PRICE_OUT_PER_MTOK'];
 
@@ -30,4 +31,16 @@ test('a token price override needs both prices, each positive', () => {
   withEnv({ ALFRED_PRICE_IN_PER_MTOK: '0.1' }, () => assert.equal(tokenPriceOverride(), undefined));
   withEnv({ ALFRED_PRICE_IN_PER_MTOK: '0.1', ALFRED_PRICE_OUT_PER_MTOK: '-1' }, () => assert.equal(tokenPriceOverride(), undefined));
   withEnv({ ALFRED_PRICE_IN_PER_MTOK: '0.1', ALFRED_PRICE_OUT_PER_MTOK: '0.4' }, () => assert.deepEqual(tokenPriceOverride(), [0.1, 0.4]));
+});
+
+test('a known OpenRouter model is costed at its price, an unknown one at the high default', () => {
+  withEnv({}, () => {
+    assert.deepEqual(tokenPrices('openrouter', 'google/gemini-2.5-flash-lite'), [0.1, 0.4]);
+    assert.deepEqual(tokenPrices('openrouter', 'particle-ai/particle-1:free'), [0, 0]);
+    assert.deepEqual(tokenPrices('openrouter', 'some/unlisted-model'), [3, 15]);
+    assert.deepEqual(tokenPrices('google', 'google/gemini-2.5-flash-lite'), [0.3, 2.5]);
+  });
+  withEnv({ ALFRED_PRICE_IN_PER_MTOK: '1', ALFRED_PRICE_OUT_PER_MTOK: '2' }, () => {
+    assert.deepEqual(tokenPrices('openrouter', 'google/gemini-2.5-flash-lite'), [1, 2]);
+  });
 });
