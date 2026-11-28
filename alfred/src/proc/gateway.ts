@@ -6,6 +6,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
+import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
@@ -33,8 +34,21 @@ export interface GatewayOptions {
   approvalSecret: Buffer;
   /** Tests start a fake store with this in place of the built-in mocks. */
   startMock?: StartMock;
+  /** Called when a write is accepted and again when it finishes. */
+  onWrite?: (record: WriteRecord) => void;
   now?: () => number;
 }
+
+/** IPC between the supervisor and the gateway process. */
+export type GatewayCommand =
+  | { type: 'init'; approvalSecret: string; options: Pick<GatewayOptions, 'storesPath' | 'dbPath' | 'varDir' | 'live'> }
+  | { type: 'grant'; reqId: string; runId: string; capability: string }
+  | { type: 'revoke'; reqId: string; target: string };
+export type GatewayEvent =
+  | { kind: 'ready'; port: number }
+  | { kind: 'failed'; message: string }
+  | { kind: 'ack'; reqId: string }
+  | { kind: 'write'; record: WriteRecord };
 
 /** One write or checkout the gateway let through. */
 export interface WriteRecord { id: number; runId: string; tool: string; acceptedAt: number; finishedAt?: number; ok?: boolean }
@@ -190,6 +204,7 @@ export class Gateway {
     }
     const record: WriteRecord = { id: this.writes.length + 1, runId, tool, acceptedAt: (this.o.now ?? Date.now)() };
     this.writes.push(record);
+    this.o.onWrite?.(record);
     try {
       const result = await send(spec.tool, args);
       record.ok = true;
@@ -199,6 +214,7 @@ export class Gateway {
       throw e;
     } finally {
       record.finishedAt = (this.o.now ?? Date.now)();
+      this.o.onWrite?.(record);
     }
   }
 
@@ -222,3 +238,28 @@ export class Gateway {
     return client;
   }
 }
+
+/** Process entrypoint: the supervisor drives the gateway over IPC. */
+function serve(): void {
+  const send = (event: GatewayEvent) => { if (process.connected) process.send?.(event); };
+  let gateway: Gateway | undefined;
+  process.on('SIGINT', () => { /* the supervisor decides when to stop, and needs the gateway to revoke leases */ });
+  process.on('disconnect', () => process.exit(0));
+  process.on('message', async (m: GatewayCommand) => {
+    if (m.type === 'init') {
+      try {
+        gateway = new Gateway({ ...m.options, approvalSecret: Buffer.from(m.approvalSecret, 'hex'), onWrite: (record) => send({ kind: 'write', record }) });
+        await gateway.start();
+        send({ kind: 'ready', port: gateway.port });
+      } catch (e) {
+        send({ kind: 'failed', message: asToolError(e).message });
+      }
+      return;
+    }
+    if (m.type === 'grant') gateway?.grant(m.runId, m.capability);
+    else gateway?.revoke(m.target);
+    send({ kind: 'ack', reqId: m.reqId });
+  });
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) serve();
