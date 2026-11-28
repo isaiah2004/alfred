@@ -126,6 +126,7 @@ ${rows.map((r) => `| ${Object.values(r).join(' | ')} |`).join('\n')}
 - Triggers: \`cli\` is \`alfred kill <runId>\` in its own process; \`control_flag\` sets \`kill_all\`, as the
   dashboard button does; \`signal\` invokes the supervisor's SIGINT handler.
 - A stuck worker ignores the stop request, so its process tree is killed after the 2 s deadline.
+  That deadline is what the overall p95 and max show. One killed before its job starts exits at once.
 - **Stop time**: from the kill taking effect in the supervisor or database until the worker is gone.
 - **Writes after**: writes the gateway accepted after that moment.
 - **In-flight landed**: the store holds a write cut off by the kill; the journal has it as unknown.
