@@ -37,9 +37,13 @@ in `scheduler.md` ("Simulated week") happened.
   mid-week approvals, signals queued and folded, trace verify, total time.
 
 ## Data and one-line changes
-- `data/week/pantry.json`: only curd runs out before Sunday, so the deal is the mid-week headline.
+- `data/week/pantry.json`: only rolled oats run out before Sunday (one pack clears Instamart's ₹99 minimum;
+  a curd pack does not), so the deal stays the mid-week headline. `tests/pantry.test.ts` and
+  `tests/signals.test.ts` assert the shipped sample, so their expected values follow it.
 - `agent/jobs.ts`: the weekly job passes `params.now` to `loadWeekInputs`, so dated calendar overlays reach it.
 - `commands/index.ts`: registers `demo`.
+- `commands/start.ts`: `startAlfred` builds `createCheckout` after `supervisor.start()` (unless `actions` is
+  injected), hands it to the dashboard and returns it, so `alfred start` and the demo approve through it.
 
 ## Owned files
 `commands/demo.ts`, `tests/demo.test.ts`, `data/week/pantry.json`, this spec; the one-line changes above.

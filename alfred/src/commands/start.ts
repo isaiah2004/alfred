@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import type { SessionActions } from '../agent/checkout.ts';
+import { createCheckout } from '../agent/checkoutrun.ts';
 import { JOB_DEFS } from '../agent/registry.ts';
 import { loadConfig, type Config } from '../config.ts';
 import { realClock, type Clock } from '../core/clock.ts';
@@ -10,7 +11,7 @@ import { startDashboard } from '../server/http.ts';
 
 /**
  * The supervisor (gateway and mock stores), the dashboard and the scheduler, wired together.
- * `actions` is the Session page's checkout, injected by whoever builds it.
+ * `actions` is the Session page's checkout: Approve all through the supervisor's tokens unless a test injects one.
  */
 export async function startAlfred(cfg: Config, o: { clock: Clock; actions?: SessionActions }) {
   const supervisor = new Supervisor(cfg);
@@ -18,9 +19,11 @@ export async function startAlfred(cfg: Config, o: { clock: Clock; actions?: Sess
     startRun: supervisor.startRun.bind(supervisor), db: supervisor.db, clock: o.clock, defs: JOB_DEFS, publish: supervisor.bus.publish.bind(supervisor.bus),
   });
   let dashboard: Awaited<ReturnType<typeof startDashboard>>;
+  let actions: SessionActions;
   try {
     await supervisor.start();
-    dashboard = await startDashboard({ db: supervisor.db, bus: supervisor.bus, port: cfg.port, publicDir: join(cfg.root, 'public'), actions: o.actions });
+    actions = o.actions ?? createCheckout({ supervisor, db: supervisor.db, cfg });
+    dashboard = await startDashboard({ db: supervisor.db, bus: supervisor.bus, port: cfg.port, publicDir: join(cfg.root, 'public'), actions });
   } catch (e) {
     await supervisor.stop();
     throw e;
@@ -28,7 +31,7 @@ export async function startAlfred(cfg: Config, o: { clock: Clock; actions?: Sess
   const escalations = escalateUrgent({ bus: supervisor.bus, db: supervisor.db, requestCheckin: (reason) => scheduler.requestCheckin(reason) });
   scheduler.start();
   return {
-    supervisor, scheduler, escalations, port: dashboard.port,
+    supervisor, scheduler, escalations, actions, port: dashboard.port,
     /** Stops starting jobs first, then the dashboard, then kills any live run and the gateway. */
     async stop(): Promise<void> {
       escalations.stop();

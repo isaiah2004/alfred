@@ -200,8 +200,8 @@ test('pantry tick signals what runs out before Sunday without calling a tool', a
   const { rt, calls, steps } = fakeRt('2026-11-30T06:00:00+05:30');
   await pantryTick(rt, { sink, dataDir: DATA });
   await pantryTick(rt, { sink, dataDir: DATA });
-  assert.deepEqual(steps.map((s) => s.signals), [9, 0]);
-  assert.equal(sink.unhandledSignals().filter((s) => s.urgent).length, 6);
+  assert.deepEqual(steps.map((s) => s.signals), [1, 0]);
+  assert.equal(sink.unhandledSignals().filter((s) => s.urgent).length, 1);
   assert.deepEqual(calls, []);
 });
 
