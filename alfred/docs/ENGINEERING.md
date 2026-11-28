@@ -231,10 +231,6 @@ Any "no" blocks the merge.
 
 Do not copy these patterns. Each is fixed in its own small PR.
 
-- `cli.ts` loads `commands/index.ts` with `.catch(() => undefined)`, hiding import failures; and the two files import each other. Fix: `cli.ts` imports the registry from `commands/index.ts`, which owns `register()`.
-- `core/errors.ts` lists the error codes twice. Fix: one `as const` array with the type derived from it.
 - `core/bus.ts` swallows persistence failures; report them.
-- `ToolRegistry.register` silently overwrites duplicates; make it throw.
 - `ToolSpec<A = any, R = any>` in `core/tools.ts` is the one accepted `any`.
-- `tests/step2.test.ts` is named after a build step; rename it to the behavior it covers.
 - `agent/runtime.ts` ↔ `proc/worker.ts` via `gatewayclient.ts` (on `wip/first-pass`): break the cycle when the processes land in the base.
