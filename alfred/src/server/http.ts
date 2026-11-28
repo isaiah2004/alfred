@@ -14,6 +14,7 @@ export async function startDashboard(o: { db: Db; bus: Bus; port: number; public
       if (req.method === 'GET' && url.pathname === '/api/events') { const after = Number(url.searchParams.get('after') ?? 0); return json(200, o.bus.recent(300).filter((e) => (e.id ?? 0) > after)); }
       if (req.method === 'GET' && url.pathname === '/api/stream') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
+        res.write(': connected\n\n');
         const send = (event: unknown) => res.write(`data: ${JSON.stringify(event)}\n\n`);
         o.bus.on('event', send); const timer = setInterval(() => res.write(': heartbeat\n\n'), 15000);
         req.on('close', () => { clearInterval(timer); o.bus.off('event', send); }); return;
@@ -29,5 +30,5 @@ export async function startDashboard(o: { db: Db; bus: Bus; port: number; public
   });
   await new Promise<void>((resolve) => server.listen(o.port, '127.0.0.1', resolve));
   const address = server.address(); const port = typeof address === 'object' && address ? address.port : o.port;
-  return { port, close: () => new Promise<void>((resolve, reject) => server.close((e) => e ? reject(e) : resolve())) };
+  return { port, close: () => new Promise<void>((resolve, reject) => { server.close((e) => e ? reject(e) : resolve()); server.closeAllConnections(); }) };
 }
