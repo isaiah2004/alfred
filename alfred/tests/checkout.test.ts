@@ -1,5 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { z } from 'zod';
+import { Db } from '../src/core/db.ts';
+import { Bus } from '../src/core/bus.ts';
+import { TraceWriter, verifyTrace } from '../src/core/trace.ts';
+import { PolicyEngine } from '../src/core/policy.ts';
+import { ToolRegistry } from '../src/core/tools.ts';
+import { IntentJournal } from '../src/core/journal.ts';
+import { ToolRunner } from '../src/core/runner.ts';
+import { ApprovalTokens } from '../src/core/tokens.ts';
+import { ToolError } from '../src/core/errors.ts';
+import { createSessionActions } from '../src/agent/checkout.ts';
 import { comboHash, storeCart } from '../src/domain/cart.ts';
 import { applyPick, checkCaps, staleStores } from '../src/domain/combo.ts';
 import type { CartLine, Session } from '../src/domain/schemas.ts';
@@ -51,4 +66,157 @@ test('after approval a pick marks only the store whose cart changed for reapprov
   assert.equal(result(next, 'instamart')?.status, 'needs_reapproval');
   assert.equal(result(next, 'dealsmart')?.status, 'pending');
   assert.equal(next.carts[1].hash, s.carts[1].hash);
+});
+
+/** Two fake stores behind a real ToolRunner, PolicyEngine and ApprovalTokens. */
+function world(opts: { mode?: 'token' | 'handoff'; caps?: { perStore: number; combo: number } } = {}) {
+  const db = new Db(':memory:');
+  const bus = new Bus(db);
+  db.createRun({ id: 'run1', kind: 'session', trigger: 'test' });
+  const trace = new TraceWriter(mkdtempSync(join(tmpdir(), 'alfred-test-')), 'run1', bus);
+  const tokens = new ApprovalTokens(db, randomBytes(32));
+  const stores: Record<string, { lines: CartLine[]; orders: number; down: boolean }> = {
+    instamart: { lines: [...IM], orders: 0, down: false },
+    dealsmart: { lines: [...DM], orders: 0, down: false },
+  };
+  const reg = new ToolRegistry();
+  for (const id of Object.keys(stores)) {
+    reg.register({ name: `${id}.get_cart`, kind: 'read', description: 'cart', args: z.object({}), execute: async () => ({ lines: stores[id].lines }) });
+    reg.register({
+      name: `${id}.checkout`, kind: 'irreversible', description: 'pay', args: z.object({}),
+      hints: () => { const c = storeCart(id, stores[id].lines); return { cartHash: c.hash, spendAmount: c.total }; },
+      execute: async () => { if (stores[id].down) throw new ToolError('UNAVAILABLE', `${id} is down`); return { orderId: `${id}_order_${++stores[id].orders}` }; },
+    });
+  }
+  const runner = new ToolRunner({
+    registry: reg, policy: new PolicyEngine(), trace, journal: new IntentJournal(db), bus,
+    policyCtx: {
+      runId: 'run1', runState: () => db.getRun('run1')?.state, killAll: () => false, leaseValid: () => true,
+      costUsd: () => 0, costBudgetUsd: 1, capPerOrder: 4000, capPerWeek: 9000, weekSpend: () => 0, quarantined: () => false, live: false,
+      // Reserve the token atomically before the effect: verify, then burn it.
+      verifyApproval: (tok, h) => {
+        const v = tokens.verify(tok, { cartHash: h.cartHash, total: h.spendAmount });
+        return v.ok && v.id && !tokens.consume(v.id) ? { ok: false, reason: 'token already used' } : v;
+      },
+    },
+  });
+  const calls: string[] = [], seen: string[] = [];
+  const signal = new AbortController().signal;
+  const actions = createSessionActions({
+    db, tokens, approvalMode: opts.mode ?? 'token', caps: opts.caps ?? { perStore: 4000, combo: 6000 },
+    call: (name, args, ctx) => {
+      calls.push(name);
+      if (ctx.approvalToken) seen.push(ctx.approvalToken);
+      return runner.call(name, args, { signal, approvalToken: ctx.approvalToken, why: 'test' });
+    },
+    step: (type, data) => trace.write(type, data),
+  });
+  db.saveSession(session());
+  const tokenRows = () => db.all<{ id: string; status: string }>('SELECT id,status FROM tokens');
+  return { db, stores, runner, actions, calls, seen, trace, tokenRows, signal };
+}
+
+test('approve all mints one token per store bound to its cart and the combo hash matches', () => {
+  const w = world();
+  const s = w.actions.approveAll('ses1');
+  assert.equal(s.status, 'approved');
+  assert.equal(s.comboHash, comboHash(s.carts));
+  assert.equal(w.tokenRows().length, 2);
+  for (const c of s.carts) {
+    assert.equal(result(s, c.storeId)?.approvedHash, c.hash);
+    assert.ok(w.tokenRows().some((t) => t.id === result(s, c.storeId)?.tokenId && t.status === 'active'));
+  }
+  assert.equal(verifyTrace(w.trace.path).ok, true);
+});
+
+test('approve all is refused over the combo cap and over the per-store cap, minting nothing', () => {
+  for (const [caps, rule] of [[{ perStore: 4000, combo: 700 }, 'spend_cap_combo'], [{ perStore: 500, combo: 6000 }, 'spend_cap_store']] as const) {
+    const w = world({ caps });
+    assert.throws(() => w.actions.approveAll('ses1'), (e: ToolError) => e.code === 'CAP_EXCEEDED' && e.details.rule === rule);
+    assert.equal(w.tokenRows().length, 0);
+  }
+});
+
+test('approve all is refused while a taste decision has no pick and no default', () => {
+  const w = world();
+  const s = session();
+  s.decisions[0].chosenId = undefined;
+  w.db.saveSession(s);
+  assert.throws(() => w.actions.approveAll('ses1'), (e: ToolError) => e.details.rule === 'taste_decision_pending');
+});
+
+test('a taste pick that changes instamart invalidates only its token and dealsmart still submits', async () => {
+  const w = world();
+  const approved = w.actions.approveAll('ses1');
+  const picked = w.actions.pick('ses1', 'd1', 'o2');
+  assert.deepEqual(staleStores(picked), ['instamart']);
+  assert.equal(result(picked, 'instamart')?.status, 'needs_reapproval');
+  const status = (id: string) => w.tokenRows().find((t) => t.id === result(approved, id)?.tokenId)?.status;
+  assert.equal(status('instamart'), 'revoked');
+  assert.equal(status('dealsmart'), 'active');
+  const s = await w.actions.submit('ses1');
+  assert.deepEqual(w.calls, ['dealsmart.get_cart', 'dealsmart.checkout']);
+  assert.equal(result(s, 'dealsmart')?.status, 'submitted');
+  assert.equal(result(s, 'instamart')?.status, 'needs_reapproval');
+  assert.equal(s.status, 'partial');
+});
+
+test('one store failing while the other succeeds ends partial with both outcomes recorded', async () => {
+  const w = world();
+  w.stores.instamart.down = true;
+  w.actions.approveAll('ses1');
+  await w.actions.submit('ses1');
+  const saved = w.db.getSession('ses1') as Session;
+  assert.equal(saved.status, 'partial');
+  assert.match(result(saved, 'instamart')?.detail ?? '', /^UNAVAILABLE/);
+  assert.equal(result(saved, 'instamart')?.status, 'failed');
+  assert.equal(result(saved, 'dealsmart')?.orderId, 'dealsmart_order_1');
+  assert.equal(verifyTrace(w.trace.path).ok, true);
+  // Approve all again re-asks only the failed store; dealsmart is not ordered twice.
+  w.stores.instamart.down = false;
+  w.actions.approveAll('ses1');
+  assert.equal((await w.actions.submit('ses1')).status, 'submitted');
+  assert.deepEqual([w.stores.instamart.orders, w.stores.dealsmart.orders], [1, 1]);
+});
+
+test('a cart changed at the store since approval needs reapproval and is never checked out', async () => {
+  const w = world();
+  const approved = w.actions.approveAll('ses1');
+  w.stores.dealsmart.lines = [line('dealsmart', 'oats', 219, 'n_oats'), DM[1]];
+  const s = await w.actions.submit('ses1');
+  assert.equal(result(s, 'dealsmart')?.status, 'needs_reapproval');
+  assert.match(result(s, 'dealsmart')?.detail ?? '', /cart_changed_since_approval/);
+  assert.ok(!w.calls.includes('dealsmart.checkout'));
+  assert.equal(w.tokenRows().find((t) => t.id === result(approved, 'dealsmart')?.tokenId)?.status, 'revoked');
+  assert.equal(result(s, 'instamart')?.status, 'submitted');
+});
+
+test('submitting twice does not order twice and a replayed token is rejected by policy', async () => {
+  const w = world();
+  w.actions.approveAll('ses1');
+  assert.equal((await w.actions.submit('ses1')).status, 'submitted');
+  assert.equal((await w.actions.submit('ses1')).status, 'submitted');
+  assert.equal(w.calls.filter((c) => c.endsWith('.checkout')).length, 2);
+  const replay = await w.runner.call('instamart.checkout', {}, { signal: w.signal, approvalToken: w.seen[0] });
+  assert.equal(!replay.ok && replay.error.code, 'NEEDS_APPROVAL');
+  assert.deepEqual([w.stores.instamart.orders, w.stores.dealsmart.orders], [1, 1]);
+});
+
+test('a malformed cart from a store fails that store only', async () => {
+  const w = world();
+  w.actions.approveAll('ses1');
+  w.stores.instamart.lines = [{ productId: 'milk' } as CartLine];
+  const s = await w.actions.submit('ses1');
+  assert.equal(result(s, 'instamart')?.status, 'failed');
+  assert.equal(result(s, 'dealsmart')?.status, 'submitted');
+});
+
+test('handoff mode mints nothing, makes no checkout calls and hands every store off', async () => {
+  const w = world({ mode: 'handoff' });
+  const s = w.actions.approveAll('ses1');
+  assert.equal(s.status, 'submitted');
+  assert.deepEqual(s.results.map((r) => r.status), ['handed_off', 'handed_off']);
+  await w.actions.submit('ses1');
+  assert.deepEqual(w.calls, []);
+  assert.equal(w.tokenRows().length, 0);
 });
