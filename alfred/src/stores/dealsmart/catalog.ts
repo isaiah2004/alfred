@@ -10,6 +10,7 @@ const DealProduct = z.object({
   description: z.string().optional(),
   price: z.number(),
   mrp: z.number(),
+  endsAt: z.iso.datetime({ offset: true }).optional(),
   deliveryDays: z.number().int(),
   stock: z.number().int(),
   rating: z.number().optional(),

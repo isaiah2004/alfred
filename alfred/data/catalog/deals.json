@@ -1960,6 +1960,7 @@
       "description": "LIMITED TIME MEGA SALE! 24 g protein per scoop, 33 servings. Lab tested.",
       "price": 2799,
       "mrp": 4499,
+      "endsAt": "2026-12-02T23:59:00+05:30",
       "deliveryDays": 2,
       "stock": 50,
       "rating": 4.2,

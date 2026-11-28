@@ -108,6 +108,26 @@ test('the shipped data folder loads and the real stages turn it into needs with 
   assert.ok(out.adjustments.some((a) => a.rule === 'away_pause_perishables'));
 });
 
+test('loadWeekInputs merges calendar overlays dated up to now, and none without it', (t) => {
+  const dir = dataDir(t, {});
+  mkdirSync(join(dir, 'feed'));
+  const ics = (...events: string[]) => ['BEGIN:VCALENDAR', ...events.map((e) => {
+    const [id, date] = e.split(' ');
+    return `BEGIN:VEVENT\nUID:${id}\nSUMMARY:${id}\nDTSTART;VALUE=DATE:${date}\nEND:VEVENT`;
+  }), 'END:VCALENDAR'].join('\n');
+  writeFileSync(join(dir, 'week/calendar.ics'), ics('base 20261201', 'moved 20261202'));
+  writeFileSync(join(dir, 'feed/calendar-2026-12-03.ics'), ics('moved 20261204', 'added 20261205'));
+  writeFileSync(join(dir, 'feed/calendar-2026-12-04.ics'), 'BEGIN:VCALENDAR');
+  const read = (now?: string) => loadWeekInputs(dir, '2026-11-30', { ...parsers, ics: WEEK_PARSERS.ics }, now)
+    .inputs.calendar.map((e) => [e.id, e.start]);
+  const base = [['base', '2026-12-01'], ['moved', '2026-12-02']];
+  assert.deepEqual(read(), base);
+  // 18:29Z on the 2nd is still the 2nd in IST; a minute later it is the 3rd.
+  assert.deepEqual(read('2026-12-02T18:29:00Z'), base);
+  assert.deepEqual(read('2026-12-02T18:30:00Z'), [['base', '2026-12-01'], ['moved', '2026-12-04'], ['added', '2026-12-05']]);
+  assert.throws(() => read('2026-12-04T09:00:00+05:30'), { code: 'INVALID_ARGS', message: /^feed\/calendar-2026-12-04\.ics: not a complete/ });
+});
+
 test('loadWeekInputs rejects a bad week start as invalid input', (t) => {
   assert.throws(() => loadWeekInputs(dataDir(t, {}), 'next week', parsers), { code: 'INVALID_ARGS', message: /^week inputs: weekStart/ });
 });
