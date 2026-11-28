@@ -67,7 +67,7 @@
 .section > a { font: 600 13px/18px var(--f-body); color: var(--ok); text-decoration: none; }
 
 /* The floating bottom bar, with Alfred's on/off switch raised in the middle. */
-.bar { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 2; transform: translateX(-50%); display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
+.dock { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 2; transform: translateX(-50%); display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
   width: calc(min(520px, 100%) - 28px); height: 68px; padding: 0 6px; border: 1px solid var(--line); border-radius: 24px; background: var(--card); box-shadow: var(--shadow-float); }
 .tab { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; font: 600 11px/14px var(--f-body); color: var(--muted); text-decoration: none; }
 .tab .icon { width: 21px; height: 21px; color: var(--faint); }
