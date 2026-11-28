@@ -25,6 +25,7 @@ import { toStoreCart, unwrap, upstreamError } from './storereply.ts';
 const MOCK_DEV_TOKEN = 'mock-local-dev-token';
 const UPSTREAM_TIMEOUT_MS = 8000;
 const MAX_BODY_BYTES = 256_000;
+const DRAIN_MS = 1500;
 
 export interface GatewayOptions {
   storesPath: string;
@@ -244,7 +245,11 @@ function serve(): void {
   const send = (event: GatewayEvent) => { if (process.connected) process.send?.(event); };
   let gateway: Gateway | undefined;
   process.on('SIGINT', () => { /* the supervisor decides when to stop, and needs the gateway to revoke leases */ });
-  process.on('disconnect', () => process.exit(0));
+  process.on('disconnect', () => {
+    // Close and let the process drain, as the worker does; the timer is the fallback.
+    setTimeout(() => process.exit(0), DRAIN_MS).unref();
+    void gateway?.close();
+  });
   process.on('message', async (m: GatewayCommand) => {
     if (m.type === 'init') {
       try {
