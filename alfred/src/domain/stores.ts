@@ -19,7 +19,8 @@ export const StoreConfig = z.object({
   mock: z.boolean(),
   /** For mock stores: the module the gateway starts in-process. */
   mockModule: z.string().optional(),
-  capabilities: z.partialRecord(Capability, z.object({ tool: z.string(), kind: ToolKindName })),
+  /** `args` are fixed arguments the gateway adds to that call, such as a delivery address. */
+  capabilities: z.partialRecord(Capability, z.object({ tool: z.string(), kind: ToolKindName, args: z.record(z.string(), z.unknown()).optional() })),
 });
 export type StoreConfig = z.infer<typeof StoreConfig>;
 

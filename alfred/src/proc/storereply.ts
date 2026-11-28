@@ -7,6 +7,7 @@ import { CartLine, type StoreCart } from '../domain/schemas.ts';
 
 const Envelope = z.object({ success: z.boolean(), data: z.unknown().optional(), error: z.object({ code: z.string().optional(), message: z.string() }).optional() });
 const RawCart = z.object({ items: z.array(z.record(z.string(), z.unknown())) });
+const RawOrder = z.looseObject({ status: z.union([z.string(), z.object({ statusMessage: z.string() })]) });
 
 /** Turns any store's cart reply into the shared shape. One unreadable line fails the whole read. */
 export function toStoreCart(storeId: string, raw: unknown): StoreCart {
@@ -16,6 +17,14 @@ export function toStoreCart(storeId: string, raw: unknown): StoreCart {
   }));
   if (!lines || lines.some((l) => !l.success)) throw new ToolError('INTERNAL', `${storeId} returned a malformed cart`);
   return storeCart(storeId, lines.map((l) => l.data!));
+}
+
+/** An order reply with `status` as one lower-case string, whichever shape the store uses. */
+export function toOrderStatus(storeId: string, raw: unknown): Record<string, unknown> {
+  const order = RawOrder.safeParse(raw).data;
+  if (!order) throw new ToolError('INTERNAL', `${storeId} returned an order without a status`);
+  const status = typeof order.status === 'string' ? order.status : order.status.statusMessage;
+  return { ...order, status: status.trim().toLowerCase() };
 }
 
 /** The data of a store tool reply, or the ToolError it refused with. */
