@@ -168,14 +168,14 @@ const planner: CartPlanner = {
 function fakeRt(fail: Record<string, string> = {}, abortOn?: string) {
   const ctrl = new AbortController();
   const steps: Array<{ title: string; data: Record<string, unknown> }> = [];
-  const calls: Array<{ name: string; query?: string }> = [];
+  const calls: Array<{ name: string; query?: string; args: unknown }> = [];
   const results: Record<string, unknown> = { 'instamart.search': instamartResult, 'dealsmart.search': dealsResult };
   const rt: WeeklyRt = {
     runId: 'run_test', signal: ctrl.signal,
     step: (title, data = {}) => { steps.push({ title, data }); },
     call: async (name, args): Promise<ToolOutcome> => {
       const query = (args as { query?: string }).query;
-      calls.push({ name, query });
+      calls.push({ name, query, args });
       if (name === abortOn) ctrl.abort();
       const code = fail[`${name}:${query}`] ?? fail[name];
       if (code) return { ok: false, error: { code: code as ToolErrorCode, message: `${code} from fake`, retryable: false, details: {} } };
@@ -217,13 +217,13 @@ test('every adjustment and decision of the run appears as a trace step with its 
   assert.ok(f.steps.some((s) => s.title === 'listings_dropped' && s.data.count === 2));
 });
 
-test('with the real cart planner the session carries its rules and a wish without a target adds no cart', async () => {
+test('with the real cart planner a product two needs share is written once and a wish without a target waits', async () => {
   const f = fakeRt();
   const { result, saved } = await runWeek(f.rt, { planner: undefined });
   assert.equal(result.state, 'awaiting_approval');
   assert.deepEqual(saved[0]!.decisions.map((d) => d.rule), ['single_option', 'single_option', 'wishlist_target']);
   assert.deepEqual(saved[0]!.carts.map((c) => c.storeId), ['instamart']);
-  assert.deepEqual(f.calls.at(-1), { name: 'instamart.update_cart', query: undefined });
+  assert.deepEqual(f.calls.at(-1)!.args, { items: [{ spinId: 'S1', skuId: 'KS1', quantity: 2 }] });
 });
 
 test('a search failure on one need skips only that need', async () => {

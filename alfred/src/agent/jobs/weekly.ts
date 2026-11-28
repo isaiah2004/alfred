@@ -98,6 +98,7 @@ export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<J
 
   const needs: Need[] = [];
   const candidates: Record<string, Candidate[]> = {};
+  const skus: Record<string, string> = {};
   for (const need of built.needs) {
     if (rt.signal.aborted) return stopped(rt, 'ABORTED', 'run aborted');
     const store = storeFor(need);
@@ -108,7 +109,7 @@ export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<J
       skip(`${r.code}: ${r.message} (${r.recovery})`);
       continue;
     }
-    let found: { candidates: Candidate[]; dropped: number };
+    let found: ReturnType<typeof toCandidates>;
     try {
       found = toCandidates(store, r.result);
     } catch (e) {
@@ -118,6 +119,7 @@ export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<J
     if (found.dropped) rt.step('listings_dropped', { needId: need.id, store, count: found.dropped, reason: 'unmeasurable pack, non-positive price or bad max quantity' });
     needs.push(need);
     candidates[need.id] = found.candidates;
+    Object.assign(skus, found.skus);
   }
 
   const plan = planner.planCarts({ needs, candidates, memory: deps.memory, caps: deps.caps });
@@ -129,7 +131,7 @@ export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<J
   const carts: StoreCart[] = [];
   for (const cart of plan.carts) {
     if (rt.signal.aborted) return stopped(rt, 'ABORTED', 'run aborted');
-    const r = await attempt(rt, recover, `${cart.storeId}.update_cart`, cartArgs(cart), `stage ${cart.lines.length} lines for the Sunday session`);
+    const r = await attempt(rt, recover, `${cart.storeId}.update_cart`, cartArgs(cart, skus), `stage ${cart.lines.length} lines for the Sunday session`);
     if (!r.ok && r.recovery === 'stop_run') return stopped(rt, r.code, r.message);
     if (!r.ok) {
       rt.step('cart_skipped', { storeId: cart.storeId, reason: `cart write failed, store left out: ${r.code}: ${r.message}` });
