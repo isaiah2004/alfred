@@ -8,7 +8,11 @@ import { createGuard } from './guard.ts';
 
 /** Starts the bounded local monitoring server. */
 export async function startDashboard(o: { db: Db; bus: Bus; port: number; publicDir: string; actions?: Parameters<typeof handleSession>[3]['actions'] }): Promise<{ port: number; close(): Promise<void> }> {
-  const files: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/style.css': 'style.css', '/session.js': 'session.js', '/session.css': 'session.css', '/timeline.js': 'timeline.js', '/timeline.css': 'timeline.css' };
+  // Pages get the guard token; `/` stays the classic page until the judge portal replaces it.
+  const pages: Record<string, string> = { '/': 'index.html', '/classic': 'index.html', '/portal': 'ui/portal.html', '/m': 'ui/mobile.html', '/d': 'ui/desktop.html' };
+  const files: Record<string, string> = { '/app.js': 'app.js', '/style.css': 'style.css', '/session.js': 'session.js', '/session.css': 'session.css', '/timeline.js': 'timeline.js', '/timeline.css': 'timeline.css' };
+  /** A page, a classic asset, or a flat `public/ui/` script or stylesheet; never a path out of `public/`. */
+  const fileFor = (path: string) => pages[path] ?? files[path] ?? (/^\/ui\/[a-z0-9-]+\.(js|css)$/.test(path) ? path.slice(1) : undefined);
   const guard = createGuard();
   let port = o.port;
   const server = createServer(async (req, res) => {
@@ -35,7 +39,14 @@ export async function startDashboard(o: { db: Db; bus: Bus; port: number; public
         if (url.pathname === '/api/kill') { o.db.setControl('kill_all', 'on'); o.bus.publish('kill_requested', { source: 'dashboard' }); json(202, { ok: true }); }
         else { o.db.setControl('kill_all', 'off'); o.db.setControl('scheduler', 'on'); json(200, { ok: true }); } return;
       }
-      if (req.method === 'GET' && files[url.pathname]) { let content: string | Buffer = await readFile(`${o.publicDir}/${files[url.pathname]}`); if (url.pathname === '/') { content = content.toString('utf8').replace('__ALFRED_TOKEN__', guard.token); res.setHeader('cache-control', 'no-store'); } res.writeHead(200, { 'content-type': url.pathname.endsWith('.js') ? 'text/javascript; charset=utf-8' : url.pathname.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/html; charset=utf-8' }); res.end(content); return; }
+      const file = req.method === 'GET' ? fileFor(url.pathname) : undefined;
+      if (file) {
+        let content: string | Buffer;
+        try { content = await readFile(`${o.publicDir}/${file}`); } catch { return json(404, { error: 'not found' }); }
+        if (file.endsWith('.html')) { content = content.toString('utf8').replace('__ALFRED_TOKEN__', guard.token); res.setHeader('cache-control', 'no-store'); }
+        res.writeHead(200, { 'content-type': file.endsWith('.js') ? 'text/javascript; charset=utf-8' : file.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/html; charset=utf-8' });
+        res.end(content); return;
+      }
       if (await handleSession(req, res, url, o)) return;
       json(404, { error: 'not found' });
     } catch { if (!res.headersSent) json(500, { error: 'internal error' }); else res.end(); }
