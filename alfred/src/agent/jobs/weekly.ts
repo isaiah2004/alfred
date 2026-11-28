@@ -8,6 +8,7 @@ import { newId } from '../../core/util.ts';
 import { comboHash } from '../../domain/cart.ts';
 import * as cartplan from '../../domain/cartplan.ts';
 import { buildNeeds, type Stages } from '../../domain/week.ts';
+import { foldSignals, type SignalStore } from '../../domain/checkin.ts';
 import type { Adjustment, Candidate, Decision, Need, Session, StoreCart, TasteMemory, WeekInputs } from '../../domain/schemas.ts';
 import { cartArgs, toCandidates } from '../normalise.ts';
 import { offlineRecover, type RecoveryAction, type RecoveryView } from '../planner.ts';
@@ -44,6 +45,8 @@ export interface WeeklyDeps<I> {
   memory: TasteMemory;
   /** Defaults to the offline recovery rules. */
   recover?: Recover;
+  /** Signals the check-in queued for Sunday; folded into the inputs and needs, marked once the session is saved. */
+  signals?: SignalStore;
 }
 
 export interface JobResult { state: RunState; reason: string; sessionId?: string }
@@ -92,11 +95,16 @@ export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<J
     const err = asToolError(e);
     return stopped(rt, err.code, err.message);
   }
-  const { inputs, ingredients } = loaded;
+  const queued = deps.signals?.queued() ?? [];
+  const folded = foldSignals(loaded.inputs, queued);
+  const { inputs } = folded;
+  const { ingredients } = loaded;
+  if (queued.length) rt.step('signals_folded', { count: queued.length, needs: folded.needs.map((n) => n.id) });
   rt.step('week_loaded', { weekStart: deps.weekStart, events: inputs.calendar.length, fitnessDays: inputs.fitness.length,
     pantry: inputs.pantry.length, wishlist: inputs.wishlist.length, people: inputs.people.length, ingredients: ingredients.length });
 
   const built = buildNeeds(inputs, ingredients, deps.stages);
+  built.needs.push(...folded.needs.filter((n) => !built.needs.some((b) => b.id === n.id)));
   for (const a of built.adjustments) rt.step('adjustment', a);
   rt.step('needs_built', { count: built.needs.length, needs: built.needs.map((n) => ({ id: n.id, source: n.source, qty: n.qty, unit: n.unit, reason: n.reason })) });
 
@@ -162,6 +170,7 @@ export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<J
     minutesSaved: counts.auto * AUTO_DECISION_MINUTES + counts.taste * TASTE_DECISION_MINUTES,
   };
   deps.sink.save(session);
+  for (const s of queued) deps.signals?.mark(s.id, 'weekly');
   rt.step('session_ready', { sessionId: session.id, needs: needs.length, auto: counts.auto, taste: counts.taste,
     carts: carts.map((c) => ({ storeId: c.storeId, total: c.total })), comboHash: session.comboHash, minutesSaved: session.minutesSaved });
   return { state: 'awaiting_approval', reason: `session ready: ${needs.length} needs, ${counts.taste} for you to decide`, sessionId: session.id };
