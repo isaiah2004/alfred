@@ -64,7 +64,6 @@ Until `kill_all` is cleared, no run starts and no lease is granted. A lease last
 | Run on Windows | Runs | Verdict | Writes accepted after the kill | Untracked effects | Stop time p50 / p95 / max |
 |---|---|---|---|---|---|
 | Committed, seed 42, [tests/kill-results.md](tests/kill-results.md) | 500 | pass | 0 | 0 | 49 / 2436 / 4415 ms |
-| Seeds 7, 11, 23 (PR #67, not committed) | 500 each | pass | 0 | 0 | p50 47–51 ms |
 
 Every trial ended `killed` with a verified trace. Before #67, two 500-run tries each had 1 write accepted just after the kill: the gateway checked the kill state and only then stamped the write, so a kill committed in between was missed. The gateway now stamps first, then checks, then sends, with nothing that can yield in between, and `tests/gateway.test.ts` commits a kill at the exact stamp to prove it. A write accepted just before a kill can still reach the store a moment later; revoking the lease aborts it, the journal holds it as `unknown`, and the results count it as "in-flight landed".
 
