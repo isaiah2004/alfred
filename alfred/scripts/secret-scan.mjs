@@ -3,7 +3,8 @@
 // Runs gitleaks when it is installed; always runs a built-in pattern scan as well,
 // so the check works on machines without gitleaks.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const mode = process.argv.includes('--all') ? 'all' : 'staged';
 
@@ -19,8 +20,10 @@ const PATTERNS = [
 ];
 const FORBIDDEN_FILES = [/^\.env$/, /(^|\/)\.env\.(?!example$)[^/]+$/, /api-key\.txt$/, /env\.download$/];
 
+// Paths from git are relative to the repo top level, so every git call and file read runs from there.
+const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 function git(args) {
-  return execFileSync('git', args, { encoding: 'utf8' });
+  return execFileSync('git', args, { encoding: 'utf8', cwd: top });
 }
 
 const files = (mode === 'all' ? git(['ls-files']) : git(['diff', '--cached', '--name-only', '--diff-filter=ACM']))
@@ -32,8 +35,12 @@ for (const f of files) {
   if (f.endsWith('scripts/secret-scan.mjs')) continue; // the patterns themselves
   let text;
   try {
-    text = mode === 'all' ? readFileSync(f, 'utf8') : git(['show', `:${f}`]);
-  } catch { continue; }
+    text = mode === 'all' ? readFileSync(join(top, f), 'utf8') : git(['show', `:${f}`]);
+  } catch (err) {
+    if (err?.code === 'ENOENT') continue; // tracked but deleted in the working tree: nothing to leak
+    problems.push(`${f}: could not be read (${err?.code ?? err?.message ?? 'error'})`);
+    continue;
+  }
   if (text.includes('\u0000')) continue; // binary
   const lines = text.split('\n');
   lines.forEach((line, i) => {
@@ -44,9 +51,9 @@ for (const f of files) {
 const gl = spawnSync('gitleaks', ['version'], { encoding: 'utf8' });
 if (gl.status === 0) {
   const args = mode === 'all' ? ['detect', '--no-banner', '--redact', '-v'] : ['protect', '--staged', '--no-banner', '--redact'];
-  const r = spawnSync('gitleaks', args, { stdio: 'inherit' });
+  const r = spawnSync('gitleaks', args, { stdio: 'inherit', cwd: top });
   if (r.status !== 0) problems.push('gitleaks reported findings');
-} else if (existsSync('.git')) {
+} else {
   console.error('secret-scan: gitleaks not installed, using built-in patterns only');
 }
 
