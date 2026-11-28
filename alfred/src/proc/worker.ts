@@ -25,7 +25,7 @@ async function run(start: WorkerStart): Promise<void> {
   process.off('disconnect', orphaned);
   setTimeout(() => process.exit(0), DRAIN_MS).unref();
   // Disconnect only once the queued bus events have reached the supervisor.
-  process.send?.({ kind: 'done' }, undefined, undefined, () => process.disconnect());
+  process.send?.({ kind: 'done' }, undefined, undefined, () => process.disconnect?.());
 }
 
 process.on('SIGINT', () => { /* the supervisor decides when a worker stops */ });
