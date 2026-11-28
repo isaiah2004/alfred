@@ -111,3 +111,6 @@ PRs 2–4 run in parallel after PR 1. Each one:
 ## Changes
 
 - **Desktop:** `/api/status` also returns `costBudgetUsd`, the per-run model cost budget from config (`null` when the dashboard is started without one), so the right rail can show spend against it. It is read-only and the only server change the desktop PRs make.
+- **Mobile shapes:** `/m` uses the reference's own values at 390 px where they differ from the table: cards radius 22 px, hero radius 28 px, and a 4 px edge under the hero's buttons.
+- **Budget card:** the API exposes no spending cap, so the bar shows what stayed in the cart against what Alfred left out (`budget_trim` adjustments), not an amount remaining.
+- **Mobile PRs:** three stacked PRs to stay under the size limit: Today and its finished state; the Session review; Activity, Rules, mid-week cards and the nav.
