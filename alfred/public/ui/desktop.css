@@ -3,13 +3,12 @@ html, body { height: 100%; }
 body { overflow: hidden; }
 .small { font-size: 12px; }
 .narrow { display: none; max-width: 420px; margin: 48px auto; padding: 24px; gap: 12px; flex-direction: column; }
+.desk { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
 @media (max-width: 1099px) {
   body { overflow: auto; }
   .desk { display: none; }
   .narrow { display: flex; }
 }
-
-.desk { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
 .top { display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: var(--card); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 12px; margin-right: auto; }
 .mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-tile); background: var(--hero); color: #fff; font: 800 20px var(--f-head); }
