@@ -222,3 +222,15 @@ test('a later failure never turns an unknown intent back into failed', () => {
   journal.fail(other.id, { code: 'POLICY_DENIED' });
   assert.equal(journal.get(other.id)?.status, 'failed');
 });
+
+test('a token minted for a run after it was killed is refused', () => {
+  const db = new Db(':memory:');
+  db.createRun({ id: 'r1', kind: 'checkin', trigger: 'test' });
+  const tokens = new ApprovalTokens(db, randomBytes(32));
+  db.setRunState('r1', 'killed', 'killed: test');
+  const late = tokens.mint('r1', 'h1', 100);
+  assert.deepEqual(tokens.verify(late, { cartHash: 'h1', total: 100 }).reason, 'token belongs to a killed run');
+  db.createRun({ id: 'r2', kind: 'checkin', trigger: 'test' });
+  db.setRunState('r2', 'completed', 'done');
+  assert.equal(tokens.verify(tokens.mint('r2', 'h2', 50), { cartHash: 'h2', total: 50 }).ok, true);
+});
