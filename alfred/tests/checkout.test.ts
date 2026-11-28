@@ -95,13 +95,13 @@ test('a pending decision with no options is settled as could not find an option'
 });
 
 /** Two fake stores behind a real ToolRunner, PolicyEngine and ApprovalTokens. */
-function world(opts: { mode?: 'token' | 'handoff'; caps?: { perStore: number; combo: number } } = {}) {
+function world(opts: { mode?: 'token' | 'handoff'; caps?: { perStore: number; combo: number }; unknown?: (key: string, amount: number) => void; signal?: AbortSignal } = {}) {
   const db = new Db(':memory:');
   const bus = new Bus(db);
   db.createRun({ id: 'run1', kind: 'session', trigger: 'test' });
   const trace = new TraceWriter(mkdtempSync(join(tmpdir(), 'alfred-test-')), 'run1', bus);
   const tokens = new ApprovalTokens(db, randomBytes(32));
-  const stores: Record<string, { lines: CartLine[]; orders: number; down: boolean }> = {
+  const stores: Record<string, { lines: CartLine[]; orders: number; down: boolean | 'TIMEOUT' }> = {
     instamart: { lines: [...IM], orders: 0, down: false },
     dealsmart: { lines: [...DM], orders: 0, down: false },
   };
@@ -120,7 +120,7 @@ function world(opts: { mode?: 'token' | 'handoff'; caps?: { perStore: number; co
     reg.register({
       name: `${id}.checkout`, kind: 'irreversible', description: 'pay', args: z.object({}),
       hints: () => { const c = storeCart(id, stores[id].lines); return { cartHash: c.hash, spendAmount: c.total }; },
-      execute: async () => { if (stores[id].down) throw new ToolError('UNAVAILABLE', `${id} is down`); return { orderId: `${id}_order_${++stores[id].orders}` }; },
+      execute: async () => { if (stores[id].down) throw new ToolError(stores[id].down === true ? 'UNAVAILABLE' : 'TIMEOUT', `${id} is down`); return { orderId: `${id}_order_${++stores[id].orders}` }; },
     });
   }
   const runner = new ToolRunner({
@@ -136,7 +136,7 @@ function world(opts: { mode?: 'token' | 'handoff'; caps?: { perStore: number; co
     },
   });
   const calls: string[] = [], seen: string[] = [];
-  const signal = new AbortController().signal;
+  const signal = opts.signal ?? new AbortController().signal;
   const actions = createSessionActions({
     db, tokens, approvalMode: opts.mode ?? 'token', caps: opts.caps ?? { perStore: 4000, combo: 6000 },
     call: (name, args, ctx) => {
@@ -145,6 +145,7 @@ function world(opts: { mode?: 'token' | 'handoff'; caps?: { perStore: number; co
       return runner.call(name, args, { signal, approvalToken: ctx.approvalToken, why: 'test' });
     },
     step: (type, data) => trace.write(type, data),
+    unknown: opts.unknown,
   });
   db.saveSession(session());
   const tokenRows = () => db.all<{ id: string; status: string }>('SELECT id,status FROM tokens');
@@ -297,4 +298,43 @@ test('handoff mode mints nothing, makes no checkout calls and hands every store 
   await w.actions.submit('ses1');
   assert.deepEqual(w.calls, []);
   assert.equal(w.tokenRows().length, 0);
+});
+
+test('a checkout that times out counts toward the cap and is never paid for again from Alfred', async () => {
+  const unknown: Array<[string, number]> = [];
+  const w = world({ unknown: (key, amount) => unknown.push([key, amount]) });
+  w.stores.instamart.down = 'TIMEOUT';
+  w.actions.approveAll('ses1');
+  await w.actions.submit('ses1');
+  let saved = w.db.getSession('ses1') as Session;
+  assert.match(result(saved, 'instamart')?.detail ?? '', /^unknown_outcome: TIMEOUT/);
+  assert.deepEqual(unknown.map(([k]) => k.startsWith('unknown:')), [true]);
+  assert.equal(unknown[0][1], saved.carts.find((c) => c.storeId === 'instamart')!.total);
+  // Approve all and submit again neither re-mint nor re-order the maybe-ordered store.
+  w.stores.instamart.down = false;
+  w.actions.approveAll('ses1');
+  await w.actions.submit('ses1');
+  saved = w.db.getSession('ses1') as Session;
+  assert.equal(w.stores.instamart.orders, 0);
+  assert.match(result(saved, 'instamart')?.detail ?? '', /^unknown_outcome/);
+  assert.equal(unknown.length, 1);
+});
+
+test('a refused or never-sent checkout does not count toward the cap', async () => {
+  for (const down of [true, false] as const) {
+    const unknown: string[] = [];
+    const w = world({ unknown: (key) => unknown.push(key) });
+    w.actions.approveAll('ses1');
+    if (down) w.db.run("UPDATE tokens SET status='revoked'"); // refused by policy before the send
+    await w.actions.submit('ses1');
+    assert.deepEqual(unknown, [], down ? 'token refusal' : 'success');
+  }
+  const unknown: string[] = [];
+  const ctl = new AbortController();
+  ctl.abort();
+  const w = world({ unknown: (key) => unknown.push(key), signal: ctl.signal });
+  w.actions.approveAll('ses1');
+  await w.actions.submit('ses1');
+  assert.deepEqual(unknown, [], 'aborted before the send');
+  assert.equal(w.stores.instamart.orders + w.stores.dealsmart.orders, 0);
 });

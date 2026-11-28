@@ -52,7 +52,7 @@ export class ToolRunner {
     trace.write('tool_call', { tool: name, kind: tool?.kind ?? 'unknown', args: rawArgs as Record<string, unknown>, why: opts.why });
 
     if (opts.signal.aborted) {
-      const err = new ToolError('ABORTED', 'run aborted before call');
+      const err = new ToolError('ABORTED', 'run aborted before call', { sent: false });
       trace.write('tool_result', { tool: name, ok: false, error: err.toJSON() });
       return { ok: false, error: err.toJSON() };
     }

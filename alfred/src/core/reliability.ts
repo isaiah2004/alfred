@@ -5,7 +5,7 @@ import { sleep } from './util.ts';
 export async function withTimeout<T>(ms: number, parent: AbortSignal | undefined, fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const ctl = new AbortController();
   const onParent = () => ctl.abort(parent?.reason ?? new ToolError('ABORTED', 'aborted'));
-  if (parent?.aborted) throw new ToolError('ABORTED', 'aborted before start');
+  if (parent?.aborted) throw new ToolError('ABORTED', 'aborted before start', { sent: false });
   parent?.addEventListener('abort', onParent, { once: true });
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
