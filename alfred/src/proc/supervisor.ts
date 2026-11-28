@@ -57,9 +57,11 @@ function post(child: ChildProcess, message: GatewayCommand | WorkerCommand): voi
 
 /**
  * The kill steps that need only the database: mark runs `killed` (sticky), latch `kill_all` for
- * 'all', and revoke approval tokens. The gateway refuses writes from `effectiveMs` on.
+ * 'all', and revoke approval tokens. `startedMs` and `effectiveMs` are read just before and just
+ * after that commit; the gateway refuses writes from `effectiveMs` on.
  */
-export function requestKill(db: Db, target: string, trigger: string, runIds: string[] = [target]): { effectiveMs: number; tokensRevoked: number } {
+export function requestKill(db: Db, target: string, trigger: string, runIds: string[] = [target]): { startedMs: number; effectiveMs: number; tokensRevoked: number } {
+  const startedMs = monotonicMs();
   if (target === 'all') db.setControl('kill_all', 'on');
   for (const id of runIds) {
     const state = db.getRun(id)?.state;
@@ -68,7 +70,7 @@ export function requestKill(db: Db, target: string, trigger: string, runIds: str
   // Read after the commits above, so any write accepted later than this saw the kill.
   const effectiveMs = monotonicMs();
   // Revoking needs no signing key, so any key will do.
-  return { effectiveMs, tokensRevoked: new ApprovalTokens(db, randomBytes(32)).revokeAll(target === 'all' ? undefined : target) };
+  return { startedMs, effectiveMs, tokensRevoked: new ApprovalTokens(db, randomBytes(32)).revokeAll(target === 'all' ? undefined : target) };
 }
 
 export class Supervisor {
@@ -172,7 +174,10 @@ export class Supervisor {
     return revoked.then(() => Promise.all(ids.map((id) => this.killing.get(id)!)));
   }
 
-  /** Reads a store's real cart through the gateway, to reconcile it with the journal. */
+  /**
+   * Reads a store's real cart through the gateway, to reconcile it with the journal. Proof only,
+   * on the kill report path: it bypasses `ToolRunner`, so no job may use it.
+   */
   async readCart(storeId: string): Promise<StoreCart> {
     const reader = newId('reader');
     const capability = randomBytes(24).toString('hex');
