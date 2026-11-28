@@ -48,6 +48,8 @@ export class ApprovalTokens {
     const given = Buffer.from(sig);
     if (expected.length !== given.length || !timingSafeEqual(expected, given)) return { ok: false, reason: 'bad token signature', id };
     if (row.status !== 'active') return { ok: false, reason: `token is ${row.status}`, id };
+    // A token minted for a run that was killed is dead, even one minted after the kill revoked the rest.
+    if (this.db.getRun(row.run_id)?.state === 'killed') return { ok: false, reason: 'token belongs to a killed run', id };
     if (Date.now() > exp) return { ok: false, reason: 'token expired', id };
     if (actual.cartHash !== row.cart_hash) return { ok: false, reason: 'cart changed since approval (hash mismatch): ask the user again', id };
     if (actual.total === undefined || round2(actual.total) !== round2(row.total)) return { ok: false, reason: `total changed since approval (₹${row.total} approved, ₹${actual.total} now): ask the user again`, id };
