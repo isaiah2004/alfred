@@ -21,7 +21,7 @@ import { parseStores, type Capability, type StoreConfig } from '../domain/stores
 import { start as startDealsmart } from '../stores/dealsmart/server.ts';
 import { start as startInstamart } from '../stores/instamart/server.ts';
 import { monotonicMs } from './clock.ts';
-import { toStoreCart, unwrap, upstreamError } from './storereply.ts';
+import { toOrderStatus, toStoreCart, unwrap, upstreamError } from './storereply.ts';
 
 const MOCK_DEV_TOKEN = 'mock-local-dev-token';
 const UPSTREAM_TIMEOUT_MS = 8000;
@@ -197,12 +197,15 @@ export class Gateway {
     let cart: StoreCart | undefined;
     if (spec.kind === 'irreversible') {
       if (!readCart) throw new ToolError('POLICY_DENIED', `${storeId} has no get_cart to check an approval against`);
-      cart = toStoreCart(storeId, await send(readCart.tool, {}));
+      cart = toStoreCart(storeId, await send(readCart.tool, { ...readCart.args }));
     }
     // No await between these checks and the send: a kill cannot slip in between.
     this.leaseFor(runId, capability);
+    // Configured arguments win, so no caller can choose the delivery address or payment method.
+    const sent = { ...args, ...spec.args };
     if (spec.kind === 'read') {
-      const result = await send(spec.tool, args);
+      const result = await send(spec.tool, sent);
+      if (cap === 'order_status') return toOrderStatus(storeId, result);
       return cap === 'get_cart' ? toStoreCart(storeId, result) : result;
     }
     const state = this.db.getRun(runId)?.state;
@@ -217,7 +220,7 @@ export class Gateway {
     this.writes.push(record);
     this.o.onWrite?.(record);
     try {
-      const result = await send(spec.tool, args);
+      const result = await send(spec.tool, sent);
       record.ok = true;
       return result;
     } catch (e) {
