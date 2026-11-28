@@ -12,7 +12,7 @@ const labelled = (node, text) => { node.setAttribute('aria-label', text); return
 
 /** What a pick is about, in words: "the gift for Meera's birthday", "rolled oats". */
 function about(s, d) {
-  const need = s.needs.find((n) => n.id === d.needId);
+  const need = (s.needs ?? []).find((n) => n.id === d.needId);
   return need?.source === 'gift' ? `the gift for ${need.reason.split(' on ')[0]}` : words(d.topic);
 }
 
@@ -61,17 +61,21 @@ function detail(e) {
   if (e.kind === 'occasion') return e.budget ? `Gift budget ${money(e.budget)}` : 'Gift to find';
   if (e.kind === 'guests') return e.guests ? `${plural(e.guests, 'guest')} coming` : 'Guests coming';
   const days = Math.round((Date.parse(e.end) - Date.parse(e.start)) / 86_400_000) + 1;
-  return `Away ${plural(days, 'day')}`;
+  return Number.isFinite(days) && days > 0 ? `Away ${plural(days, 'day')}` : 'Away';
 }
 
-function comingUp(events) {
-  if (!events?.length) return [];
+// One bad entry is skipped, so it never leaves Today stuck on Loading.
+const usable = (e) => typeof e?.start === 'string' && !Number.isNaN(Date.parse(e.start)) && Number.isFinite(e.daysLeft);
+
+function comingUp(all) {
+  const events = Array.isArray(all) ? all.filter(usable) : [];
+  if (!events.length) return [];
   return [section('Coming up', '#week', 'Week'),
     div('soon', ...events.map((e) => {
       const tone = e.daysLeft <= 7 ? 'warn' : '';
       const card = el('a', { href: '#week', className: 'card upcoming' },
         div('upcoming-top', dateTile(e.start, tone), pill(tone, when(e.daysLeft))),
-        el('h3', {}, e.title), span('sub', detail(e)));
+        el('h3', {}, String(e.title ?? '')), span('sub', detail(e)));
       card.dataset.key = `soon ${e.id}`;
       return card;
     }))];
@@ -81,9 +85,9 @@ function comingUp(events) {
 function freshFinds(s, wishlist) {
   if (!s) return [];
   const targets = new Map((wishlist ?? []).map((w) => [`need_wish_${w.id}`, w.targetPrice]));
-  const finds = s.decisions.flatMap((d) => {
-    const need = s.needs.find((n) => n.id === d.needId);
-    const o = d.options.find((x) => x.id === d.chosenId);
+  const finds = (s.decisions ?? []).flatMap((d) => {
+    const need = (s.needs ?? []).find((n) => n.id === d.needId);
+    const o = (d.options ?? []).find((x) => x.id === d.chosenId);
     const target = targets.get(d.needId);
     return need?.source === 'wishlist' && o?.price !== undefined && !(o.price > target) ? [{ need, o, target }] : [];
   });
@@ -103,6 +107,6 @@ export function todayView(ctx) {
   const top = el('header', { className: 'greet' },
     div('grow', span('sub', now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })),
       el('h1', {}, hour < 12 ? 'Morning' : hour < 17 ? 'Afternoon' : 'Evening')), you);
-  return [top, weekHero(ctx), ...(ctx.data.midweek.length ? midweekCards(ctx) : []),
+  return [top, weekHero(ctx), ...midweekCards(ctx),
     ...comingUp(ctx.upcoming?.events), ...freshFinds(ctx.data.week, ctx.upcoming?.wishlist)];
 }

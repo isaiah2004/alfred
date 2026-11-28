@@ -52,11 +52,19 @@ function draw(focus = document.activeElement?.dataset?.key) {
   if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
 }
 
+// What is coming up changes slowly, so it is fetched once a minute, not on every poll.
+let upcomingAt = 0;
+function fresh() {
+  if (Date.now() - upcomingAt < 60_000) return Promise.resolve(state.upcoming);
+  upcomingAt = Date.now();
+  return api.upcoming().catch(() => { upcomingAt = 0; return state.upcoming; });
+}
+
 async function load() {
   const mine = ++version;
   try {
     // What is coming up is extra: without it Today still shows the week.
-    const [sessions, status, newer, upcoming] = await Promise.all([api.sessions(), api.status(), api.events(polled), api.upcoming().catch(() => state.upcoming)]);
+    const [sessions, status, newer, upcoming] = await Promise.all([api.sessions(), api.status(), api.events(polled), fresh()]);
     newer.forEach(keep);
     // Only polled ids move the cursor, so a gap in the live stream is filled by the next poll (up to the 300 the server keeps).
     polled = newer.at(-1)?.id ?? polled;
