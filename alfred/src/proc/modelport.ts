@@ -40,7 +40,14 @@ export class ModelPort {
     admit();
     this.used.set(runId, used + estimate);
     const req = { system: SYSTEM, prompt, choices: choices as [string, ...string[]], maxOutputTokens: MODEL_MAX_OUTPUT_TOKENS };
-    const reply = await withTimeout(MODEL_TIMEOUT_MS, signal, (s) => provider(req, s));
+    let reply: Awaited<ReturnType<typeof provider>>;
+    try {
+      reply = await withTimeout(MODEL_TIMEOUT_MS, signal, (s) => provider(req, s));
+    } catch (e) {
+      // A provider's own message can echo request details (even part of a key): never pass it on.
+      if (e instanceof ToolError && (e.code === 'TIMEOUT' || e.code === 'ABORTED')) throw e;
+      throw new ToolError('UNAVAILABLE', 'model provider failed');
+    }
     // Settle the reservation to the real usage; a failed call keeps its estimate, to stay conservative.
     this.used.set(runId, (this.used.get(runId) ?? 0) - estimate + reply.inputTokens + reply.outputTokens);
     this.db.addCost(runId, reply.costUsd);

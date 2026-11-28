@@ -37,7 +37,7 @@ provider key, as it is of store tokens, and every model call is leased, budgeted
 - `used_model_truthful`: `usedModel` is true only if a model answer actually came back.
 
 ## Owned files
-`docs/specs/model-port.md`, `src/proc/model.ts`, `src/proc/gateway.ts`, `src/proc/gatewayclient.ts`,
+`docs/specs/model-port.md`, `src/proc/model.ts`, `src/proc/modelport.ts`, `src/proc/gateway.ts`, `src/proc/gatewayclient.ts`,
 `src/agent/runtime.ts`, `src/agent/jobs.ts`, `tests/modelport.test.ts`, `tests/planner.test.ts`.
 One-line edits: `src/core/errors.ts` (`BUDGET_TOKENS`), `src/proc/supervisor.ts` (grant tokens,
 `init.llm`, `cfg.model`), `src/agent/jobs/checkin.ts` (truthful `usedModel`).

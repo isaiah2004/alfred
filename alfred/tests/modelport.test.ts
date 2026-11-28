@@ -17,7 +17,7 @@ const ask: ModelAsk = { task: 'checkin', facts: { kind: 'calendar_changed', urge
 const code = (c: string) => ({ code: c });
 
 /** A gateway with a fake provider that holds `KEY`, as a real one would. */
-async function setup(t: TestContext, tokens: number | undefined = 4000, hold = false) {
+async function setup(t: TestContext, tokens: number | undefined = 4000, hold = false, fail?: string) {
   const dir = mkdtempSync(join(tmpdir(), 'alfred-test-'));
   const storesPath = writeStores(dir);
   const db = new Db(join(dir, 'alfred.db'));
@@ -25,6 +25,7 @@ async function setup(t: TestContext, tokens: number | undefined = 4000, hold = f
   const asked: ModelRequest[] = [];
   const modelProvider = async (req: ModelRequest, s: AbortSignal) => {
     asked.push(req);
+    if (fail) throw new Error(fail);
     if (hold) await new Promise((_, reject) => s.addEventListener('abort', () => reject(s.reason), { once: true }));
     return { choice: req.choices.at(-1), inputTokens: 120, outputTokens: 8, costUsd: 0.002 };
   };
@@ -97,4 +98,11 @@ test('a worker never sees the model key: not in its env, its requests or the rep
   assert.equal(JSON.parse(text).ok, true);
   assert.equal(text.includes(KEY), false);
   assert.equal(JSON.stringify(asked).includes(KEY), false);
+});
+
+test('a provider error never reaches the worker: its message may echo the key', async (t) => {
+  const { client } = await setup(t, 4000, false, `401 Incorrect API key provided: ${KEY}`);
+  const err = await client.choose(ask, signal).then(() => undefined, (e: unknown) => e);
+  assert.deepEqual({ code: (err as { code?: string }).code, message: (err as Error).message }, { code: 'UNAVAILABLE', message: 'model provider failed' });
+  assert.ok(!JSON.stringify(err).includes(KEY));
 });
