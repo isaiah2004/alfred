@@ -68,11 +68,14 @@ const MOCK_STORES: Record<string, StartMock> = {
 
 const CallBody = z.object({ tool: z.string(), args: z.record(z.string(), z.unknown()), approvalToken: z.string().optional() });
 
+const newLease = (capability: string): Lease => ({ capability, expiresAt: 0, abort: new AbortController(), clients: new Map() });
+
 /** Forwards a call only for a leased run; writes and checkouts face further checks in the same tick. */
 export class Gateway {
   readonly writes: WriteRecord[] = [];
   port = 0;
   private leases = new Map<string, Lease>();
+  private allRevoked = false;
   private upstreams = new Map<string, Upstream>();
   private mocks: MockStore[] = [];
   private db: Db;
@@ -121,9 +124,14 @@ export class Gateway {
     this.port = (this.server.address() as AddressInfo).port;
   }
 
-  /** Grants or renews a run's lease. A revoked run never gets one again. */
+  /**
+   * Grants or renews a run's lease. A revoked run never gets one again, and after a revoke of
+   * 'all' no run does until a person turns `kill_all` off.
+   */
   grant(runId: string, capability: string): void {
-    const lease = this.leases.get(runId) ?? { capability, expiresAt: 0, abort: new AbortController(), clients: new Map() };
+    if (this.allRevoked && this.db.getControl('kill_all') !== 'off') return;
+    this.allRevoked = false;
+    const lease = this.leases.get(runId) ?? newLease(capability);
     if (lease.abort.signal.aborted) return;
     lease.expiresAt = (this.o.now ?? Date.now)() + LEASE_MS;
     this.leases.set(runId, lease);
@@ -131,7 +139,8 @@ export class Gateway {
 
   /** Ends a run's lease (or every lease) and aborts its in-flight store requests at once. */
   revoke(target: string): void {
-    if (target !== 'all' && !this.leases.has(target)) this.grant(target, '');
+    if (target === 'all') this.allRevoked = true;
+    else if (!this.leases.has(target)) this.leases.set(target, newLease(''));
     for (const [runId, lease] of this.leases) {
       if (target === 'all' || runId === target) lease.abort.abort();
     }
