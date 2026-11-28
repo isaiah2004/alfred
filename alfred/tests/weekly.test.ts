@@ -6,9 +6,12 @@ import { join } from 'node:path';
 import { WEEK_STAGES, buildNeeds, type Stages } from '../src/domain/week.ts';
 import { isDue, nextRun, weekStartAfter } from '../src/domain/schedule.ts';
 import { WEEK_PARSERS, loadWeekInputs, type Parsers } from '../src/agent/inputs.ts';
-import { storeCart } from '../src/domain/cart.ts';
-import type { Need, WeekInputs } from '../src/domain/schemas.ts';
+import { cartHash, comboHash, storeCart } from '../src/domain/cart.ts';
+import { Session, type Need, type WeekInputs } from '../src/domain/schemas.ts';
 import { cartArgs, toCandidates } from '../src/agent/normalise.ts';
+import { weeklyJob, type CartPlanner, type WeeklyDeps, type WeeklyRt } from '../src/agent/jobs/weekly.ts';
+import type { ToolOutcome } from '../src/core/runner.ts';
+import type { ToolErrorCode } from '../src/core/errors.ts';
 
 const diet = { kcalPerDay: 1900, proteinGPerDay: 95, diet: 'vegetarian' as const, allergens: [], avoid: [], householdSize: 2, weeklyBudget: 4500 };
 const week: WeekInputs = { weekStart: '2026-11-30', calendar: [], fitness: [], pantry: [], diet, wishlist: [], people: [] };
@@ -115,7 +118,7 @@ test('loadWeekInputs fails naming a missing required file', (t) => {
   assert.throws(() => loadWeekInputs(dir, '2026-11-30', parsers), { message: /^week\/diet\.json: / });
 });
 
-// ---- store normalisation -------------------------------------------------------------------
+// ---- normalise and the weekly job ----------------------------------------------------------
 
 const variation = (spinId: string, qty: string, offerPrice: number) => ({ spinId, skuId: `K${spinId}`, displayName: `Milk ${qty}`,
   brandName: 'Dairy', quantityDescription: qty, price: { mrp: offerPrice + 5, offerPrice }, isInStockAndAvailable: true, maxQuantity: 4 });
@@ -141,4 +144,122 @@ test('cartArgs builds each store\'s own update_cart arguments, one entry per pro
   assert.deepEqual(cartArgs(storeCart('instamart', [...lines, { ...lines[0]!, qty: 1 }]), { S1: 'KS1' }), { items: [{ spinId: 'S1', skuId: 'KS1', quantity: 3 }] });
   assert.throws(() => cartArgs(storeCart('instamart', lines), {}), { code: 'NOT_FOUND' });
   assert.deepEqual(cartArgs(storeCart('dealsmart', [{ ...lines[0]!, storeId: 'dealsmart', productId: 'D1' }]), {}), { items: [{ productId: 'D1', quantity: 2 }] });
+});
+
+/** Picks the cheapest candidate per need; wishlist needs become taste decisions. */
+const planner: CartPlanner = {
+  searchQuery: (n) => n.item,
+  summary: (ds) => ({ auto: ds.filter((d) => d.status === 'auto').length, taste: ds.filter((d) => d.kind === 'taste').length, total: ds.length }),
+  planCarts: ({ needs, candidates }) => {
+    const picks = needs.map((n) => ({ n, c: [...candidates[n.id]!].sort((a, b) => a.price - b.price)[0]! }));
+    const decisions = picks.map(({ n, c }) => {
+      const taste = n.source === 'wishlist';
+      return { id: `dec_${n.id}`, kind: taste ? 'taste' as const : 'rule' as const, status: taste ? 'pending' as const : 'auto' as const,
+        topic: n.item, needId: n.id, options: [], chosenId: c.productId, rule: 'cheapest', reason: `₹${c.price} is cheapest` };
+    });
+    const stores = [...new Set(picks.map((p) => p.c.storeId))].sort();
+    const carts = stores.map((s) => storeCart(s, picks.filter((p) => p.c.storeId === s)
+      .map(({ n, c }) => ({ storeId: s, productId: c.productId, name: c.name, qty: 1, unitPrice: c.price, needId: n.id }))));
+    return { carts, decisions, adjustments: [{ rule: 'within_caps', reason: 'every cart fits its cap' }] };
+  },
+};
+
+/** A fake runtime over canned store results. `fail` maps `tool` or `tool:query` to an error code. */
+function fakeRt(fail: Record<string, string> = {}, abortOn?: string) {
+  const ctrl = new AbortController();
+  const steps: Array<{ title: string; data: Record<string, unknown> }> = [];
+  const calls: Array<{ name: string; query?: string; args: unknown }> = [];
+  const results: Record<string, unknown> = { 'instamart.search': instamartResult, 'dealsmart.search': dealsResult };
+  const rt: WeeklyRt = {
+    runId: 'run_test', signal: ctrl.signal,
+    step: (title, data = {}) => { steps.push({ title, data }); },
+    call: async (name, args): Promise<ToolOutcome> => {
+      const query = (args as { query?: string }).query;
+      calls.push({ name, query, args });
+      if (name === abortOn) ctrl.abort();
+      const code = fail[`${name}:${query}`] ?? fail[name];
+      if (code) return { ok: false, error: { code: code as ToolErrorCode, message: `${code} from fake`, retryable: false, details: {} } };
+      return { ok: true, result: results[name] ?? {} };
+    },
+  };
+  return { rt, steps, calls, titles: () => steps.map((s) => s.title) };
+}
+
+async function runWeek(rt: WeeklyRt, overrides: Partial<WeeklyDeps<{ id: string }>> = {}) {
+  const saved: Session[] = [];
+  const stages = { ...fakeStages([]), extraNeeds: [() => ({ needs: [need('shoes', 'wishlist')], adjustments: [] })] };
+  const result = await weeklyJob(rt, { weekStart: '2026-11-30', loadInputs: () => ({ inputs: week, ingredients: [] }), stages, planner,
+    sink: { save: (s) => { saved.push(s); } }, caps: { perStore: 5000, combo: 12000, budget: 4500 }, memory: {}, ...overrides });
+  return { result, saved };
+}
+
+test('a full weekly run saves a ready session with a hashed cart per store and no checkout', async () => {
+  const f = fakeRt();
+  const { result, saved } = await runWeek(f.rt);
+  assert.equal(result.state, 'awaiting_approval');
+  const s = Session.parse(saved[0]);
+  assert.deepEqual([s.id, s.status, s.runId], [result.sessionId, 'ready', 'run_test']);
+  assert.deepEqual(s.carts.map((c) => [c.storeId, c.total, c.hash]),
+    [['dealsmart', 2999, cartHash('dealsmart', s.carts[0]!.lines, 2999)], ['instamart', 120, cartHash('instamart', s.carts[1]!.lines, 120)]]);
+  assert.equal(s.comboHash, comboHash(s.carts));
+  assert.equal(s.minutesSaved, 2 * 3 + 1);
+  assert.deepEqual(f.calls.map((c) => c.name), ['instamart.search', 'instamart.search', 'dealsmart.search', 'dealsmart.update_cart', 'instamart.update_cart']);
+});
+
+test('every adjustment and decision of the run appears as a trace step with its reason', async () => {
+  const f = fakeRt();
+  await runWeek(f.rt);
+  assert.deepEqual(f.steps.filter((s) => s.title === 'adjustment').map((s) => s.data.rule), ['fit', 'diet', 'cal', 'within_caps']);
+  const decisions = f.steps.filter((s) => s.title === 'decision');
+  assert.deepEqual(decisions.map((d) => [d.data.needId, d.data.kind]), [['milk', 'rule'], ['paneer', 'rule'], ['shoes', 'taste']]);
+  assert.ok(decisions.every((d) => d.data.rule === 'cheapest' && /cheapest/.test(String(d.data.reason))));
+  assert.deepEqual([f.titles()[0], f.titles().at(-1)], ['week_loaded', 'session_ready']);
+  assert.ok(f.steps.some((s) => s.title === 'listings_dropped' && s.data.count === 2));
+});
+
+test('with the real cart planner a product two needs share is written once and a wish without a target waits', async () => {
+  const f = fakeRt();
+  const { result, saved } = await runWeek(f.rt, { planner: undefined });
+  assert.equal(result.state, 'awaiting_approval');
+  assert.deepEqual(saved[0]!.decisions.map((d) => d.rule), ['single_option', 'single_option', 'wishlist_target']);
+  assert.deepEqual(saved[0]!.carts.map((c) => c.storeId), ['instamart']);
+  assert.deepEqual(f.calls.at(-1)!.args, { items: [{ spinId: 'S1', skuId: 'KS1', quantity: 2 }] });
+});
+
+test('a search failure on one need skips only that need and asks the user about it', async () => {
+  const f = fakeRt({ 'instamart.search:paneer': 'NOT_FOUND' });
+  const { result, saved } = await runWeek(f.rt);
+  assert.equal(result.state, 'awaiting_approval');
+  assert.deepEqual(saved[0]!.needs.map((n) => n.id), ['milk', 'shoes']);
+  assert.match(String(f.steps.find((s) => s.title === 'need_skipped')!.data.reason), /NOT_FOUND/);
+  assert.deepEqual(f.steps.find((s) => s.title === 'recovery')!.data.action, 'ask_user');
+  const asked = saved[0]!.decisions.find((d) => d.needId === 'paneer')!;
+  assert.deepEqual([asked.kind, asked.status, asked.rule], ['taste', 'pending', 'unhandled_failure']);
+});
+
+test('retries stay bounded even when recovery always says retry', async () => {
+  const f = fakeRt({ 'instamart.search:paneer': 'UNAVAILABLE' });
+  await runWeek(f.rt, { recover: () => ({ action: 'retry', rule: 'always', reason: 'test' }) });
+  assert.equal(f.calls.filter((c) => c.query === 'paneer').length, 3);
+});
+
+test('POLICY_DENIED stops the run cleanly without saving a session', async () => {
+  const f = fakeRt({ 'instamart.update_cart': 'POLICY_DENIED' });
+  const { result, saved } = await runWeek(f.rt);
+  assert.deepEqual([result.state, saved.length, f.titles().at(-1)], ['blocked_by_policy', 0, 'run_stopped']);
+});
+
+test('an abort mid-run stops before the next call and saves no session', async () => {
+  const f = fakeRt({}, 'instamart.search');
+  const { result, saved } = await runWeek(f.rt);
+  assert.deepEqual([result.state, saved.length, f.calls.length], ['killed', 0, 1]);
+});
+
+test('a broken input file fails the run with the file named', async (t) => {
+  const broken = dataDir(t, { 'week/diet.json': '{"kcalPerDay":0}' });
+  const f = fakeRt();
+  const { result, saved } = await runWeek(f.rt, { loadInputs: (ws) => loadWeekInputs(broken, ws, parsers) });
+  assert.equal(result.state, 'failed_safe');
+  assert.match(result.reason, /^week\/diet\.json: /);
+  assert.deepEqual([saved.length, f.calls.length], [0, 0]);
 });
