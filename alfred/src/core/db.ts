@@ -227,6 +227,14 @@ export class Db {
     return row ? JSON.parse(row.json) : undefined;
   }
 
+  // ---- spend ledger (weekly caps) --------------------------------------
+  addSpend(runId: string, orderId: string, amount: number): void {
+    this.run('INSERT INTO spend(run_id,order_id,amount,ts) VALUES(?,?,?,?)', runId, orderId, amount, new Date().toISOString());
+  }
+  spendSince(iso: string): number {
+    return this.get<{ total: number }>('SELECT COALESCE(SUM(amount),0) AS total FROM spend WHERE ts>=?', iso)!.total;
+  }
+
   // ---- signals ---------------------------------------------------------
   /** Stores a signal unless its key was seen before; true if it is new. */
   addSignal(s: SignalRow): boolean {
