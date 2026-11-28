@@ -50,6 +50,8 @@ let envLoaded = false;
 export function loadEnv(): void {
   if (envLoaded) return;
   envLoaded = true;
+  // Under `node --test` a developer's .env (and its live model key) is never read: tests stay offline.
+  if (process.env.NODE_TEST_CONTEXT) return;
   const p = join(ROOT, '.env');
   if (existsSync(p)) {
     try { process.loadEnvFile(p); } catch { /* malformed .env is reported by doctor */ }
