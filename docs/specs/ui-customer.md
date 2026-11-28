@@ -1,0 +1,61 @@
+# Customer UI
+
+Goal: `/m` and `/d` read like a friendly assistant, in the visual language of the user's earlier app: a lavender-white page, white hairline cards, a navy hero with grain, raised green buttons. This replaces the gradient look in `ui-redesign.md`; its data rules (one clock, caps, headline counts) still hold. `/classic` stays as it is.
+
+## Screens (`/m`)
+
+Bottom bar, a floating white pill: **Today · Radar · [on/off] · Week · You**.
+
+- **Today**: date and greeting; the navy hero (what Alfred needs, a ring, three stat chips, "Review your week"); **Coming up** as date-tile cards; **Fresh finds**. When the week is ordered the hero celebrates: orders, money, time saved.
+- **Radar**: what Alfred watches (wishlist items with target pills, "looked 2 min ago"), deals found, and "I check prices every 30 min · last check 2 min ago".
+- **Week**: trips, guests, birthdays, workouts, and how each changed the cart.
+- **You**: diet goals, taste rules, "₹X left this week" (`capPerWeek − weekSpend`), "Spent on AI so far".
+- **Session review** and **mid-week approvals**, ending in the raised green "Approve all · ₹X". **What Alfred did**: the checklist. **Details for nerds**: a small link to the full trace.
+
+## Wording (`plain_words`)
+
+First person, short, no internal words: no job names (sync, pantry.tick, checkin, weekly), hashes, seq numbers, tool names or rule ids.
+
+| Not this | This |
+|---|---|
+| `dealwatch` ran, `dealsmart.search` ×2 | I checked prices at 2 stores |
+| `pantry_restock` rolled_oats, runs out in 1.33 days | Your oats run out Monday, so I added a pack |
+| decision `running` pending | I'm waiting for your pick on Meera's gift |
+| `kill_all` on | Alfred is off. He won't order anything until you turn him back on |
+| `away_pause_perishables` | You're in Goa Thu to Sun, so I skipped fresh milk |
+
+## Tokens (`public/ui/tokens.css`, light → dark)
+
+| Token | Light | Dark |
+|---|---|---|
+| `--paper` page | `#FDF9FF` | `#0B101B` |
+| `--card` | `#FFFFFF` | `#141B2A` |
+| `--ink` / `--ink2` / `--muted` / `--faint` | `#101828` / `#344054` / `#667085` / `#98A2B3` | `#F2F0F7` / `#C9CFDA` / `#8E97A8` / `#5F6979` |
+| `--line` / `--track` / `--chip` | `#ECE8F2` / `#F1EEF5` / `#F3F0F7` | `#232C3D` / `#1F2838` / `#1F2838` |
+| `--ok` on `--ok-soft` | `#0B7A57` on `#E3F5EE` | `#3CCB98` on `#12352B` |
+| `--warn` on `--warn-soft` (peach pill) | `#B5652F` on `#FCEFE5` | `#F0A672` on `#3A2718` |
+| `--info` on `--info-soft` (blue-grey pill) | `#3A5FAE` on `#EDF2FD` | `#A9C2F6` on `#1B2742` |
+| `--bad` on `--bad-soft` (failures only) | `#A63C3C` on `#F9E7E7` | `#F08A8A` on `#3A1C1F` |
+| `--g-green`, ledge | 135° `#1FB886 → #119C70 → #0C8360`, `#08684B` | same |
+| `--g-navy` (hero), ledge | 135° `#2A3754 → #101828 → #0A101C`, `#03070F` | same |
+| `--g-off` (Alfred off), ledge | `#EEF0F4 → #D5D9E1`, `#B9BFCB` | `#3A4356 → #262D3B`, `#161B25` |
+| radii | 10 / 14 / 18 (buttons) / 22 (cards) / 28 (hero) | |
+| shadows | card `0 8 18` navy 6%; float `0 14 28` navy 14% | black 30% / 50% |
+
+Type: Inter Tight 700 for headings (28/31 −0.6, 24/28, 18/22 −0.2, 16/20), 800 for big numbers (36/40 −1.1); Inter for body (14.5/21 `--ink2`), sub 13/18 `--muted`, caption 500 12.5, eyebrow 600 11 +0.9 caps; tabular figures for money. Page gutter 18 px. Old names (`--hero`, `--violet`, `--teal`, `--kill`) are kept as aliases so `/d` and the portal still read.
+
+## Components (`public/ui/kit.css|js`)
+
+Raised button (green, white, ghost, glass; 52 px, a 4 px ledge it presses onto); navy hero with a green corner glow, sheen and grain (an inline SVG `feTurbulence`, no image files); stat chips (three cells, white 6% on 10% hairlines); progress ring (64 px, 6 px stroke, green on white 12%); pills; icon tiles (52 px, navy, green or blue); date tiles (48×52, month over day, peach within 7 days); section header with a green link; the floating bar (68 px, radius 24); the checklist ("WHAT I DID · 11 STEPS", 18 px green boxes, a turning dashed box while working, "+6 earlier"). Icons are inline outline SVG paths, stroke 2.
+
+## On/off switch (`switch_not_kill`)
+
+The centre button. On: raised green with the power icon and "Alfred is on". Off: calm grey with "Alfred is off". Turning off asks once: "Turn Alfred off? He'll stop right away and won't order anything until you turn him back on." and then calls `api.kill()` unchanged. Turning on calls `api.resume()` unchanged, no confirm. Server behaviour does not change. `/d` gets the same switch.
+
+## Read-only API (`read_only_routes`)
+
+`GET /api/upcoming` → `{ events, wishlist }`: calendar events (trips, guests, occasions) from the data folder's calendar and its dated overlays up to today, from today on for 30 days by the dashboard clock, each with `daysLeft` and, for an occasion, the person's name and gift budget; and the wishlist with target prices. Empty when the dashboard has no data folder. No write route is added.
+
+## PR plan
+
+Phase 1 (this): tokens + kit + this spec → `/api/upcoming` → Today, stacked. Phase 2, each under 300 lines, stacked on phase 1: (1) Radar (a read-only last-check time from `/api/timeline`); (2) Week; (3) You (diet goals and taste rules via read-only routes); (4) Session review and mid-week in the chat-result style; (5) What Alfred did and Details for nerds (trace → plain sentences); (6) `/d` on the same kit, with the switch. Screenshots at 390×844 and 1440×900, light and dark, in `docs/specs/screens/customer/`.

@@ -1,49 +1,69 @@
-/* Shared design tokens and primitives for the redesigned pages (/m, /d, /portal). */
+/* Shared design tokens and primitives for the customer pages (/m, /d, /portal). Values: docs/specs/ui-customer.md. */
 :root {
   color-scheme: light dark;
-  --paper: #F5F4F0; --card: #FFFFFF; --ink: #121214; --ink2: #3A3A3F; --muted: #77757F; --line: #E8E6E0;
-  --ok: #14B88A; --teal: #12A5A0; --warn: #E8A23A; --bad: #E5484D;
-  --ok-soft: #E3F6EF; --warn-soft: #FCF1DF; --bad-soft: #FDE7E8; --violet-soft: #EEEAFE; --violet: #6A4CF0;
-  --hero: linear-gradient(135deg, #FF7A59 0%, #F0457A 50%, #7A5CFA 100%);
-  --hero-edge: #B8336A;
-  --kill: linear-gradient(135deg, #FF6A55 0%, #E5484D 100%);
-  --shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 8px 24px rgb(0 0 0 / 4%);
-  --r-card: 20px; --r-btn: 16px; --r-tile: 12px;
+  /* Surfaces and text: a lavender-white page, white cards, a navy ink scale. */
+  --paper: #FDF9FF; --card: #FFFFFF; --navy: #101828; --ink: #101828; --ink2: #344054; --muted: #667085; --faint: #98A2B3;
+  --line: #ECE8F2; --track: #F1EEF5; --chip: #F3F0F7;
+  /* Roles. Each soft tone carries its own text colour. */
+  --green: #119C70; --ok: #0B7A57; --ok-soft: #E3F5EE;
+  --orange: #E08B4F; --warn: #B5652F; --warn-soft: #FCEFE5;
+  --bad: #A63C3C; --bad-soft: #F9E7E7;
+  --blue: #9BBAF3; --info: #3A5FAE; --info-soft: #EDF2FD;
+  /* Old names, kept so pages not yet redone still read: violet is now the info blue. */
+  --violet: var(--info); --violet-soft: var(--info-soft); --teal: var(--green);
+  /* Gradients stay inside one hue. The ledge is the darker step under a raised surface. */
+  --g-green: linear-gradient(135deg, #1FB886 0%, #119C70 50%, #0C8360 100%); --ledge-green: #08684B;
+  --g-navy: linear-gradient(135deg, #2A3754 0%, #101828 50%, #0A101C 100%); --ledge-navy: #03070F;
+  --g-blue: linear-gradient(135deg, #BCD0F8 0%, #9BBAF3 50%, #87A9EE 100%);
+  --g-off: linear-gradient(135deg, #EEF0F4 0%, #E1E4EA 50%, #D5D9E1 100%); --ledge-off: #B9BFCB; --on-off: #475467;
+  --ledge-white: rgb(16 24 40 / 22%);
+  --hero: var(--g-navy); --hero-edge: var(--ledge-navy); --kill: var(--g-green);
+  --shadow: none;
+  --shadow-card: 0 8px 18px rgb(16 24 40 / 6%);
+  --shadow-float: 0 14px 28px rgb(16 24 40 / 14%);
+  --r-sm: 10px; --r-md: 14px; --r-lg: 18px; --r-xl: 22px; --r-xxl: 28px;
+  --r-card: var(--r-xl); --r-btn: var(--r-lg); --r-tile: var(--r-md);
   --f-head: 'Inter Tight', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --f-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
+/* Dark keeps the character: a deep navy page, raised navy cards, the same green. The hero stays navy. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #121214; --card: #1C1C20; --ink: #F5F4F0; --ink2: #C9C7CF; --muted: #8F8D97; --line: #2A2A30;
-    --ok-soft: #10392E; --warn-soft: #3A2C14; --bad-soft: #3D1A1C; --violet-soft: #26204A; --violet: #A895FF;
-    --shadow: 0 1px 2px rgb(0 0 0 / 30%);
+    --paper: #0B101B; --card: #141B2A; --ink: #F2F0F7; --ink2: #C9CFDA; --muted: #8E97A8; --faint: #5F6979;
+    --line: #232C3D; --track: #1F2838; --chip: #1F2838;
+    --ok: #3CCB98; --ok-soft: #12352B; --warn: #F0A672; --warn-soft: #3A2718;
+    --bad: #F08A8A; --bad-soft: #3A1C1F; --info: #A9C2F6; --info-soft: #1B2742;
+    --g-off: linear-gradient(135deg, #3A4356 0%, #2E3646 50%, #262D3B 100%); --ledge-off: #161B25; --on-off: #C9CFDA;
+    --ledge-white: #05080F;
+    --shadow-card: 0 8px 18px rgb(0 0 0 / 30%);
+    --shadow-float: 0 14px 28px rgb(0 0 0 / 50%);
   }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 400 15px/1.45 var(--f-body); }
-h1, h2, h3, h4 { margin: 0; font-family: var(--f-head); letter-spacing: -0.02em; line-height: 1.15; }
-h1 { font-size: 28px; font-weight: 800; }
-h2 { font-size: 20px; font-weight: 700; }
-h3 { font-size: 16px; font-weight: 700; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 14.5px/1.45 var(--f-body); }
+h1, h2, h3, h4 { margin: 0; font-family: var(--f-head); font-weight: 700; color: var(--ink); }
+h1 { font-size: 28px; line-height: 31px; letter-spacing: -0.6px; }
+h2 { font-size: 18px; line-height: 22px; letter-spacing: -0.2px; }
+h3 { font-size: 16px; line-height: 20px; }
 p { margin: 0; }
 button { font: inherit; color: inherit; }
 a { color: inherit; }
-:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .num { font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); }
-.eyebrow { font: 700 12px/1.2 var(--f-head); letter-spacing: 0.08em; text-transform: uppercase; }
+.eyebrow { font: 600 11px/14px var(--f-body); letter-spacing: 0.9px; text-transform: uppercase; color: var(--muted); }
 
-.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow); }
-.chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font: 600 12px/1.4 var(--f-head); background: var(--paper); color: var(--ink2); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); }
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; font: 600 11.5px/1.35 var(--f-body); background: var(--chip); color: var(--ink2); }
 .chip.ok { background: var(--ok-soft); color: var(--ok); }
 .chip.warn { background: var(--warn-soft); color: var(--warn); }
 .chip.bad { background: var(--bad-soft); color: var(--bad); }
-.chip.pick { background: var(--violet-soft); color: var(--violet); }
+.chip.pick, .chip.info { background: var(--info-soft); color: var(--info); }
 
-.btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 0 20px; border-radius: var(--r-btn); border: 0; cursor: pointer; font: 700 16px/1 var(--f-head); text-decoration: none; }
-.btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.btn-primary { background: var(--hero); color: #fff; box-shadow: inset 0 -3px 0 rgb(0 0 0 / 22%); }
-.btn-secondary { background: var(--card); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); }
-.btn-kill { background: var(--kill); color: #fff; box-shadow: inset 0 -3px 0 rgb(0 0 0 / 22%); }
+.btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 0 18px; border-radius: var(--r-btn); border: 0; cursor: pointer; font: 700 15.5px/1 var(--f-head); letter-spacing: -0.1px; text-decoration: none; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-primary { background: var(--g-green); color: #fff; box-shadow: 0 4px 0 var(--ledge-green); }
+.btn-secondary { background: var(--card); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 3px 0 var(--line); }
+.btn-kill { background: var(--g-green); color: #fff; box-shadow: 0 4px 0 var(--ledge-green); }
