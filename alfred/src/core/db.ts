@@ -95,6 +95,17 @@ CREATE TABLE IF NOT EXISTS control (
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS signals (
+  id TEXT PRIMARY KEY,
+  at TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  source TEXT NOT NULL,
+  key TEXT NOT NULL UNIQUE,
+  data TEXT NOT NULL,
+  urgent INTEGER NOT NULL,
+  handled_at TEXT,
+  handled_by TEXT
+);
 `;
 
 export type SqlParam = string | number | bigint | null | Uint8Array;
@@ -112,6 +123,17 @@ export interface RunRow {
   model: string | null;
   parent_run: string | null;
   week: string | null;
+}
+
+/** One stored signal; callers parse it with the Signal schema in domain/signals.ts. */
+export interface SignalRow {
+  id: string;
+  at: string;
+  kind: string;
+  source: string;
+  key: string;
+  data: unknown;
+  urgent: boolean;
 }
 
 export class Db {
@@ -203,5 +225,25 @@ export class Db {
   latestSession(): unknown {
     const row = this.get<{ json: string }>('SELECT json FROM week_sessions ORDER BY updated_at DESC LIMIT 1');
     return row ? JSON.parse(row.json) : undefined;
+  }
+
+  // ---- signals ---------------------------------------------------------
+  /** Stores a signal unless its key was seen before; true if it is new. */
+  addSignal(s: SignalRow): boolean {
+    const r = this.run(
+      'INSERT INTO signals(id,at,kind,source,key,data,urgent) VALUES(?,?,?,?,?,?,?) ON CONFLICT(key) DO NOTHING',
+      s.id, s.at, s.kind, s.source, s.key, JSON.stringify(s.data), s.urgent ? 1 : 0,
+    );
+    return Number(r.changes) > 0;
+  }
+  /** Oldest first. */
+  unhandledSignals(): SignalRow[] {
+    return this.all<Omit<SignalRow, 'data' | 'urgent'> & { data: string; urgent: number }>(
+      'SELECT id,at,kind,source,key,data,urgent FROM signals WHERE handled_at IS NULL ORDER BY at, rowid',
+    ).map((r) => ({ ...r, data: JSON.parse(r.data), urgent: r.urgent === 1 }));
+  }
+  /** The first handler wins; marking a handled signal again changes nothing. */
+  markSignal(id: string, handledBy: string): void {
+    this.run('UPDATE signals SET handled_at=?, handled_by=? WHERE id=? AND handled_at IS NULL', new Date().toISOString(), handledBy, id);
   }
 }
