@@ -20,6 +20,7 @@ import { newId } from '../core/util.ts';
 import { StoreCart } from '../domain/schemas.ts';
 import { parseStores, type StoreConfig } from '../domain/stores.ts';
 import { monotonicMs } from './clock.ts';
+import { runFinished } from './runsummary.ts';
 import { scrubbedEnv } from './env.ts';
 import { GatewayClient } from './gatewayclient.ts';
 import type { GatewayCommand, GatewayEvent, WriteRecord } from './gateway.ts';
@@ -254,19 +255,9 @@ export class Supervisor {
     }
     await this.ask({ type: 'revoke', reqId: newId('req'), target: runId }).catch(() => { /* a dead gateway holds no lease */ });
     const run = this.db.getRun(runId)!;
-    this.publishFinished(runId, run.state);
+    this.bus.publish('run_finished', runFinished(this.workers.get(runId)!, run.state), runId);
     this.workers.delete(runId);
     return { runId, state: run.state, reason: run.reason ?? '' };
-  }
-
-  /** One summary per run, for the timeline. A worker that never reported counts as no signals and no model. */
-  private publishFinished(runId: string, state: RunState): void {
-    const w = this.workers.get(runId)!;
-    const { tier = null, usedModel = false, signalsIn = 0, signalsOut = 0, outcome = 'done' } = w.summary ?? {};
-    this.bus.publish('run_finished', {
-      job: w.job, tier, startedAt: w.startedAt, ms: Date.now() - w.startedMs, usedModel, signalsIn, signalsOut,
-      outcome: state === 'killed' ? 'killed' : state === 'failed_safe' || state === 'blocked_by_policy' ? 'failed' : outcome,
-    }, runId);
   }
 
   /** Picks up kills asked for through the database: the dashboard button and `alfred kill`. */
