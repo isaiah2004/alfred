@@ -56,6 +56,9 @@ Triggers: `kill_all` set to `on` (the dashboard button) and runs marked `killed`
   cart if none), or what a later write of unknown effect asked for. Anything else is an untracked
   effect.
 - A write whose read-back is cut off is `unknown`, never `failed`.
+- `Supervisor.readCart`, which the reconciliation uses, is a proof-only read on the kill report
+  path: it bypasses `ToolRunner` (no policy, trace or journal) and no job may call it. It reads only
+  once `kill_all` is off.
 - `npm run killtest -- --trials N --seed S` (default 500) starts N `cartchurn` runs on the mock
   Instamart and kills each at a random moment by `alfred kill`, the `kill_all` control or SIGINT;
   some workers ignore the stop request. It records stop time, writes accepted after the kill took
