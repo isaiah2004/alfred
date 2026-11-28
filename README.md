@@ -11,6 +11,7 @@ Alfred does the legwork and finds the best options. Rule decisions (budget, alle
 ## Quick start
 
 ```sh
+cd alfred
 cp .env.example .env     # optional: works unchanged, no API key needed
 npm i
 npm run doctor
