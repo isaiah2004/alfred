@@ -11,6 +11,7 @@ const SCHEMA = `
 CREATE TABLE IF NOT EXISTS cart (product_id TEXT PRIMARY KEY, quantity INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS orders (order_id TEXT PRIMARY KEY, created_at TEXT NOT NULL, total REAL NOT NULL, items TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sold (product_id TEXT PRIMARY KEY, quantity INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS price_override (product_id TEXT PRIMARY KEY, price REAL NOT NULL);
 `;
 
 interface Line {
@@ -48,6 +49,17 @@ export class DealsMartState {
     return p.stock - (row?.quantity ?? 0);
   }
 
+  private priceOf(p: DealProduct): number {
+    const row = this.db.prepare('SELECT price FROM price_override WHERE product_id=?').get(p.id) as { price: number } | undefined;
+    return row?.price ?? p.price;
+  }
+
+  /** Admin hook: the price every later search, cart and order sees. */
+  setPrice(productId: string, price: number): void {
+    if (!this.products.has(productId)) throw new ToolError('NOT_FOUND', `unknown productId ${productId}`);
+    this.db.prepare('INSERT INTO price_override(product_id,price) VALUES(?,?) ON CONFLICT(product_id) DO UPDATE SET price=excluded.price').run(productId, price);
+  }
+
   /** The product, if it exists and has `quantity` units left. */
   private available({ productId, quantity }: Line): DealProduct {
     const p = this.products.get(productId);
@@ -64,7 +76,7 @@ export class DealsMartState {
     });
     const products = hits.map((p) => {
       const { id, ...rest } = p;
-      return { productId: id, ...rest, stock: this.stockOf(p) };
+      return { productId: id, ...rest, price: this.priceOf(p), stock: this.stockOf(p) };
     });
     return { asOf: this.asOf, products };
   }
@@ -74,7 +86,7 @@ export class DealsMartState {
     // A product dropped from the catalog since it was added is no longer for sale.
     return rows.flatMap(({ product_id, quantity }) => {
       const p = this.products.get(product_id);
-      return p ? [{ productId: product_id, quantity, title: p.title, price: p.price, deliveryDays: p.deliveryDays }] : [];
+      return p ? [{ productId: product_id, quantity, title: p.title, price: this.priceOf(p), deliveryDays: p.deliveryDays }] : [];
     });
   }
 

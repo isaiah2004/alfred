@@ -19,6 +19,7 @@ import { DealsMartState } from './state.ts';
 const MAX_BODY_BYTES = 64 * 1024;
 
 const id = z.string().min(1);
+const AdminOp = z.object({ op: z.literal('set_price'), productId: id, value: z.number().positive() });
 
 function buildMcp(store: DealsMartState): McpServer {
   const mcp = new McpServer({ name: 'mock-dealsmart', version: '1.0.0' });
@@ -45,7 +46,7 @@ function buildMcp(store: DealsMartState): McpServer {
 }
 
 /** Constant-time check; hashing first gives both sides the same length. */
-function secretOk(given: string | undefined, expected: string): boolean {
+function secretOk(given: string | string[] | undefined, expected: string): boolean {
   return typeof given === 'string' && timingSafeEqual(Buffer.from(sha256(given)), Buffer.from(sha256(expected)));
 }
 
@@ -75,6 +76,14 @@ export async function start(o: { port: number; token: string; dbPath: string; ca
   const store = new DealsMartState(o.dbPath, loadCatalog(o.catalogPath ?? join(ROOT, 'data', 'catalog', 'deals.json')));
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (req.url === '/admin' && req.method === 'POST') {
+      if (!secretOk(req.headers['x-admin-token'], `${o.token}:admin`)) return reply(res, 401, 'Unauthenticated');
+      const op = AdminOp.safeParse(await readJson(req));
+      if (!op.success) return reply(res, 400, 'invalid admin operation');
+      store.setPrice(op.data.productId, op.data.value);
+      res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}');
+      return;
+    }
     if (req.url !== '/mcp') return reply(res, 404, 'Not found');
     if (!secretOk(req.headers.authorization, `Bearer ${o.token}`)) return reply(res, 401, 'Unauthenticated');
     // Stateless server: there is no stream to GET and no session to DELETE.

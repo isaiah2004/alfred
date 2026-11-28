@@ -162,6 +162,20 @@ test('dealsmart search returns price, history, delivery days and stock', async (
   assert.deepEqual((await s.call<Deals>('search_deals', { query: 'running shoes', category: 'books' })).products, []);
 });
 
+test('dealsmart set_price needs the admin token and changes the price that search and the cart see', async (t) => {
+  const s = await open(t, 'dealsmart');
+  const whey = async () => (await s.call<{ products: Array<{ price: number; endsAt?: string }> }>('search_deals', { query: 'whey protein' })).products[0]!;
+  assert.deepEqual([(await whey()).price, (await whey()).endsAt], [2799, '2026-12-02T23:59:00+05:30']);
+  const drop = { op: 'set_price', productId: 'D2015', value: 2299 };
+  assert.equal((await s.admin(drop, TOKEN)).status, 401);
+  assert.equal((await s.admin({ ...drop, value: 0 })).status, 400);
+  assert.equal((await s.admin({ ...drop, productId: 'D9999' })).status, 400);
+  assert.equal((await whey()).price, 2799);
+  assert.equal((await s.admin(drop)).status, 200);
+  assert.equal((await whey()).price, 2299);
+  assert.equal((await s.call<DealCart>('update_cart', { items: [{ productId: 'D2015', quantity: 1 }] })).total, 2299);
+});
+
 test('dealsmart rejects unknown products and quantities above stock without changing the cart', async (t) => {
   const s = await open(t, 'dealsmart');
   await s.call('update_cart', { items: [{ productId: 'D2003', quantity: 2 }] });

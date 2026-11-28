@@ -1,6 +1,6 @@
 // The frequent script job: reads the fitness feed, the calendar and the wishlist deals, and writes
 // signals. No model, and no store write. Each script is its own trace step and fails on its own.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { Db, RunState } from '../../core/db.ts';
@@ -8,10 +8,10 @@ import { ToolError, asToolError } from '../../core/errors.ts';
 import { newId } from '../../core/util.ts';
 import { parseIcs } from '../../domain/calendar.ts';
 import { FitnessDay, WishItem } from '../../domain/schemas.ts';
-import { calendarChanges, dealHit, istDate, workloadSpikes, type EventDates, type Finding } from '../../domain/signals.ts';
+import { calendarChanges, dealHit, istDate, workloadSpikes, type Finding } from '../../domain/signals.ts';
+import { loadCalendar } from '../inputs.ts';
 import { dealWatch, type Rt } from './dealwatch.ts';
 
-const OVERLAY = /^calendar-(\d{4}-\d{2}-\d{2})\.ics$/;
 const Snapshot = z.object({
   rev: z.number().int(),
   events: z.array(z.object({ id: z.string(), start: z.string(), end: z.string() })),
@@ -63,26 +63,8 @@ function fitnessSync({ sink, dataDir }: ScriptDeps, now: string): number {
   return emit(sink, now, 'fitness.sync', workloadSpikes(days));
 }
 
-function calendarEvents(dataDir: string, today: string): EventDates[] {
-  const feed = join(dataDir, 'feed');
-  const overlays = (existsSync(feed) ? readdirSync(feed) : [])
-    .filter((file) => {
-      const date = OVERLAY.exec(file)?.[1];
-      return date !== undefined && date <= today;
-    })
-    .sort();
-  const events = new Map<string, EventDates>();
-  for (const file of ['week/calendar.ics', ...overlays.map((f) => `feed/${f}`)]) {
-    const text = readFileSync(join(dataDir, file), 'utf8');
-    // A truncated file would read as every event having been removed.
-    if (!text.includes('END:VCALENDAR')) throw new ToolError('INVALID_ARGS', `${file}: not a complete calendar`);
-    for (const { id, start, end } of parseIcs(text).events) events.set(id, { id, start, end });
-  }
-  return [...events.values()];
-}
-
 function calendarSync({ sink, dataDir }: ScriptDeps, now: string): number {
-  const events = calendarEvents(dataDir, istDate(now));
+  const events = loadCalendar(dataDir, parseIcs, now).events.map(({ id, start, end }) => ({ id, start, end }));
   const stored = sink.getControl('calendar_snapshot');
   // A corrupt snapshot re-baselines instead of failing every run until someone clears it.
   const prev = stored === undefined ? undefined : Snapshot.safeParse(safeJson(stored)).data;

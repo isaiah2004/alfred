@@ -4,10 +4,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pantryTick } from '../src/agent/jobs/pantrytick.ts';
+import { loadWeekInputs, WEEK_PARSERS } from '../src/agent/inputs.ts';
 import { sync, type ScriptRt } from '../src/agent/jobs/sync.ts';
 import { Db } from '../src/core/db.ts';
 import type { FitnessDay, PantryItem } from '../src/domain/schemas.ts';
 import { calendarChanges, calendarDiff, dealHit, dealUrgent, runOutBeforeSunday, Signal, workloadSpikes } from '../src/domain/signals.ts';
+import { buildNeeds, WEEK_STAGES } from '../src/domain/week.ts';
+import { loadCatalog } from '../src/stores/dealsmart/catalog.ts';
+import { DealsMartState } from '../src/stores/dealsmart/state.ts';
 
 const MONDAY = '2026-11-30T09:00:00+05:30';
 const NEXT_SUNDAY = '2026-12-06T09:00:00+05:30';
@@ -105,7 +109,9 @@ const ROLLER = { productId: 'D2003', price: 1299, stock: 4, endsAt: '2026-12-02T
 // Above its wishlist target, so it is watched but not signalled.
 const ALMONDS = { productId: 'D2017', price: 999, stock: 4 };
 
-function fakeRt(now: string) {
+const fakeSearch = (query: unknown): unknown[] => (query === 'foam roller' ? [ROLLER] : query === 'california almonds' ? [ALMONDS] : []);
+
+function fakeRt(now: string, search = fakeSearch) {
   const abort = new AbortController();
   const calls: string[] = [];
   const steps: Array<Record<string, unknown>> = [];
@@ -114,32 +120,43 @@ function fakeRt(now: string) {
     params: { now },
     async call(name, args) {
       calls.push(name);
-      const products = args.query === 'foam roller' ? [ROLLER] : args.query === 'california almonds' ? [ALMONDS] : [];
-      return { ok: true, result: { products } };
+      return { ok: true, result: { products: search(args.query) } };
     },
     step: (title, data) => { if (title === 'script') steps.push(data); },
   };
   return { rt, abort, calls, steps };
 }
 
-test('over the demo week sync signals a deal, the Tuesday spike and the Thursday dinner, each once', async (t) => {
+test('over the demo week sync signals the Monday deal, the Tuesday spike and the Thursday dinner, each once', async (t) => {
   const sink = new Db(':memory:');
-  t.after(() => sink.close());
+  const catalog = loadCatalog(join(DATA, 'catalog', 'deals.json'));
+  const store = new DealsMartState(':memory:', catalog);
+  t.after(() => { sink.close(); store.close(); });
+  assert.deepEqual(catalog.products.filter((p) => p.endsAt).map((p) => p.id), ['D2015']);
   const added: unknown[] = [];
   for (const date of ['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-03']) {
-    const { rt, calls, steps } = fakeRt(`${date}T09:00:00+05:30`);
+    if (date === '2026-11-30') store.setPrice('D2015', 2299);
+    const { rt, calls, steps } = fakeRt(`${date}T09:00:00+05:30`, (query) => store.search({ query: String(query) }).products);
     assert.equal((await sync(rt, { sink, dataDir: DATA })).state, 'completed');
     assert.deepEqual(calls, ['dealsmart.search', 'dealsmart.search', 'dealsmart.search']);
     added.push(steps.map((s) => s.signals));
   }
   // Per run: fitness.sync, calendar.sync, deals.watch.
-  assert.deepEqual(added, [[0, 0, 1], [0, 0, 0], [1, 0, 0], [0, 0, 0], [0, 1, 0], [0, 0, 0]]);
+  // Sunday already has two wishlist items at target with no end date; only the Monday deal is urgent.
+  assert.deepEqual(added, [[0, 0, 2], [0, 0, 1], [1, 0, 0], [0, 0, 0], [0, 1, 0], [0, 0, 0]]);
   const found = sink.unhandledSignals().map((row) => Signal.parse(row));
-  assert.deepEqual(found.map((s) => [s.source, s.urgent, s.data]), [
-    ['deals.watch', true, { productId: 'D2003', storeId: 'dealsmart', price: 1299, endsAt: ROLLER.endsAt, wishId: 'foam_roller', query: 'foam roller' }],
+  assert.deepEqual(found.filter((s) => s.urgent || s.kind !== 'deal_hit').map((s) => [s.source, s.urgent, s.data]), [
+    ['deals.watch', true, { productId: 'D2015', storeId: 'dealsmart', price: 2299, endsAt: '2026-12-02T23:59:00+05:30', wishId: 'whey', query: 'whey protein' }],
     ['fitness.sync', false, { date: '2026-12-01', exerciseMinutes: 120, meanMinutes: 37 }],
-    ['calendar.sync', false, { added: ['guests-20261205@calendar.alfred.local'], removed: [], changed: [] }],
+    ['calendar.sync', false, { added: ['guests-20261212@calendar.alfred.local'], removed: [], changed: [] }],
   ]);
+});
+
+test('the next Sunday session scales up for the dinner added on Thursday, which clashes with no trip', () => {
+  const { inputs, ingredients } = loadWeekInputs(DATA, '2026-12-07', WEEK_PARSERS, NEXT_SUNDAY);
+  const dinner = inputs.calendar.find((e) => e.id === 'guests-20261212@calendar.alfred.local')!;
+  assert.ok(inputs.calendar.filter((e) => e.kind === 'away').every((trip) => dinner.start < trip.start || dinner.start > trip.end));
+  assert.ok(buildNeeds(inputs, ingredients, WEEK_STAGES).adjustments.some((a) => a.rule === 'guests_scale_up'));
 });
 
 test('a failing script is recorded on its step and the others still run', async (t) => {
