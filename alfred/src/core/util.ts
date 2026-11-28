@@ -65,3 +65,8 @@ export function inr(n: number): string {
 export function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
+
+/** A price per unit: two decimals under ₹100 (₹7.58), whole rupees above. */
+export function inrPer(n: number, unit: string): string {
+  return `₹${new Intl.NumberFormat('en-IN', { minimumFractionDigits: n < 100 ? 2 : 0, maximumFractionDigits: n < 100 ? 2 : 0 }).format(n)}/${unit}`;
+}

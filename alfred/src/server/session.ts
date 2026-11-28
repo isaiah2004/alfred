@@ -92,7 +92,13 @@ export async function handleSession(
       body = { session: await change(req, decodeId(route[1]!), route[2]!, deps.db, deps.actions) };
     } else {
       const stored = deps.db.latestSession();
-      body = { session: stored ? Session.parse(stored) : null, midweek: deps.db.pendingMidweekSessions().flatMap((m) => Session.safeParse(m).data ?? []) }; // a bad row is skipped, not fatal
+      const week = deps.db.latestWeekSession();
+      const parsed = (rows: unknown[]) => rows.flatMap((m) => Session.safeParse(m).data ?? []); // a bad row is skipped, not fatal
+      body = {
+        session: stored ? Session.parse(stored) : null, midweek: parsed(deps.db.pendingMidweekSessions()),
+        // The redesigned pages show the Sunday session and the mid-week top-ups side by side.
+        week: week ? Session.safeParse(week).data ?? null : null, recentMidweek: parsed(deps.db.recentMidweekSessions(5)),
+      };
     }
   } catch (e) {
     const [code, error] = failure(e);

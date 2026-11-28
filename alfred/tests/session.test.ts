@@ -56,13 +56,13 @@ const choice = JSON.stringify({ decisionId: 'dec_1', optionId: 'P1' });
 
 test('GET returns the latest session and leaves other routes to the caller', async (t) => {
   const call = await serve(t);
-  assert.deepEqual(await call('/api/session'), { status: 200, body: { session, midweek: [] } });
+  assert.deepEqual(await call('/api/session'), { status: 200, body: { session, midweek: [], week: session, recentMidweek: [] } });
   assert.equal((await call('/other')).status, 418);
 });
 
 test('GET returns a null session before the first run', async (t) => {
   const call = await serve(t, undefined, false);
-  assert.deepEqual((await call('/api/session')).body, { session: null, midweek: [] });
+  assert.deepEqual((await call('/api/session')).body, { session: null, midweek: [], week: null, recentMidweek: [] });
 });
 
 test('pick passes a valid choice to checkout', async (t) => {
@@ -142,8 +142,11 @@ test('GET lists pending mid-week sessions and leaves out finished and weekly one
     mid('mid_2026-12-02_c', 'submitted'), mid('mid_2026-12-02_d', 'killed'), mid('midterm', 'ready')]) db.saveSession(s);
   const server = await startDashboard({ db, bus: new Bus(db), port: 0, publicDir: 'public' });
   t.after(async () => { await server.close(); db.close(); });
-  const body = await (await fetch(`http://127.0.0.1:${server.port}/api/session`)).json() as { midweek: Session[] };
+  const body = await (await fetch(`http://127.0.0.1:${server.port}/api/session`)).json() as Record<'midweek' | 'recentMidweek', Session[]> & { week: Session };
   assert.deepEqual(body.midweek.map((s) => s.id).sort(), ['mid_2026-12-01_a', 'mid_2026-12-02_b']);
+  // The redesigned pages keep the Sunday session in view and list recent top-ups in any state.
+  assert.equal(body.week.id, 'midterm');
+  assert.deepEqual(body.recentMidweek.map((s) => s.id).sort(), ['mid_2026-12-01_a', 'mid_2026-12-02_b', 'mid_2026-12-02_c', 'mid_2026-12-02_d']);
 });
 
 test('pick and approve work on an older mid-week session with an encoded id', async (t) => {
@@ -169,7 +172,7 @@ test('the dashboard serves the session routes and passes its checkout actions th
   const server = await startDashboard({ db, bus: new Bus(db), port: 0, publicDir: 'public', actions: fakeActions(calls) });
   t.after(async () => { await server.close(); db.close(); });
   const base = `http://127.0.0.1:${server.port}/api/session`;
-  assert.deepEqual(await (await fetch(base)).json(), { session, midweek: [] });
+  assert.deepEqual(await (await fetch(base)).json(), { session, midweek: [], week: session, recentMidweek: [] });
   const headers = await pageHeaders(`http://127.0.0.1:${server.port}`);
   assert.equal((await fetch(`${base}/ses_1/approve`, { method: 'POST', headers, body: JSON.stringify({ comboHash: 'combo_1' }) })).status, 200);
   assert.deepEqual(calls, ['approveAll ses_1', 'submit ses_1']);
