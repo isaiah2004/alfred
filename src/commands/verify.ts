@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { loadConfig } from '../config.ts';
 import { listTraces, verifyTrace } from '../core/trace.ts';
 
-/** xerxes verify [runId|path ...] : checks every trace's hash chain. */
+/** alfred verify [runId|path ...] : checks every trace's hash chain. */
 export function verify(args: string[]): number {
   const cfg = loadConfig();
   const targets = args.length

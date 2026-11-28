@@ -1,10 +1,10 @@
-# Xerxes
+# Alfred
 
-> Xerxes watches your week all week, then puts every purchase you need into one 5-minute session. You review it and hit the button.
+> Alfred watches your week all week, then puts every purchase you need into one 5-minute session. You review it and hit the button.
 
 **Track:** Life Admin · **Hackathon:** Agentware 2026 · **License:** MIT
 
-Xerxes does the legwork and finds the best options. Rule decisions (budget, allergens, unit price, delivery dates, vacation dates) it settles itself. Taste decisions are always yours. Every session shows the split, for example "27 of 31 decided automatically".
+Alfred does the legwork and finds the best options. Rule decisions (budget, allergens, unit price, delivery dates, vacation dates) it settles itself. Taste decisions are always yours. Every session shows the split, for example "27 of 31 decided automatically".
 
 > Work in progress during the build window. Sections below fill in as each piece lands.
 

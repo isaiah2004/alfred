@@ -51,7 +51,7 @@ export async function doctor(_args: string[]): Promise<number> {
   }
 
   const free = await portFree(cfg.port);
-  checks.push({ name: `port ${cfg.port} free`, ok: free, detail: free ? 'ok' : 'in use: set XERXES_PORT in .env' });
+  checks.push({ name: `port ${cfg.port} free`, ok: free, detail: free ? 'ok' : 'in use: set ALFRED_PORT in .env' });
 
   for (const f of ['week/calendar.ics', 'week/fitness.json', 'week/pantry.json', 'week/goals.json', 'catalog/instamart.json', 'nutrition.json']) {
     const p = join(cfg.dataDir, f);

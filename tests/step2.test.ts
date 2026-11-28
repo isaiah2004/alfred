@@ -17,7 +17,7 @@ import { ToolError } from '../src/core/errors.ts';
 import { CircuitBreaker, retry } from '../src/core/reliability.ts';
 
 function tmp() {
-  return mkdtempSync(join(tmpdir(), 'xerxes-test-'));
+  return mkdtempSync(join(tmpdir(), 'alfred-test-'));
 }
 
 function setup(over: Partial<PolicyContext> = {}) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Thin launcher so `npx xerxes ...` works. Runs the TypeScript CLI with Node's type stripping.
+// Thin launcher so `npx alfred ...` works. Runs the TypeScript CLI with Node's type stripping.
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';

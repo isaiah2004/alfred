@@ -59,7 +59,7 @@ function num(name: string, fallback: number): number {
 }
 
 export function detectProvider(): Provider {
-  const explicit = (process.env.XERXES_PROVIDER ?? '').trim().toLowerCase();
+  const explicit = (process.env.ALFRED_PROVIDER ?? '').trim().toLowerCase();
   if (['offline', 'anthropic', 'openai', 'google'].includes(explicit)) {
     const p = explicit as Provider;
     if (p === 'offline') return p;
@@ -74,24 +74,24 @@ export function detectProvider(): Provider {
 
 export function loadConfig(overrides: Partial<Config> = {}): Config {
   loadEnv();
-  const varDir = process.env.XERXES_VAR_DIR ? resolve(process.env.XERXES_VAR_DIR) : join(ROOT, 'var');
+  const varDir = process.env.ALFRED_VAR_DIR ? resolve(process.env.ALFRED_VAR_DIR) : join(ROOT, 'var');
   mkdirSync(varDir, { recursive: true });
   const provider = detectProvider();
   const cfg: Config = {
     root: ROOT,
     dataDir: join(ROOT, 'data'),
     varDir,
-    tracesDir: process.env.XERXES_TRACES_DIR ? resolve(process.env.XERXES_TRACES_DIR) : join(ROOT, 'traces'),
-    dbPath: join(varDir, 'xerxes.db'),
+    tracesDir: process.env.ALFRED_TRACES_DIR ? resolve(process.env.ALFRED_TRACES_DIR) : join(ROOT, 'traces'),
+    dbPath: join(varDir, 'alfred.db'),
     sentinelPath: join(varDir, 'KILL'),
     provider,
-    model: (process.env.XERXES_MODEL ?? '').trim() || DEFAULT_MODELS[provider] || 'offline-planner',
-    approvalMode: process.env.XERXES_APPROVAL_MODE === 'handoff' ? 'handoff' : 'token',
+    model: (process.env.ALFRED_MODEL ?? '').trim() || DEFAULT_MODELS[provider] || 'offline-planner',
+    approvalMode: process.env.ALFRED_APPROVAL_MODE === 'handoff' ? 'handoff' : 'token',
     live: process.argv.includes('--live'),
-    capPerOrder: Math.min(HARD_CAP_PER_ORDER_INR, num('XERXES_CAP_PER_ORDER', HARD_CAP_PER_ORDER_INR)),
-    capPerWeek: Math.min(HARD_CAP_PER_WEEK_INR, num('XERXES_CAP_PER_WEEK', HARD_CAP_PER_WEEK_INR)),
-    port: num('XERXES_PORT', 4317),
-    costBudgetUsd: num('XERXES_COST_BUDGET_USD', 0.5),
+    capPerOrder: Math.min(HARD_CAP_PER_ORDER_INR, num('ALFRED_CAP_PER_ORDER', HARD_CAP_PER_ORDER_INR)),
+    capPerWeek: Math.min(HARD_CAP_PER_WEEK_INR, num('ALFRED_CAP_PER_WEEK', HARD_CAP_PER_WEEK_INR)),
+    port: num('ALFRED_PORT', 4317),
+    costBudgetUsd: num('ALFRED_COST_BUDGET_USD', 0.5),
     ...overrides,
   };
   if (cfg.port === 5000) cfg.port = 4317; // macOS AirPlay owns 5000

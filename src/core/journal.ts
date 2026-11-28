@@ -22,7 +22,7 @@ export interface Intent {
  *   3. read the real state back
  *   4. commit (committed)
  * A crash or kill between 1 and 4 leaves the intent pending/acted; the
- * supervisor marks those `unknown` and `xerxes resume` reconciles them
+ * supervisor marks those `unknown` and `alfred resume` reconciles them
  * against the store's real cart. Idempotency keys stop a retried or resumed
  * call from applying twice.
  */
