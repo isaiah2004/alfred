@@ -8,16 +8,17 @@ const DEFAULT_MAX_QTY = 10;
 const PACK = /^(\d+(?:\.\d+)?)\s*(g|kg|ml|l|pc)$/i;
 const SCALE: Record<string, [number, Unit]> = { g: [1, 'g'], kg: [1000, 'g'], ml: [1, 'ml'], l: [1000, 'ml'], pc: [1, 'pc'] };
 
-const InstamartSearch = z.object({ products: z.array(z.object({
-  variations: z.array(z.object({
-    spinId: z.string(), skuId: z.string(), displayName: z.string(), brandName: z.string(), quantityDescription: z.string(),
-    price: z.object({ mrp: z.number(), offerPrice: z.number() }), isInStockAndAvailable: z.boolean(), maxQuantity: z.number().int().optional(),
-  })),
-})) });
-
-const DealsSearch = z.object({ products: z.array(z.object({
+const Variation = z.object({
+  spinId: z.string(), skuId: z.string(), displayName: z.string(), brandName: z.string(), quantityDescription: z.string(),
+  price: z.object({ mrp: z.number(), offerPrice: z.number() }), isInStockAndAvailable: z.boolean(), maxQuantity: z.number().int().optional(),
+});
+const DealRow = z.object({
   productId: z.string(), title: z.string(), brand: z.string(), price: z.number(), mrp: z.number(), stock: z.number().int(),
-})) });
+});
+// Only the envelope must be well formed; each listing is checked on its own so one bad row is dropped, not fatal.
+const Listings = z.object({ products: z.array(z.unknown()) });
+const InstamartProduct = z.object({ variations: z.array(z.unknown()) });
+const each = <T>(schema: z.ZodType<T>, rows: unknown[]): Array<T | undefined> => rows.map((r) => schema.safeParse(r).data);
 
 /** "500 g", "1 kg", "1 L", "6 pc" in canonical units; undefined for packs Alfred cannot measure. */
 function pack(text: string): { packQty: number; unit: Unit } | undefined {
@@ -29,7 +30,9 @@ function pack(text: string): { packQty: number; unit: Unit } | undefined {
 
 function build(storeId: string, result: unknown, skus: Record<string, string>): Array<Candidate | undefined> {
   if (storeId === 'instamart') {
-    return InstamartSearch.parse(result).products.flatMap((p) => p.variations).map((v) => {
+    const rows = Listings.parse(result).products.flatMap((p) => InstamartProduct.safeParse(p).data?.variations ?? [undefined]);
+    return each(Variation, rows).map((v) => {
+      if (!v) return undefined;
       const size = pack(v.quantityDescription);
       skus[v.spinId] = v.skuId;
       return size && { storeId, productId: v.spinId, name: v.displayName, brand: v.brandName, ...size,
@@ -37,7 +40,7 @@ function build(storeId: string, result: unknown, skus: Record<string, string>): 
     });
   }
   if (storeId === 'dealsmart') {
-    return DealsSearch.parse(result).products.map((p) => ({ storeId, productId: p.productId, name: p.title, brand: p.brand,
+    return each(DealRow, Listings.parse(result).products).map((p) => p && ({ storeId, productId: p.productId, name: p.title, brand: p.brand,
       packQty: 1, unit: 'pc' as const, price: p.price, mrp: p.mrp, inStock: p.stock > 0, maxQty: Math.max(1, p.stock) }));
   }
   throw new ToolError('INVALID_ARGS', `no search mapping for store ${storeId}`);

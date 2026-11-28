@@ -129,6 +129,10 @@ test('toCandidates maps each store and drops unmeasurable or non-positive listin
   assert.deepEqual(im.skus, { S1: 'KS1', S2: 'KS2', S3: 'KS3' });
   assert.deepEqual(toCandidates('dealsmart', dealsResult).candidates.map((c) => [c.productId, c.unit, c.maxQty]), [['D1', 'pc', 2]]);
   assert.throws(() => toCandidates('instamart', { products: 'nope' }));
+  const badIm = toCandidates('instamart', { products: [...instamartResult.products, { variations: [{ spinId: 'x' }] }, 'junk'] });
+  assert.deepEqual([badIm.candidates.length, badIm.dropped], [im.candidates.length, im.dropped + 2]);
+  const badDeals = toCandidates('dealsmart', { products: [...dealsResult.products, { productId: 'D9', price: 5 }] });
+  assert.equal(badDeals.dropped, toCandidates('dealsmart', dealsResult).dropped + 1);
   assert.throws(() => toCandidates('nostore', {}), { code: 'INVALID_ARGS' });
 });
 
