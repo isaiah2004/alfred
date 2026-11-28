@@ -13,7 +13,6 @@ import { parseStores } from '../domain/stores.ts';
 
 const USAGE = 'usage: alfred replay [runId|path] [--json]';
 const MAX_VALUE = 90;
-/** Control, format and line or paragraph separator characters. */
 const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 const Shape = z.looseObject({ seq: z.number(), ts: z.string(), type: z.string(), data: z.record(z.string(), z.unknown()) });
 
@@ -36,20 +35,17 @@ function line(r: TraceRecord, start: number, check: Recheck | undefined): string
   const label = r.type === 'step' && typeof r.data.title === 'string' ? r.data.title : r.type;
   const fields = (Object.hasOwn(FIELDS, label) ? FIELDS[label] : ['rule', 'reason'])
     .filter((f) => r.data[f] !== undefined).map((f) => `${f}=${clean(r.data[f])}`);
-  const offset = (Date.parse(r.ts) - start) / 1000;
   const note = !check ? ''
     : check.status === 'differs' ? `  [DIFFERS TODAY: ${check.today}]`
     : check.status === 'same' ? '  [re-checked: same]' : '  [not re-checkable]';
-  return `  ${`+${offset.toFixed(3)}s`.padStart(10)}  ${clean(label).padEnd(14)} ${fields.join(' ')}${note}`;
+  return `  ${`+${((Date.parse(r.ts) - start) / 1000).toFixed(3)}s`.padStart(10)}  ${clean(label).padEnd(14)} ${fields.join(' ')}${note}`;
 }
 
 /** Today's tool table: names, kinds and argument schemas. Its gateway refuses every call. */
 function todaysTools(dataDir: string): ToolRegistry {
   const stores = parseStores(JSON.parse(readFileSync(join(dataDir, 'stores.json'), 'utf8')));
   const gateway = { call: async () => { throw new ToolError('POLICY_DENIED', 'replay never reaches a store'); } };
-  const registry = new ToolRegistry();
-  for (const tool of storeTools(gateway, stores, new PriceBook())) registry.register(tool);
-  return registry;
+  return storeTools(gateway, stores, new PriceBook()).reduce((registry, tool) => registry.register(tool), new ToolRegistry());
 }
 
 function recentRuns(cfg: Config, json: boolean, out: (text: string) => void): number {
@@ -70,28 +66,22 @@ export async function replay(args: string[], cfg: Config = loadConfig(), out: (t
   let parsed;
   try {
     parsed = parseArgs({ args, options: { json: { type: 'boolean', default: false } }, allowPositionals: true });
+    if (parsed.positionals.length > 1) throw new Error('one run at a time');
   } catch (e) {
     out(`${asToolError(e).message}\n${USAGE}`);
     return 2;
   }
-  const { values: { json }, positionals: [target, ...extra] } = parsed;
-  if (extra.length) {
-    out(USAGE);
-    return 2;
-  }
+  const { values: { json }, positionals: [target] } = parsed;
   if (target === undefined) return recentRuns(cfg, json, out);
   const path = existsSync(target) ? target : join(cfg.tracesDir, target.endsWith('.jsonl') ? target : `${target}.jsonl`);
   if (!existsSync(path)) {
     out(json ? JSON.stringify({ path, error: 'not found' }) : `no trace at ${path}`);
     return 1;
   }
-  let chain: VerifyResult;
+  let chain: VerifyResult = { ok: false, records: 0, error: 'a line is not a trace record' };
   try {
     chain = verifyTrace(path);
-  } catch {
-    // A line that is valid JSON but not a record makes the verifier throw: that is a broken chain.
-    chain = { ok: false, records: 0, error: 'a line is not a trace record' };
-  }
+  } catch { /* the verifier throws on valid JSON that is not a record: the broken default above stands */ }
   const records = readTrace(path).filter((r) => Shape.safeParse(r).success);
   const checks = await recheckPolicy(records, todaysTools(cfg.dataDir));
   const count = (status: Recheck['status']) => [...checks.values()].filter((c) => c.status === status).length;
@@ -101,8 +91,7 @@ export async function replay(args: string[], cfg: Config = loadConfig(), out: (t
     out(JSON.stringify({ path, chain, policy, records: records.map((r) => ({ ...r, recheck: r.type === 'policy' ? checks.get(r.seq) : undefined })) }));
     return code;
   }
-  const torn = chain.tornTail ? ', torn final line from a hard kill' : '';
-  out(chain.ok ? `chain: INTACT (${chain.records} records${torn})  ${path}`
+  out(chain.ok ? `chain: INTACT (${chain.records} records${chain.tornTail ? ', torn final line from a hard kill' : ''})  ${path}`
     : `chain: BROKEN: ${chain.error}. Do not trust the records below.  ${path}`);
   const start = Date.parse(records[0]?.ts ?? '');
   for (const r of records) out(line(r, start, r.type === 'policy' ? checks.get(r.seq) : undefined));

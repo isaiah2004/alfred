@@ -4,11 +4,8 @@ import type { ToolKind, ToolRegistry } from './tools.ts';
 import type { TraceRecord } from './trace.ts';
 import { canonicalJson } from './util.ts';
 
-export interface Recheck {
-  status: 'same' | 'differs' | 'not_rechecked';
-  /** Today's decision, when it differs. */
-  today?: string;
-}
+/** `today` is today's decision, set when it differs. */
+export interface Recheck { status: 'same' | 'differs' | 'not_rechecked'; today?: string }
 
 /** Rules that depend only on this call, the calls before it, the run's budget and the tool table. */
 const FROM_TRACE = ['registered_tools_only', 'schema', 'tool_loop', 'tool_budget'];

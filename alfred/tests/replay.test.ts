@@ -25,7 +25,6 @@ function setup(t: TestContext) {
     const code = await replay(args, cfg, (text) => lines.push(text));
     return { code, text: lines.join('\n') };
   };
-  /** One call and its recorded decision, in the shape the runner writes. */
   const decided = (tool: string, args: unknown, verdict: string, rule: string) => {
     trace.write('tool_call', { tool, args });
     trace.write('policy', { tool, verdict, rule, reason: 'recorded' });
@@ -36,7 +35,6 @@ function setup(t: TestContext) {
 test('a trace from the real runner replays clean and an edited line fails it', async (t) => {
   const { cfg, trace, run } = setup(t);
   const db = new Db(':memory:');
-  t.after(() => db.close());
   db.createRun({ id: 'run_a', kind: 'weekly', trigger: 'test' });
   const stores = parseStores(JSON.parse(readFileSync(join(cfg.dataDir, 'stores.json'), 'utf8')));
   const registry = new ToolRegistry();
@@ -44,13 +42,12 @@ test('a trace from the real runner replays clean and an edited line fails it', a
   const runner = new ToolRunner({
     registry, trace, bus: new Bus(db), journal: new IntentJournal(db), policy: new PolicyEngine(),
     policyCtx: {
-      runId: 'run_a', runState: () => 'running', killAll: () => false, leaseValid: () => true, costUsd: () => 0, costBudgetUsd: 1,
-      capPerOrder: 4000, capPerWeek: 9000, weekSpend: () => 0, quarantined: () => false, verifyApproval: () => ({ ok: false, reason: 'no' }), live: false,
+      runId: 'run_a', runState: () => 'running', killAll: () => false, leaseValid: () => true, costUsd: () => 0, costBudgetUsd: 1, live: false,
+      capPerOrder: 4000, capPerWeek: 9000, weekSpend: () => 0, quarantined: () => false, verifyApproval: () => ({ ok: false, reason: 'no' }),
     },
   });
-  const signal = AbortSignal.timeout(5000);
-  await runner.call('instamart.search', { query: 'oats\u001b[2J' }, { signal, why: 'x'.repeat(500) });
-  await runner.call('instamart.update_cart', { items: 'none' }, { signal });
+  await runner.call('instamart.search', { query: 'oats\u001b[2J' }, { signal: AbortSignal.timeout(5000), why: 'x'.repeat(500) });
+  await runner.call('instamart.update_cart', { items: 'none' }, { signal: AbortSignal.timeout(5000) });
   trace.write('run_end', { state: 'completed', reason: 'done' });
 
   const clean = await run('run_a');
@@ -84,9 +81,7 @@ test('loop and budget limits are re-counted from the recorded calls', async (t) 
   const { trace, run, decided } = setup(t);
   const write = (rule: string) => decided('instamart.update_cart', { items: [] }, rule === 'write_ok' ? 'allow' : 'deny', rule);
   // A kill switch denial is decided before the engine counts the call, so it must not count here.
-  write('kill_switch');
-  for (let i = 0; i < 3; i++) write('write_ok');
-  write('tool_loop');
+  for (const rule of ['kill_switch', 'write_ok', 'write_ok', 'write_ok', 'tool_loop']) write(rule);
   trace.write('step', { title: 'budget', toolCalls: 4 });
   decided('instamart.search', {}, 'deny', 'tool_budget');
   const first = await run('run_a');
@@ -100,17 +95,15 @@ test('loop and budget limits are re-counted from the recorded calls', async (t) 
 
 test('calls that cannot be paired with their decision are not re-checked', async (t) => {
   const { trace, run } = setup(t);
-  trace.write('tool_call', { tool: 'instamart.search', args: { query: 'a' } });
-  trace.write('tool_call', { tool: 'instamart.search', args: { query: 'b' } });
+  for (const query of ['a', 'b']) trace.write('tool_call', { tool: 'instamart.search', args: { query } });
   for (let i = 0; i < 2; i++) trace.write('policy', { tool: 'instamart.search', verdict: 'deny', rule: 'schema' });
   const { code, text } = await run('run_a');
   assert.equal(code, 0);
   assert.match(text, /0 differ, 2 not re-checkable/);
 });
 
-test('a malformed trace line, a missing run and a bad flag exit non-zero', async (t) => {
+test('a malformed trace line, a missing run and bad usage exit non-zero', async (t) => {
   const { trace, run } = setup(t);
-  trace.write('run_start', { job: 'weekly' });
   trace.write('policy', { tool: { toString: 1 }, rule: { toString: 1 } });
   assert.equal((await run('run_a')).code, 0);
   appendFileSync(trace.path, 'null\n');
@@ -119,6 +112,7 @@ test('a malformed trace line, a missing run and a bad flag exit non-zero', async
   assert.match(broken.text, /^chain: BROKEN/);
   assert.equal((await run('run_missing')).code, 1);
   assert.equal((await run('--nope')).code, 2);
+  assert.equal((await run('run_a', 'run_b')).code, 2);
 });
 
 test('without a run id the ten most recent runs are listed', async (t) => {
@@ -128,6 +122,5 @@ test('without a run id the ten most recent runs are listed', async (t) => {
   for (let i = 0; i < 12; i++) db.createRun({ id: `run_${i}`, kind: 'sync', trigger: 'test' });
   db.close();
   const listed = await run();
-  assert.equal(listed.code, 0);
-  assert.equal(listed.text.split('\n').length, 10);
+  assert.deepEqual([listed.code, listed.text.split('\n').length], [0, 10]);
 });
