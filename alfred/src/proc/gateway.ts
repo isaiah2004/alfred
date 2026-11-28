@@ -1,0 +1,245 @@
+/**
+ * The gateway: the only holder of store credentials. A run reaches a store only
+ * through it, over loopback HTTP, with its own capability and under a lease.
+ */
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { AddressInfo } from 'node:net';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { z } from 'zod';
+import { LEASE_MS } from '../config.ts';
+import { Db } from '../core/db.ts';
+import { TOOL_ERROR_CODES, ToolError, asToolError } from '../core/errors.ts';
+import { ApprovalTokens } from '../core/tokens.ts';
+import { sha256 } from '../core/util.ts';
+import { storeCart } from '../domain/cart.ts';
+import { CartLine, type StoreCart } from '../domain/schemas.ts';
+import { parseStores, type Capability, type StoreConfig } from '../domain/stores.ts';
+
+const MOCK_DEV_TOKEN = 'mock-local-dev-token';
+const UPSTREAM_TIMEOUT_MS = 8000;
+const MAX_BODY_BYTES = 256_000;
+
+export interface GatewayOptions {
+  storesPath: string;
+  dbPath: string;
+  varDir: string;
+  live: boolean;
+  approvalSecret: Buffer;
+  now?: () => number;
+}
+
+/** One write or checkout the gateway let through. */
+export interface WriteRecord { id: number; runId: string; tool: string; acceptedAt: number; finishedAt?: number; ok?: boolean }
+
+interface Lease { capability: string; expiresAt: number; abort: AbortController; clients: Map<string, Promise<Client>> }
+interface Upstream { config: StoreConfig; url?: string; token?: string }
+type MockStore = { port: number; close(): Promise<void> };
+type MockModule = { start(o: { port: number; token: string; dbPath: string }): Promise<MockStore> };
+
+const CallBody = z.object({ tool: z.string(), args: z.record(z.string(), z.unknown()), approvalToken: z.string().optional() });
+const Envelope = z.object({ success: z.boolean(), data: z.unknown().optional(), error: z.object({ code: z.string().optional(), message: z.string() }).optional() });
+const RawCart = z.object({ items: z.array(z.record(z.string(), z.unknown())) });
+
+/** Turns any store's cart reply into the shared shape. One unreadable line fails the whole read. */
+function toStoreCart(storeId: string, raw: unknown): StoreCart {
+  const lines = RawCart.safeParse(raw).data?.items.map((i) => CartLine.safeParse({
+    storeId, productId: i.spinId ?? i.productId, name: i.itemName ?? i.name,
+    qty: i.quantity ?? i.qty, unitPrice: i.discountedFinalPrice ?? i.unitPrice ?? i.price,
+  }));
+  if (!lines || lines.some((l) => !l.success)) throw new ToolError('INTERNAL', `${storeId} returned a malformed cart`);
+  return storeCart(storeId, lines.map((l) => l.data!));
+}
+
+function unwrap(res: CallToolResult): unknown {
+  const text = res.content?.[0]?.type === 'text' ? res.content[0].text : '';
+  let body: unknown = res.structuredContent;
+  if (body === undefined) {
+    try { body = JSON.parse(text); } catch { body = text; /* a plain-text reply */ }
+  }
+  const env = Envelope.safeParse(body).data;
+  if (res.isError || env?.success === false) {
+    const code = TOOL_ERROR_CODES.find((c) => c === env?.error?.code) ?? 'INTERNAL';
+    throw new ToolError(code, env?.error?.message ?? (text || 'the store refused the call'));
+  }
+  return env ? env.data : body;
+}
+
+function upstreamError(e: unknown, signal: AbortSignal): ToolError {
+  if (signal.aborted) return new ToolError('ABORTED', 'lease revoked: store call cancelled');
+  if (e instanceof McpError && e.code === ErrorCode.RequestTimeout) return new ToolError('TIMEOUT', e.message);
+  return new ToolError('UNAVAILABLE', `store call failed: ${e instanceof Error ? e.message : String(e)}`);
+}
+
+/** Forwards a call only for a leased run; writes and checkouts face further checks in the same tick. */
+export class Gateway {
+  readonly writes: WriteRecord[] = [];
+  port = 0;
+  private leases = new Map<string, Lease>();
+  private upstreams = new Map<string, Upstream>();
+  private mocks: MockStore[] = [];
+  private db: Db;
+  private tokens: ApprovalTokens;
+  private server: Server;
+  private o: GatewayOptions;
+
+  constructor(o: GatewayOptions) {
+    this.o = o;
+    this.db = new Db(o.dbPath);
+    this.tokens = new ApprovalTokens(this.db, o.approvalSecret);
+    this.server = createServer(async (req, res) => {
+      const reply = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      if (req.method !== 'POST' || req.url !== '/call') return void reply(404, {});
+      try {
+        reply(200, { ok: true, result: await this.handle(req) });
+      } catch (e) {
+        reply(200, { ok: false, error: asToolError(e).toJSON() });
+      }
+    });
+  }
+
+  async start(): Promise<void> {
+    for (const config of parseStores(JSON.parse(readFileSync(this.o.storesPath, 'utf8')))) {
+      for (const [cap, c] of Object.entries(config.capabilities)) {
+        const tooLow = cap === 'checkout' ? c.kind !== 'irreversible' : /_cart$/.test(cap) && cap !== 'get_cart' && c.kind === 'read';
+        if (tooLow) throw new ToolError('INVALID_ARGS', `${config.id}.${cap} may not be declared ${c.kind}`);
+      }
+      const upstream: Upstream = { config };
+      this.upstreams.set(config.id, upstream);
+      if (config.mock) {
+        if (!config.mockModule) throw new ToolError('INVALID_ARGS', `mock store ${config.id} has no mockModule`);
+        upstream.token = process.env[config.tokenEnv] || MOCK_DEV_TOKEN;
+        const mod = (await import(new URL(`../${config.mockModule}`, import.meta.url).href)) as MockModule;
+        const mock = await mod.start({ port: 0, token: upstream.token, dbPath: join(this.o.varDir, `mock-${config.id}.db`) });
+        this.mocks.push(mock);
+        upstream.url = config.url.replace('{port}', String(mock.port));
+      } else if (this.o.live) {
+        upstream.token = process.env[config.tokenEnv];
+        if (!upstream.token) throw new ToolError('INVALID_ARGS', `${config.tokenEnv} is not set`);
+        upstream.url = config.url;
+      }
+    }
+    await new Promise<void>((done) => this.server.listen(0, '127.0.0.1', done));
+    this.port = (this.server.address() as AddressInfo).port;
+  }
+
+  /** Grants or renews a run's lease. A revoked run never gets one again. */
+  grant(runId: string, capability: string): void {
+    const lease = this.leases.get(runId) ?? { capability, expiresAt: 0, abort: new AbortController(), clients: new Map() };
+    if (lease.abort.signal.aborted) return;
+    lease.expiresAt = (this.o.now ?? Date.now)() + LEASE_MS;
+    this.leases.set(runId, lease);
+  }
+
+  /** Ends a run's lease (or every lease) and aborts its in-flight store requests at once. */
+  revoke(target: string): void {
+    if (target !== 'all' && !this.leases.has(target)) this.grant(target, '');
+    for (const [runId, lease] of this.leases) {
+      if (target === 'all' || runId === target) lease.abort.abort();
+    }
+  }
+
+  async close(): Promise<void> {
+    this.revoke('all');
+    this.server.closeAllConnections();
+    await new Promise((done) => this.server.close(done));
+    await Promise.all(this.mocks.map((m) => m.close()));
+    this.db.close();
+  }
+
+  private async handle(req: IncomingMessage): Promise<unknown> {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += (chunk as Buffer).length;
+      if (size > MAX_BODY_BYTES) throw new ToolError('INVALID_ARGS', 'request body too large');
+      chunks.push(chunk as Buffer);
+    }
+    let json: unknown;
+    try { json = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new ToolError('INVALID_ARGS', 'request body is not JSON'); }
+    const body = CallBody.safeParse(json);
+    if (!body.success) throw new ToolError('INVALID_ARGS', 'expected { tool, args }');
+    return this.call(String(req.headers['x-alfred-run']), String(req.headers['x-alfred-capability']), body.data);
+  }
+
+  private leaseFor(runId: string, capability: string): Lease {
+    const lease = this.leases.get(runId);
+    const live = lease && !lease.abort.signal.aborted && (this.o.now ?? Date.now)() < lease.expiresAt;
+    if (!live || sha256(lease.capability) !== sha256(capability)) throw new ToolError('NO_LEASE', 'no valid lease for this run: call refused');
+    return lease;
+  }
+
+  private async call(runId: string, capability: string, { tool, args, approvalToken }: z.infer<typeof CallBody>): Promise<unknown> {
+    const lease = this.leaseFor(runId, capability);
+    const [storeId, cap] = tool.split('.');
+    const upstream = this.upstreams.get(storeId);
+    const spec = upstream && Object.hasOwn(upstream.config.capabilities, cap) ? upstream.config.capabilities[cap as Capability] : undefined;
+    if (!upstream || !spec) throw new ToolError('NOT_FOUND', `no such store tool: ${tool}`);
+    if (!upstream.url) throw new ToolError('POLICY_DENIED', `${storeId} is a real store: it needs --live`);
+    const client = await this.connect(lease, upstream);
+    const send = async (name: string, a: Record<string, unknown>): Promise<unknown> => {
+      let res;
+      try {
+        res = await client.callTool({ name, arguments: a }, undefined, { signal: lease.abort.signal, timeout: UPSTREAM_TIMEOUT_MS });
+      } catch (e) {
+        throw upstreamError(e, lease.abort.signal);
+      }
+      return unwrap(res as CallToolResult);
+    };
+    const readCart = upstream.config.capabilities.get_cart;
+    let cart: StoreCart | undefined;
+    if (spec.kind === 'irreversible') {
+      if (!readCart) throw new ToolError('POLICY_DENIED', `${storeId} has no get_cart to check an approval against`);
+      cart = toStoreCart(storeId, await send(readCart.tool, {}));
+    }
+    // No await between these checks and the send: a kill cannot slip in between.
+    this.leaseFor(runId, capability);
+    if (spec.kind === 'read') {
+      const result = await send(spec.tool, args);
+      return cap === 'get_cart' ? toStoreCart(storeId, result) : result;
+    }
+    const state = this.db.getRun(runId)?.state;
+    if (state !== 'running' || this.db.getControl('kill_all') === 'on') {
+      throw new ToolError('POLICY_DENIED', `write refused: run is ${state ?? 'unknown'}, kill_all is ${this.db.getControl('kill_all') ?? 'off'}`);
+    }
+    if (cart) {
+      const check = this.tokens.verify(approvalToken, { cartHash: cart.hash, total: cart.total });
+      if (!check.ok || !this.tokens.consume(check.id!)) throw new ToolError('TOKEN_INVALID', check.ok ? 'token already used' : check.reason);
+    }
+    const record: WriteRecord = { id: this.writes.length + 1, runId, tool, acceptedAt: (this.o.now ?? Date.now)() };
+    this.writes.push(record);
+    try {
+      const result = await send(spec.tool, args);
+      record.ok = true;
+      return result;
+    } catch (e) {
+      record.ok = false;
+      throw e;
+    } finally {
+      record.finishedAt = (this.o.now ?? Date.now)();
+    }
+  }
+
+  /** One MCP client per run and store, so revoking a lease drops that run's connections. */
+  private connect(lease: Lease, { config, url, token }: Upstream): Promise<Client> {
+    let client = lease.clients.get(config.id);
+    if (client) return client;
+    const transport = new StreamableHTTPClientTransport(new URL(url!), {
+      requestInit: { headers: { authorization: `Bearer ${token}` } },
+      fetch: (u, init) => fetch(u, { ...init, signal: AbortSignal.any([lease.abort.signal, ...(init?.signal ? [init.signal] : [])]) }),
+    });
+    const fresh = new Client({ name: 'alfred-gateway', version: '0.1.0' });
+    client = fresh.connect(transport, { signal: lease.abort.signal, timeout: UPSTREAM_TIMEOUT_MS }).then(
+      () => fresh,
+      (e: unknown) => {
+        lease.clients.delete(config.id);
+        throw upstreamError(e, lease.abort.signal);
+      },
+    );
+    lease.clients.set(config.id, client);
+    return client;
+  }
+}
