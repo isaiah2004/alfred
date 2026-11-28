@@ -86,6 +86,13 @@ test('No model can override a deterministic safety stop.', async () => {
     assert.equal(result.rule, 'model_cannot_escalate');
   }
 });
+test('No model can skip a required price or diet approval.', async () => {
+  const recover = makeRecover({ costLeft: () => 1, generate: async () => ({ action: 'substitute', costUsd: 0 }) });
+  const price = await recover({ ...view, errorCode: 'PRICE_CHANGED', priceDeltaPct: 25 });
+  assert.deepEqual([price.action, price.rule, price.by], ['ask_user', 'price_approval', 'offline']);
+  const diet = await recover({ ...view, errorCode: 'TIMEOUT', attempt: 2, perishable: true });
+  assert.deepEqual([diet.action, diet.rule, diet.by], ['ask_user', 'diet_approval', 'offline']);
+});
 test('An exhausted cost budget prevents any model call.', async () => {
   let called = false;
   const result = await makeRecover({ costLeft: () => 0, generate: async () => {

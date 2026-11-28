@@ -59,6 +59,10 @@ export function makeRecover(deps: {
     if (offline.action === 'stop_run') {
       return { ...offline, rule: 'model_cannot_escalate', by: 'offline' };
     }
+    // Approvals the rules require (price rise, perishable diet need) are never skipped by the model.
+    if (offline.rule === 'price_approval' || offline.rule === 'diet_approval') {
+      return { ...offline, by: 'offline' };
+    }
     const generate = deps.generate;
     if (!generate) return { ...offline, by: 'offline' };
     const fallback = { ...offline, rule: 'model_fallback', by: 'offline' as const };
