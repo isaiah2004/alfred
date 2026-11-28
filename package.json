@@ -1,7 +1,7 @@
 {
-  "name": "xerxes",
+  "name": "alfred",
   "version": "0.1.0",
-  "description": "Xerxes watches your week, then puts every purchase you need into one 5-minute session.",
+  "description": "Alfred watches your week, then puts every purchase you need into one 5-minute session.",
   "license": "MIT",
   "type": "module",
   "private": true,
@@ -9,10 +9,10 @@
     "node": ">=24"
   },
   "bin": {
-    "xerxes": "bin/xerxes.mjs"
+    "alfred": "bin/alfred.mjs"
   },
   "scripts": {
-    "xerxes": "node --disable-warning=ExperimentalWarning src/cli.ts",
+    "alfred": "node --disable-warning=ExperimentalWarning src/cli.ts",
     "demo": "node --disable-warning=ExperimentalWarning src/cli.ts demo",
     "serve": "node --disable-warning=ExperimentalWarning src/cli.ts serve",
     "replay": "node --disable-warning=ExperimentalWarning src/cli.ts replay",

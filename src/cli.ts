@@ -15,7 +15,7 @@ export function register(name: string, summary: string, run: Handler): void {
 }
 
 function help(): number {
-  console.log('xerxes <command> [options]\n');
+  console.log('alfred <command> [options]\n');
   for (const [name, c] of Object.entries(commands)) console.log(`  ${name.padEnd(10)} ${c.summary}`);
   console.log('\nOptions: --live (real stores; off by default)');
   return 0;

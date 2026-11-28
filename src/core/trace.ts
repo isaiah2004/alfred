@@ -22,7 +22,7 @@ export function hashRecord(r: Omit<TraceRecord, 'hash'>): string {
 /**
  * Append-only, hash-chained JSONL trace, one file per run. Each record
  * commits to the previous record's hash, so any edit, deletion or reorder
- * breaks the chain and `xerxes verify` reports where.
+ * breaks the chain and `alfred verify` reports where.
  */
 export class TraceWriter {
   readonly runId: string;
