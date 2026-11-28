@@ -1,6 +1,8 @@
 # Alfred engineering rules
 
 Alfred watches a user's week, builds one weekly shopping session, and stops for approval.
+All paths and commands below are relative to `alfred/`; run `npm` and the checks from there.
+
 These rules apply to every agent and human writing code here. Each rule can be checked; where a
 command is given, run it. Working, small and tested beats clever.
 
