@@ -77,10 +77,25 @@ Table `signals(id TEXT PRIMARY KEY, at TEXT, kind TEXT, source TEXT, key TEXT UN
      `runs_out_before_sunday` with `daysLeft` under the days to Sunday. Rule `wait_loses_value`.
    - `queue` (add to Sunday: `handled_by = 'queued'`; `weekly` folds queued signals into its needs) is always allowed.
    - `note` (trace only) is always allowed.
-3. `midweek` builds a small `Session` (id `mid_<date>`, status `ready`) with the existing `searchQuery`,
+3. `midweek` builds a small `Session` (id `mid_<IST date>_<signalId>`, status `ready`, one need) with the existing `searchQuery`,
    `decide` and `planCarts`, writes its store cart with `update_cart`, and stops. Approval and submit use
    the same per-store token flow (`SessionActions`) as the Sunday page. **The check-in never checks out.**
 4. Keyless fallback: `midweek` when allowed; else `queue` for `calendar_changed` and `workload_spike`; else `note`.
+5. The model sees `{ signalId, kind, urgent, allowed, daysToSunday }` (zod, strict). A timeout (5 s), an invalid
+   or disallowed answer, or no model gives the fallback (rule `checkin_fallback`). A `midweek` that stages no cart
+   (no candidate, target missed, store error) queues the signal instead (`midweek_failed`).
+6. Budget inside the job: 120 s deadline and 30 tool calls (both injectable). Past either: step `budget_exhausted`,
+   the rest stay unhandled. An abort (`rt.signal`) stops before the next call. Last step `checkin_done { usedModel, handled }`.
+
+Interfaces owned by (c), in `domain/checkin.ts` until `domain/signals.ts` (b) merges:
+- `interface SignalStore { unhandled(): Signal[]; queued(): Signal[]; mark(id, handledBy: 'queued' | 'midweek' | 'noted' | 'weekly') }`.
+  (b)'s `Db` needs `queuedSignals()` (rows with `handled_by = 'queued'`) behind `queued()`.
+- `deal_hit` may also carry `wishId` and `query` (from `dealWatch`): search needs a query, and the wish id keeps a
+  folded deal from duplicating its wishlist need. Without `endsAt` a deal never allows `midweek`.
+- A mid-week `runs_out_before_sunday` buys one pack (`need_mid_<ingredientId>`) at Instamart.
+- `weekly` takes an optional `signals: SignalStore`: queued `calendar_changed` drops its `removed` event ids from the
+  calendar input (added and changed events arrive through the calendar loader), queued `deal_hit` adds a wishlist
+  need, and each queued signal is marked `weekly` once the session is saved. Step `signals_folded`.
 
 ## Simulated week (`alfred demo`)
 `SimClock` from Sunday 09:00 IST, at a speed where 7 days take about 90 s of real time. The demo data guarantees:
