@@ -27,7 +27,8 @@ it was accepted after.
 
 ## Owned files
 `proc/gateway.ts`, `tests/gateway.test.ts`, `scripts/killtest.ts` (report wording),
-`docs/specs/processes.md` (one line), `tests/kill-results.md`, `tests/kill-results.json`.
+`docs/specs/processes.md` (one line). The 500-trial `tests/kill-results.*` are
+not committed here (over the PR size limit); their summaries are in the PR.
 
 ## Tests
 `tests/gateway.test.ts`: a kill committed at the instant the write is stamped refuses that write
