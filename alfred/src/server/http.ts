@@ -7,7 +7,7 @@ import { timelineRuns } from './timeline.ts';
 import { createGuard } from './guard.ts';
 
 /** Starts the bounded local monitoring server. */
-export async function startDashboard(o: { db: Db; bus: Bus; port: number; publicDir: string; actions?: Parameters<typeof handleSession>[3]['actions'] }): Promise<{ port: number; close(): Promise<void> }> {
+export async function startDashboard(o: { db: Db; bus: Bus; port: number; publicDir: string; costBudgetUsd?: number; actions?: Parameters<typeof handleSession>[3]['actions'] }): Promise<{ port: number; close(): Promise<void> }> {
   // Pages get the guard token. `/` is the judge portal; `/classic` keeps the original page.
   const pages: Record<string, string> = { '/': 'ui/portal.html', '/classic': 'index.html', '/portal': 'ui/portal.html', '/m': 'ui/mobile.html', '/d': 'ui/desktop.html' };
   const files: Record<string, string> = { '/app.js': 'app.js', '/style.css': 'style.css', '/session.js': 'session.js', '/session.css': 'session.css', '/timeline.js': 'timeline.js', '/timeline.css': 'timeline.css' };
@@ -24,7 +24,7 @@ export async function startDashboard(o: { db: Db; bus: Bus; port: number; public
       res.setHeader('x-frame-options', 'DENY');
       const refused = guard.check(req, url.pathname, port);
       if (refused) { o.bus.publish('request_refused', { rule: refused.rule, method: (req.method ?? '').slice(0, 16), path: url.pathname.slice(0, 200) }); return json(refused.status, { error: refused.error }); }
-      if (req.method === 'GET' && url.pathname === '/api/status') return json(200, { runs: o.db.listRuns(20), killAll: o.db.getControl('kill_all') === 'on', session: o.db.latestSession() ?? null });
+      if (req.method === 'GET' && url.pathname === '/api/status') return json(200, { runs: o.db.listRuns(20), killAll: o.db.getControl('kill_all') === 'on', session: o.db.latestSession() ?? null, costBudgetUsd: o.costBudgetUsd ?? null });
       if (req.method === 'GET' && url.pathname === '/api/events') { const after = Number(url.searchParams.get('after') ?? 0); return json(200, o.bus.recent(300).filter((e) => (e.id ?? 0) > after)); }
       if (req.method === 'GET' && url.pathname === '/api/timeline') return json(200, timelineRuns(o.bus, url.searchParams.get('since')));
       if (req.method === 'GET' && url.pathname === '/api/stream') {

@@ -107,3 +107,7 @@ PRs 2–4 run in parallel after PR 1. Each one:
 - stays at 300 lines or fewer;
 - includes before-and-after screenshots at 390 px and at 1440 px, light and dark;
 - gets a Haiku review.
+
+## Changes
+
+- **Desktop:** `/api/status` also returns `costBudgetUsd`, the per-run model cost budget from config (`null` when the dashboard is started without one), so the right rail can show spend against it. It is read-only and the only server change the desktop PRs make.
