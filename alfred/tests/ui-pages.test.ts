@@ -1,0 +1,34 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import { Db } from '../src/core/db.ts';
+import { Bus } from '../src/core/bus.ts';
+import { startDashboard } from '../src/server/http.ts';
+// @ts-expect-error: a browser module without types; its functions are pure.
+import { money, perUnit, usd } from '../public/ui/format.js';
+
+test('the redesigned pages carry the guard token and their assets are served, nothing else', async (t) => {
+  const db = new Db(':memory:');
+  const server = await startDashboard({ db, bus: new Bus(db), port: 0, publicDir: resolve('public') });
+  t.after(async () => { await server.close(); db.close(); });
+  const base = `http://127.0.0.1:${server.port}`;
+  for (const path of ['/', '/classic', '/portal', '/m', '/d']) {
+    const res = await fetch(base + path);
+    const html = await res.text();
+    assert.equal(res.status, 200, path);
+    assert.equal(res.headers.get('cache-control'), 'no-store', path);
+    assert.ok(!html.includes('__ALFRED_TOKEN__') && /name="alfred-token" content="[0-9a-f]{64}"/.test(html), path);
+  }
+  const css = await fetch(`${base}/ui/tokens.css`);
+  assert.deepEqual([css.status, css.headers.get('content-type')], [200, 'text/css; charset=utf-8']);
+  assert.equal((await fetch(`${base}/ui/api.js`)).headers.get('content-type'), 'text/javascript; charset=utf-8');
+  for (const path of ['/ui/missing.js', '/ui/mobile.html', '/ui/x.txt', '/ui/%2e%2e%2fapp.js', '/ui/sub/a.js']) {
+    assert.equal((await fetch(base + path)).status, 404, path);
+  }
+});
+
+test('the pages format money as grouped rupees and model spend in dollars', () => {
+  assert.deepEqual([money(3000), money(207), money(1164.5)], ['₹3,000', '₹207', '₹1,164.50']);
+  assert.equal(perUnit(7.583333, 'pc'), '₹7.58/pc');
+  assert.deepEqual([usd(0), usd(0.000082), usd(1.2)], ['$0', '$0.000082', '$1.20']);
+});

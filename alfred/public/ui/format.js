@@ -1,0 +1,28 @@
+// Number and date formatting shared by the redesigned pages. Pure functions, no DOM.
+const WHOLE = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+const TWO = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** ₹3,000 · ₹2,593 · ₹1,164.50 only when there are paise. */
+export const money = (n) => `₹${Number.isInteger(Math.round(n * 100) / 100) ? WHOLE.format(n) : TWO.format(n)}`;
+
+/** ₹7.58/pc under ₹100, ₹245/kg above. */
+export const perUnit = (n, unit) => `₹${n < 100 ? TWO.format(n) : WHOLE.format(n)}/${unit}`;
+
+/** Model spend in USD: $0.000082 stays readable, $1.20 looks like money. */
+export const usd = (n) => n === 0 ? '$0' : n < 0.01 ? `$${n.toPrecision(2)}` : `$${n.toFixed(2)}`;
+
+export const minutes = (n) => `about ${Math.round(n)} min saved`;
+
+export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** 30 Nov, from an ISO date (2026-11-30) read in UTC. */
+export const day = (iso) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+/** 14:05 local time from an ISO timestamp. */
+export const clock = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+export const STORES = { instamart: 'Instamart', dealsmart: 'DealsMart' };
+export const storeName = (id) => STORES[id] ?? id;
+
+/** Snake-case codes from the server (needs_reapproval) as words. */
+export const words = (code) => String(code).replaceAll('_', ' ');
