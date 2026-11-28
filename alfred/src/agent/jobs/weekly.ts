@@ -10,6 +10,7 @@ import * as cartplan from '../../domain/cartplan.ts';
 import { buildNeeds, type Stages } from '../../domain/week.ts';
 import type { Adjustment, Candidate, Decision, Need, Session, StoreCart, TasteMemory, WeekInputs } from '../../domain/schemas.ts';
 import { cartArgs, toCandidates } from '../normalise.ts';
+import { offlineRecover, type RecoveryAction, type RecoveryView } from '../planner.ts';
 
 /** What the worker hands a job; `call` goes through ToolRunner (policy, journal, trace). */
 export interface WeeklyRt {
@@ -19,8 +20,9 @@ export interface WeeklyRt {
   step: (title: string, data?: Record<string, unknown>) => void;
 }
 
-export type Recovery = 'retry' | 'substitute' | 'skip_item' | 'ask_user' | 'stop_run';
-export interface FailureView { tool: string; needId?: string; code: ToolErrorCode; message: string; attempts: number }
+type Choice = { action: RecoveryAction; rule: string; reason: string };
+/** `offlineRecover` or `makeRecover(...)` from agent/planner.ts. */
+export type Recover = (view: RecoveryView) => Choice | Promise<Choice>;
 export interface Caps { perStore: number; combo: number; budget: number }
 
 /** The exports of domain/cartplan.ts; tests pass a fake. */
@@ -40,7 +42,8 @@ export interface WeeklyDeps<I> {
   sink: { save: (session: Session) => void };
   caps: Caps;
   memory: TasteMemory;
-  recover?: (view: FailureView) => Recovery;
+  /** Defaults to the offline recovery rules. */
+  recover?: Recover;
 }
 
 export interface JobResult { state: RunState; reason: string; sessionId?: string }
@@ -48,25 +51,26 @@ export interface JobResult { state: RunState; reason: string; sessionId?: string
 /** Rough estimate of hand-shopping time saved: a settled choice saves more than a question asked. */
 const AUTO_DECISION_MINUTES = 3;
 const TASTE_DECISION_MINUTES = 1;
-const MAX_RECOVERY_RETRIES = 1;
-
-/** Offline recovery: a denial or abort ends the run; anything else skips the item. */
-function offlineRecover(view: FailureView): Recovery {
-  return view.code === 'POLICY_DENIED' || view.code === 'ABORTED' ? 'stop_run' : 'skip_item';
-}
+/** Bounds retries even if a model keeps choosing `retry`. */
+const MAX_RECOVERY_RETRIES = 2;
 
 const storeFor = (need: Need): string => (need.source === 'wishlist' || need.source === 'gift' ? 'dealsmart' : 'instamart');
 
-type Attempt = { ok: true; result: unknown } | { ok: false; recovery: Recovery; code: ToolErrorCode; message: string };
+type Attempt = { ok: true; result: unknown } | { ok: false; action: RecoveryAction; rule: string; code: ToolErrorCode; message: string };
+type Context = { needId?: string; needSource: Need['source']; perishable: boolean; budgetLeft: number };
 
-/** One tool call plus recovery. The runner already retried retryable errors before this sees them. */
-async function attempt(rt: WeeklyRt, recover: (view: FailureView) => Recovery, tool: string, args: unknown, why: string, needId?: string): Promise<Attempt> {
-  for (let attempts = 1; ; attempts++) {
-    const r = await rt.call(tool, args, why);
+/** One store call plus recovery. The runner already retried retryable errors before this sees them. */
+async function attempt(rt: WeeklyRt, recover: Recover, storeId: string, capability: 'search' | 'update_cart',
+  args: unknown, why: string, ctx: Context): Promise<Attempt> {
+  for (let n = 0; ; n++) {
+    const r = await rt.call(`${storeId}.${capability}`, args, why);
     if (r.ok) return { ok: true, result: r.result };
-    const recovery = recover({ tool, needId, code: r.error.code, message: r.error.message, attempts });
-    if (recovery !== 'retry' || attempts > MAX_RECOVERY_RETRIES || rt.signal.aborted) {
-      return { ok: false, recovery: recovery === 'retry' ? 'skip_item' : recovery, code: r.error.code, message: r.error.message };
+    const { code, message } = r.error;
+    const choice = await recover({ capability, storeId, errorCode: code, attempt: n, needSource: ctx.needSource,
+      perishable: ctx.perishable, alternatives: 0, budgetLeft: Math.max(0, ctx.budgetLeft) });
+    rt.step('recovery', { tool: `${storeId}.${capability}`, needId: ctx.needId, code, action: choice.action, rule: choice.rule, reason: choice.reason });
+    if (choice.action !== 'retry' || n >= MAX_RECOVERY_RETRIES || rt.signal.aborted) {
+      return { ok: false, action: choice.action === 'retry' ? 'skip_item' : choice.action, rule: choice.rule, code, message };
     }
   }
 }
@@ -97,16 +101,21 @@ export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<J
   rt.step('needs_built', { count: built.needs.length, needs: built.needs.map((n) => ({ id: n.id, source: n.source, qty: n.qty, unit: n.unit, reason: n.reason })) });
 
   const needs: Need[] = [];
+  const asked: Decision[] = [];
   const candidates: Record<string, Candidate[]> = {};
   const skus: Record<string, string> = {};
   for (const need of built.needs) {
     if (rt.signal.aborted) return stopped(rt, 'ABORTED', 'run aborted');
     const store = storeFor(need);
-    const r = await attempt(rt, recover, `${store}.search`, { query: planner.searchQuery(need) }, `find ${need.item}: ${need.reason}`, need.id);
-    if (!r.ok && r.recovery === 'stop_run') return stopped(rt, r.code, r.message);
+    const ctx = { needId: need.id, needSource: need.source, perishable: need.perishable, budgetLeft: deps.caps.budget };
+    const r = await attempt(rt, recover, store, 'search', { query: planner.searchQuery(need) }, `find ${need.item}: ${need.reason}`, ctx);
+    if (!r.ok && r.action === 'stop_run') return stopped(rt, r.code, r.message);
     const skip = (why: string) => rt.step('need_skipped', { needId: need.id, store, reason: `search failed, skipped: ${why}` });
     if (!r.ok) {
-      skip(`${r.code}: ${r.message} (${r.recovery})`);
+      skip(`${r.code}: ${r.message} (${r.action})`);
+      // Asking the user becomes a pending taste decision in the session instead of a silent gap.
+      if (r.action === 'ask_user') asked.push({ id: `dec_${need.id}`, kind: 'taste', topic: need.item, needId: need.id, options: [],
+        rule: r.rule, reason: `Could not search ${store} for ${need.item} (${r.code}); buy it another way or drop it?`, status: 'pending' });
       continue;
     }
     let found: ReturnType<typeof toCandidates>;
@@ -123,16 +132,19 @@ export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<J
   }
 
   const plan = planner.planCarts({ needs, candidates, memory: deps.memory, caps: deps.caps });
+  const decisions = [...plan.decisions, ...asked];
   for (const a of plan.adjustments) rt.step('adjustment', a);
-  for (const d of plan.decisions) {
+  for (const d of decisions) {
     rt.step('decision', { id: d.id, kind: d.kind, status: d.status, rule: d.rule, needId: d.needId, chosenId: d.chosenId, reason: d.reason });
   }
 
   const carts: StoreCart[] = [];
   for (const cart of plan.carts) {
     if (rt.signal.aborted) return stopped(rt, 'ABORTED', 'run aborted');
-    const r = await attempt(rt, recover, `${cart.storeId}.update_cart`, cartArgs(cart, skus), `stage ${cart.lines.length} lines for the Sunday session`);
-    if (!r.ok && r.recovery === 'stop_run') return stopped(rt, r.code, r.message);
+    const inCart = needs.filter((n) => cart.lines.some((l) => l.needId === n.id));
+    const ctx = { needSource: inCart[0]?.source ?? 'pantry', perishable: inCart.some((n) => n.perishable), budgetLeft: deps.caps.budget - cart.total };
+    const r = await attempt(rt, recover, cart.storeId, 'update_cart', cartArgs(cart, skus), `stage ${cart.lines.length} lines for the Sunday session`, ctx);
+    if (!r.ok && r.action === 'stop_run') return stopped(rt, r.code, r.message);
     if (!r.ok) {
       rt.step('cart_skipped', { storeId: cart.storeId, reason: `cart write failed, store left out: ${r.code}: ${r.message}` });
       continue;
@@ -142,16 +154,15 @@ export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<J
   }
   if (rt.signal.aborted) return stopped(rt, 'ABORTED', 'run aborted');
 
-  const counts = planner.summary(plan.decisions);
+  const counts = planner.summary(decisions);
   const session: Session = {
     id: newId('ses'), runId: rt.runId, weekStart: deps.weekStart, status: 'ready', needs,
-    adjustments: [...built.adjustments, ...plan.adjustments], carts, decisions: plan.decisions,
+    adjustments: [...built.adjustments, ...plan.adjustments], carts, decisions,
     comboHash: comboHash(carts), results: [],
     minutesSaved: counts.auto * AUTO_DECISION_MINUTES + counts.taste * TASTE_DECISION_MINUTES,
   };
   deps.sink.save(session);
-  const summary = { sessionId: session.id, needs: needs.length, auto: counts.auto, taste: counts.taste,
-    carts: carts.map((c) => ({ storeId: c.storeId, total: c.total })), comboHash: session.comboHash, minutesSaved: session.minutesSaved };
-  rt.step('session_ready', summary);
+  rt.step('session_ready', { sessionId: session.id, needs: needs.length, auto: counts.auto, taste: counts.taste,
+    carts: carts.map((c) => ({ storeId: c.storeId, total: c.total })), comboHash: session.comboHash, minutesSaved: session.minutesSaved });
   return { state: 'awaiting_approval', reason: `session ready: ${needs.length} needs, ${counts.taste} for you to decide`, sessionId: session.id };
 }

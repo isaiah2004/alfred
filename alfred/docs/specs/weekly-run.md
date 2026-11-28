@@ -25,14 +25,16 @@ decision is a trace step with a reason. It never checks out (that waits for Appr
   cart hash equals the store cart hash); `skus` maps spinId to the skuId its `update_cart` needs.
   `cartArgs(cart, skus)` builds that store's `update_cart` arguments, one entry per product.
 - `agent/jobs/weekly.ts`: `weeklyJob(rt, deps)` with `rt = { runId, signal, call, step }` and deps
-  `{ weekStart, loadInputs, stages, planner, sink, caps, memory, recover? }`. `planner` is
-  `{ planCarts, searchQuery, summary }` from `domain/cartplan.ts`. Returns `{ state, reason, sessionId? }`.
+  `{ weekStart, loadInputs, stages, planner?, sink, caps, memory, recover? }`. `planner` defaults to
+  `domain/cartplan.ts`; `recover` takes a `RecoveryView` and defaults to `offlineRecover` from
+  `agent/planner.ts` (pass `makeRecover(...)` for the model). Returns `{ state, reason, sessionId? }`.
 
 ## Rules
 - Grocery needs go to `instamart`, wishlist and gift needs to `dealsmart`, via `rt.call('<store>.search')`.
-- A final search failure asks `recover(view)`. Default (offline): `POLICY_DENIED` or `ABORTED` →
-  `stop_run`, anything else → `skip_item`. `retry` retries once more; `substitute` and `ask_user`
-  skip until feature 8 adds them. A skipped need leaves the session with a `need_skipped` step.
+- A final search or cart-write failure asks `recover(view)`; each answer is a `recovery` step.
+  `retry` retries up to 2 more times. `skip_item` and `substitute` (no alternatives at search
+  time) skip the need with a `need_skipped` step; `ask_user` also adds a pending taste decision.
+  A failed cart write without a stop leaves that store out with a `cart_skipped` step.
 - `stop_run` ends the run (`blocked_by_policy`, or `killed` if aborted) without saving a session.
 - An aborted `rt.signal` stops before the next step and never saves a session.
 - Session: status `ready`, `comboHash` over the written carts, minutes saved = 3 per auto decision
@@ -49,5 +51,5 @@ boundaries; normalise per store; full run with carts, hashes and trace steps; se
 one need; `POLICY_DENIED` stops; abort saves nothing.
 
 ## Out of scope
-Checkout and tokens (feature 10), the LLM recovery planner (8), wishlist and gift needs (11, 12),
+Checkout and tokens (feature 10), the gift delivery-date shortlist inside the job (12),
 the supervisor scheduler loop, the dashboard.

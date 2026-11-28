@@ -187,7 +187,7 @@ function fakeRt(fail: Record<string, string> = {}, abortOn?: string) {
 
 async function runWeek(rt: WeeklyRt, overrides: Partial<WeeklyDeps<{ id: string }>> = {}) {
   const saved: Session[] = [];
-  const stages = { ...fakeStages([]), extraNeeds: [() => [need('shoes', 'wishlist')]] };
+  const stages = { ...fakeStages([]), extraNeeds: [() => ({ needs: [need('shoes', 'wishlist')], adjustments: [] })] };
   const result = await weeklyJob(rt, { weekStart: '2026-11-30', loadInputs: () => ({ inputs: week, ingredients: [] }), stages, planner,
     sink: { save: (s) => { saved.push(s); } }, caps: { perStore: 5000, combo: 12000, budget: 4500 }, memory: {}, ...overrides });
   return { result, saved };
@@ -226,18 +226,21 @@ test('with the real cart planner a product two needs share is written once and a
   assert.deepEqual(f.calls.at(-1)!.args, { items: [{ spinId: 'S1', skuId: 'KS1', quantity: 2 }] });
 });
 
-test('a search failure on one need skips only that need', async () => {
+test('a search failure on one need skips only that need and asks the user about it', async () => {
   const f = fakeRt({ 'instamart.search:paneer': 'NOT_FOUND' });
   const { result, saved } = await runWeek(f.rt);
   assert.equal(result.state, 'awaiting_approval');
   assert.deepEqual(saved[0]!.needs.map((n) => n.id), ['milk', 'shoes']);
   assert.match(String(f.steps.find((s) => s.title === 'need_skipped')!.data.reason), /NOT_FOUND/);
+  assert.deepEqual(f.steps.find((s) => s.title === 'recovery')!.data.action, 'ask_user');
+  const asked = saved[0]!.decisions.find((d) => d.needId === 'paneer')!;
+  assert.deepEqual([asked.kind, asked.status, asked.rule], ['taste', 'pending', 'unhandled_failure']);
 });
 
-test('a retry recovery calls the tool once more before skipping', async () => {
+test('retries stay bounded even when recovery always says retry', async () => {
   const f = fakeRt({ 'instamart.search:paneer': 'UNAVAILABLE' });
-  await runWeek(f.rt, { recover: () => 'retry' });
-  assert.equal(f.calls.filter((c) => c.query === 'paneer').length, 2);
+  await runWeek(f.rt, { recover: () => ({ action: 'retry', rule: 'always', reason: 'test' }) });
+  assert.equal(f.calls.filter((c) => c.query === 'paneer').length, 3);
 });
 
 test('POLICY_DENIED stops the run cleanly without saving a session', async () => {
