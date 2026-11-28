@@ -68,7 +68,7 @@ function num(name: string, fallback: number): number {
 export function detectProvider(): Provider {
   const explicit = (process.env.ALFRED_PROVIDER ?? '').trim().toLowerCase();
   if (explicit === 'offline') return 'offline';
-  if (explicit in KEY_VARS) return process.env[KEY_VARS[explicit as KeyedProvider]] ? explicit as KeyedProvider : 'offline';
+  if (Object.hasOwn(KEY_VARS, explicit)) return process.env[KEY_VARS[explicit as KeyedProvider]] ? explicit as KeyedProvider : 'offline';
   // No explicit choice: the first provider with a key, in this order.
   return (Object.keys(KEY_VARS) as KeyedProvider[]).find((p) => process.env[KEY_VARS[p]]) ?? 'offline';
 }
