@@ -92,7 +92,7 @@ export async function handleSession(
       body = { session: await change(req, decodeId(route[1]!), route[2]!, deps.db, deps.actions) };
     } else {
       const stored = deps.db.latestSession();
-      body = { session: stored ? Session.parse(stored) : null, midweek: deps.db.pendingMidweekSessions().map((m) => Session.parse(m)) };
+      body = { session: stored ? Session.parse(stored) : null, midweek: deps.db.pendingMidweekSessions().flatMap((m) => Session.safeParse(m).data ?? []) }; // a bad row is skipped, not fatal
     }
   } catch (e) {
     const [code, error] = failure(e);
