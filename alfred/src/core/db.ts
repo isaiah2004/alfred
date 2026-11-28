@@ -242,8 +242,14 @@ export class Db {
       'SELECT id,at,kind,source,key,data,urgent FROM signals WHERE handled_at IS NULL ORDER BY at, rowid',
     ).map((r) => ({ ...r, data: JSON.parse(r.data), urgent: r.urgent === 1 }));
   }
-  /** The first handler wins; marking a handled signal again changes nothing. */
+  /** Signals a check-in queued for the Sunday session, not yet folded in. */
+  queuedSignals(): SignalRow[] {
+    return this.all<Omit<SignalRow, 'data' | 'urgent'> & { data: string; urgent: number }>(
+      "SELECT id,at,kind,source,key,data,urgent FROM signals WHERE handled_by='queued' ORDER BY at, rowid",
+    ).map((r) => ({ ...r, data: JSON.parse(r.data), urgent: r.urgent === 1 }));
+  }
+  /** The first handler wins; only a queued signal can be handled again (when the Sunday run folds it in). */
   markSignal(id: string, handledBy: string): void {
-    this.run('UPDATE signals SET handled_at=?, handled_by=? WHERE id=? AND handled_at IS NULL', new Date().toISOString(), handledBy, id);
+    this.run("UPDATE signals SET handled_at=?, handled_by=? WHERE id=? AND (handled_at IS NULL OR handled_by='queued')", new Date().toISOString(), handledBy, id);
   }
 }

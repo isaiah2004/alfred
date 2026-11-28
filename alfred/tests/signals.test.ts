@@ -74,11 +74,23 @@ test('a duplicate key is ignored and a handled signal leaves the queue', () => {
   assert.equal(db.addSignal(signal), true);
   assert.equal(db.addSignal({ ...signal, id: 'sig_2' }), false);
   assert.deepEqual(db.unhandledSignals().map((row) => Signal.parse(row)), [signal]);
-  db.markSignal('sig_1', 'queued');
+  db.markSignal('sig_1', 'noted');
   db.markSignal('sig_1', 'midweek');
   assert.deepEqual(db.unhandledSignals(), []);
-  assert.equal(db.get<{ handled_by: string }>('SELECT handled_by FROM signals')!.handled_by, 'queued');
+  assert.equal(db.get<{ handled_by: string }>('SELECT handled_by FROM signals')!.handled_by, 'noted');
   assert.equal(db.addSignal({ ...signal, id: 'sig_3' }), false);
+  db.close();
+});
+
+test('a queued signal is listed until the Sunday run folds it in, and nothing else re-handles', () => {
+  const db = new Db(':memory:');
+  db.addSignal({ id: 's1', at: MONDAY, kind: 'workload_spike', source: 'fitness.sync', key: 'k1', urgent: false, data: { date: '2026-11-30', exerciseMinutes: 120, meanMinutes: 30 } });
+  db.markSignal('s1', 'queued');
+  assert.deepEqual(db.queuedSignals().map((s) => s.id), ['s1']);
+  db.markSignal('s1', 'weekly');
+  db.markSignal('s1', 'noted');
+  assert.deepEqual(db.queuedSignals(), []);
+  assert.equal(db.get<{ handled_by: string }>('SELECT handled_by FROM signals WHERE id=?', 's1')?.handled_by, 'weekly');
   db.close();
 });
 
@@ -124,7 +136,7 @@ test('over the demo week sync signals a deal, the Tuesday spike and the Thursday
   assert.deepEqual(added, [[0, 0, 1], [0, 0, 0], [1, 0, 0], [0, 0, 0], [0, 1, 0], [0, 0, 0]]);
   const found = sink.unhandledSignals().map((row) => Signal.parse(row));
   assert.deepEqual(found.map((s) => [s.source, s.urgent, s.data]), [
-    ['deals.watch', true, { productId: 'D2003', storeId: 'dealsmart', price: 1299, endsAt: ROLLER.endsAt }],
+    ['deals.watch', true, { productId: 'D2003', storeId: 'dealsmart', price: 1299, endsAt: ROLLER.endsAt, wishId: 'foam_roller', query: 'foam roller' }],
     ['fitness.sync', false, { date: '2026-12-01', exerciseMinutes: 120, meanMinutes: 37 }],
     ['calendar.sync', false, { added: ['guests-20261205@calendar.alfred.local'], removed: [], changed: [] }],
   ]);
@@ -143,6 +155,26 @@ test('a failing script is recorded on its step and the others still run', async 
     ['fitness.sync', 0, 'INVALID_ARGS'], ['calendar.sync', 0, 'INVALID_ARGS'], ['deals.watch', 1, undefined],
   ]);
   assert.equal(sink.getControl('calendar_snapshot'), undefined);
+});
+
+test('a malformed feed row is dropped and a corrupt calendar snapshot re-baselines', async (t) => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'alfred-test-'));
+  const sink = new Db(':memory:');
+  t.after(() => { sink.close(); rmSync(dataDir, { recursive: true, force: true }); });
+  mkdirSync(join(dataDir, 'week'));
+  mkdirSync(join(dataDir, 'feed'));
+  const day = (date: string, exerciseMinutes: number) => ({ date, steps: 5000, sleepMinutes: 420, exerciseMinutes, activeKcal: 300 });
+  writeFileSync(join(dataDir, 'feed', 'fitness.json'), JSON.stringify([day('2026-11-27', 30), { date: 'junk' }, day('2026-11-28', 30), day('2026-11-29', 30), day('2026-11-30', 120)]));
+  writeFileSync(join(dataDir, 'week', 'calendar.ics'), 'BEGIN:VCALENDAR\nEND:VCALENDAR\n');
+  writeFileSync(join(dataDir, 'week', 'pantry.json'), JSON.stringify([{ ingredientId: 'milk', qty: -1, unit: 'ml', dailyUse: 1 }]));
+  sink.setControl('calendar_snapshot', '{not json');
+  const { rt, steps } = fakeRt(MONDAY);
+  await sync(rt, { sink, dataDir });
+  assert.deepEqual(steps.slice(0, 2).map((s) => [s.name, s.signals, s.error]), [['fitness.sync', 1, undefined], ['calendar.sync', 0, undefined]]);
+  assert.equal(JSON.parse(sink.getControl('calendar_snapshot') ?? '{}').rev, 0);
+  const tick = fakeRt(MONDAY);
+  await pantryTick(tick.rt, { sink, dataDir });
+  assert.deepEqual(tick.steps.map((s) => [s.signals, s.error]), [[0, undefined]]);
 });
 
 test('pantry tick signals what runs out before Sunday without calling a tool', async (t) => {

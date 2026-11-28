@@ -36,12 +36,15 @@ export function runNow(rt: ScriptRt): string {
   return new Date(now.data).toISOString();
 }
 
-export function readData<T>(dataDir: string, file: string, schema: z.ZodType<T>): T {
+/** Reads a JSON array file. A bad row is dropped, not fatal; an unreadable file fails the script. */
+export function readRows<T>(dataDir: string, file: string, row: z.ZodType<T>): T[] {
+  let rows: unknown[];
   try {
-    return schema.parse(JSON.parse(readFileSync(join(dataDir, file), 'utf8')));
+    rows = z.array(z.unknown()).parse(JSON.parse(readFileSync(join(dataDir, file), 'utf8')));
   } catch (e) {
     throw new ToolError('INVALID_ARGS', `${file}: ${asToolError(e).message}`);
   }
+  return rows.flatMap((r) => { const p = row.safeParse(r); return p.success ? [p.data] : []; });
 }
 
 /** Stamps and stores findings; returns how many were new. */
@@ -49,9 +52,13 @@ export function emit(sink: ScriptDeps['sink'], now: string, source: string, find
   return findings.filter((f) => sink.addSignal({ ...f, id: newId('sig'), at: now, source })).length;
 }
 
+function safeJson(text: string): unknown {
+  try { return JSON.parse(text); } catch { return undefined; } // invalid JSON reads as no snapshot
+}
+
 function fitnessSync({ sink, dataDir }: ScriptDeps, now: string): number {
   const today = istDate(now);
-  const days = readData(dataDir, 'feed/fitness.json', z.array(FitnessDay)).filter((d) => d.date <= today);
+  const days = readRows(dataDir, 'feed/fitness.json', FitnessDay).filter((d) => d.date <= today);
   sink.setControl('fitness_days', JSON.stringify(days));
   return emit(sink, now, 'fitness.sync', workloadSpikes(days));
 }
@@ -77,7 +84,8 @@ function calendarEvents(dataDir: string, today: string): EventDates[] {
 function calendarSync({ sink, dataDir }: ScriptDeps, now: string): number {
   const events = calendarEvents(dataDir, istDate(now));
   const stored = sink.getControl('calendar_snapshot');
-  const prev = stored === undefined ? undefined : Snapshot.parse(JSON.parse(stored));
+  // A corrupt snapshot re-baselines instead of failing every run until someone clears it.
+  const prev = stored === undefined ? undefined : Snapshot.safeParse(safeJson(stored)).data;
   const found = prev ? calendarChanges(prev.rev, prev.events, events) : [];
   // Signals go in first: a crash before the snapshot moves repeats the same keys, which are ignored.
   const added = emit(sink, now, 'calendar.sync', found);
@@ -87,7 +95,7 @@ function calendarSync({ sink, dataDir }: ScriptDeps, now: string): number {
 
 async function dealsWatch(rt: ScriptRt, { sink, dataDir }: ScriptDeps, now: string): Promise<number> {
   const file = 'week/wishlist.json';
-  const wishlist = existsSync(join(dataDir, file)) ? readData(dataDir, file, z.array(WishItem)) : [];
+  const wishlist = existsSync(join(dataDir, file)) ? readRows(dataDir, file, WishItem) : [];
   const stores = new Map(wishlist.map((w) => [w.id, w.storeId ?? 'dealsmart']));
   // dealWatch reports no end time, so it is noted from the search rows as they pass through.
   const ends = new Map<string, string>();
@@ -106,7 +114,8 @@ async function dealsWatch(rt: ScriptRt, { sink, dataDir }: ScriptDeps, now: stri
   }, wishlist);
   return emit(sink, now, 'deals.watch', hits.filter((h) => h.targetMet).map(({ wishId, productId, price }) => {
     const storeId = stores.get(wishId)!;
-    return dealHit({ productId, storeId, price, endsAt: ends.get(`${storeId}.search:${productId}`) }, now);
+    const query = wishlist.find((w) => w.id === wishId)?.query;
+    return dealHit({ productId, storeId, price, endsAt: ends.get(`${storeId}.search:${productId}`), wishId, query }, now);
   }));
 }
 

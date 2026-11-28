@@ -19,7 +19,7 @@ const signal = <K extends string, D extends z.ZodRawShape>(kind: K, data: D) =>
   z.object({ ...common, kind: z.literal(kind), data: z.object(data) });
 
 export const Signal = z.discriminatedUnion('kind', [
-  signal('deal_hit', { productId: z.string(), storeId: z.string(), price: z.number().positive(), endsAt: z.iso.datetime({ offset: true }).optional() }),
+  signal('deal_hit', { productId: z.string(), storeId: z.string(), price: z.number().positive(), endsAt: z.iso.datetime({ offset: true }).optional(), wishId: z.string().optional(), query: z.string().optional() }),
   signal('calendar_changed', { added: ids, removed: ids, changed: ids }),
   signal('workload_spike', { date: z.iso.date(), exerciseMinutes: z.number().nonnegative(), meanMinutes: z.number().nonnegative() }),
   signal('runs_out_before_sunday', { ingredientId: z.string(), daysLeft: z.number().nonnegative() }),
