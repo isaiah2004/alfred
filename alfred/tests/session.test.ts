@@ -183,7 +183,7 @@ test('the dashboard serves the session page assets and links them from the shell
   const server = await startDashboard({ db, bus: new Bus(db), port: 0, publicDir: 'public' });
   t.after(async () => { await server.close(); db.close(); });
   const get = (path: string) => fetch(`http://127.0.0.1:${server.port}${path}`);
-  const page = await (await get('/')).text();
+  const page = await (await get('/classic')).text();
   for (const [path, type] of [['/session.js', /javascript/], ['/session.css', /css/]] as const) {
     assert.ok(page.includes(`"${path}"`));
     assert.match((await get(path)).headers.get('content-type')!, type);
