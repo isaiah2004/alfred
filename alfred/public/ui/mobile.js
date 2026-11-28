@@ -11,7 +11,7 @@ const KEPT_EVENTS = 300;
 const root = document.querySelector('#app');
 const nav = document.querySelector('#nav');
 const VIEWS = { today: todayView, radar: radarView, week: weekView, you: youView, session: sessionView, activity: activityView, rules: rulesView };
-const state = { data: null, killed: false, busy: false, offline: false, error: '' };
+const state = { data: null, upcoming: null, killed: false, busy: false, offline: false, error: '' };
 const open = new Set();
 const events = new Map();
 let polled = 0;
@@ -46,7 +46,6 @@ function draw(focus = document.activeElement?.dataset?.key) {
     state.sim && el('p', { className: 'chip pick simclock' }, simBadge(state.sim)),
     state.offline && banner('alert', 'Can’t reach Alfred. This may be out of date.'),
     state.error && banner('alert', state.error),
-    state.killed && banner('status', 'Alfred is off. He won’t order anything until you turn him back on.'),
     ...view,
   ].filter(Boolean));
   nav.replaceChildren(...navBar(page, state.killed, () => (state.killed ? resume() : turnOff())));
@@ -56,7 +55,8 @@ function draw(focus = document.activeElement?.dataset?.key) {
 async function load() {
   const mine = ++version;
   try {
-    const [sessions, status, newer] = await Promise.all([api.sessions(), api.status(), api.events(polled)]);
+    // What is coming up is extra: without it Today still shows the week.
+    const [sessions, status, newer, upcoming] = await Promise.all([api.sessions(), api.status(), api.events(polled), api.upcoming().catch(() => state.upcoming)]);
     newer.forEach(keep);
     // Only polled ids move the cursor, so a gap in the live stream is filled by the next poll (up to the 300 the server keeps).
     polled = newer.at(-1)?.id ?? polled;
@@ -67,7 +67,7 @@ async function load() {
     const running = status.runs.filter((r) => r.state === 'running').map((r) => r.id);
     const sim = status.clock?.simulated ? status.clock.now : null;
     const weekLeft = status.capPerWeek === null ? null : Math.max(0, status.capPerWeek - status.weekSpend);
-    Object.assign(state, { data: { ...sessions, running }, killed: status.killAll, offline: false, sim, weekLeft });
+    Object.assign(state, { data: { ...sessions, running }, upcoming, killed: status.killAll, offline: false, sim, weekLeft });
   } catch {
     state.offline = true;
   }
