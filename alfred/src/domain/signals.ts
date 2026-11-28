@@ -15,14 +15,21 @@ const URGENT_LEAD_DAYS = 2;
 
 const common = { id: z.string(), at: z.iso.datetime(), source: z.string(), key: z.string(), urgent: z.boolean() };
 const ids = z.array(z.string());
-const signal = <K extends string, D extends z.ZodRawShape>(kind: K, data: D) =>
-  z.object({ ...common, kind: z.literal(kind), data: z.object(data) });
+const signal = <K extends SignalKind, D extends z.ZodType>(kind: K, data: D) =>
+  z.object({ ...common, kind: z.literal(kind), data });
+
+export const SignalKind = z.enum(['deal_hit', 'calendar_changed', 'workload_spike', 'runs_out_before_sunday']);
+export type SignalKind = z.infer<typeof SignalKind>;
+export const DealHit = z.object({ productId: z.string(), storeId: z.string(), price: z.number().positive(),
+  endsAt: z.iso.datetime({ offset: true }).optional(), wishId: z.string().optional(), query: z.string().optional() });
+export const CalendarChanged = z.object({ added: ids, removed: ids, changed: ids });
+export const RunsOut = z.object({ ingredientId: z.string(), daysLeft: z.number().nonnegative() });
 
 export const Signal = z.discriminatedUnion('kind', [
-  signal('deal_hit', { productId: z.string(), storeId: z.string(), price: z.number().positive(), endsAt: z.iso.datetime({ offset: true }).optional(), wishId: z.string().optional(), query: z.string().optional() }),
-  signal('calendar_changed', { added: ids, removed: ids, changed: ids }),
-  signal('workload_spike', { date: z.iso.date(), exerciseMinutes: z.number().nonnegative(), meanMinutes: z.number().nonnegative() }),
-  signal('runs_out_before_sunday', { ingredientId: z.string(), daysLeft: z.number().nonnegative() }),
+  signal('deal_hit', DealHit),
+  signal('calendar_changed', CalendarChanged),
+  signal('workload_spike', z.object({ date: z.iso.date(), exerciseMinutes: z.number().nonnegative(), meanMinutes: z.number().nonnegative() })),
+  signal('runs_out_before_sunday', RunsOut),
 ]);
 export type Signal = z.infer<typeof Signal>;
 

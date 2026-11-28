@@ -1,15 +1,11 @@
 // Check-in rules: which actions a signal allows, the keyless choice, and the need a signal stands for.
-// Signal data shapes follow domain/signals.ts (feat/signals-sync); align imports once it merges.
 import { z } from 'zod';
 import { wishNeedId } from './deals.ts';
 import { nextRun } from './schedule.ts';
 import type { Need, WeekInputs } from './schemas.ts';
+import { CalendarChanged, DealHit, RunsOut, type Signal } from './signals.ts';
 
 const DAY_MS = 86_400_000;
-
-export const SignalKind = z.enum(['deal_hit', 'calendar_changed', 'workload_spike', 'runs_out_before_sunday']);
-export type SignalKind = z.infer<typeof SignalKind>;
-export interface Signal { id: string; kind: SignalKind; at: string; urgent: boolean; data: unknown }
 
 /** Signal rows as the check-in and the weekly job see them (backed by the `signals` table). */
 export interface SignalStore {
@@ -20,13 +16,6 @@ export interface SignalStore {
 
 export const CheckinAction = z.enum(['midweek', 'queue', 'note']);
 export type CheckinAction = z.infer<typeof CheckinAction>;
-
-// `wishId` and `query` are optional extras (c) asks deals.watch to carry: search needs a query, and the
-// wish id keeps a deal from duplicating its wishlist need.
-const DealHit = z.object({ productId: z.string(), storeId: z.string(), price: z.number().positive(),
-  endsAt: z.iso.datetime({ offset: true }).optional(), wishId: z.string().optional(), query: z.string().optional() });
-const RunsOut = z.object({ ingredientId: z.string(), daysLeft: z.number().nonnegative() });
-const CalendarChanged = z.object({ added: z.array(z.string()), removed: z.array(z.string()), changed: z.array(z.string()) });
 
 /** Days (fractional) from `nowIso` to the next Sunday 09:00 IST session. */
 export function daysToSunday(nowIso: string): number {

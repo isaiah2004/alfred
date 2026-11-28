@@ -4,8 +4,9 @@ import { z } from 'zod';
 import { withTimeout } from '../../core/reliability.ts';
 import { comboHash } from '../../domain/cart.ts';
 import * as cartplan from '../../domain/cartplan.ts';
-import { CheckinAction, SignalKind, allowedActions, daysToSunday, fallbackAction, signalNeed, type Signal, type SignalStore } from '../../domain/checkin.ts';
+import { CheckinAction, allowedActions, daysToSunday, fallbackAction, signalNeed, type SignalStore } from '../../domain/checkin.ts';
 import type { Session, TasteMemory } from '../../domain/schemas.ts';
+import { SignalKind, type Signal } from '../../domain/signals.ts';
 import { cartArgs, toCandidates } from '../normalise.ts';
 import type { Caps, CartPlanner, JobResult, WeeklyRt } from './weekly.ts';
 
