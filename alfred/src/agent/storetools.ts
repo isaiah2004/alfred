@@ -63,16 +63,17 @@ function storeTool(gw: Pick<GatewayClient, 'call'>, store: StoreConfig, cap: Cap
   const spec: ToolSpec = {
     name, kind, dependency: store.id, description: `${cap} at ${store.name}`,
     args: cap === 'update_cart' ? CartArgs : z.looseObject({}),
-    hints: async (args) => {
+    hints: async (args, signal) => {
       if (cap === 'clear_cart') return { ...base, projectedCartTotal: 0 };
       if (cap !== 'update_cart' && cap !== 'checkout') return base;
       try {
-        const cart = await readCart(AbortSignal.timeout(HINT_TIMEOUT_MS));
+        const timeout = AbortSignal.timeout(HINT_TIMEOUT_MS);
+        const cart = await readCart(signal ? AbortSignal.any([signal, timeout]) : timeout);
         if (cap === 'update_cart') return { ...base, ...project(store.id, args.items, prices) };
         return { ...base, productIds: cart.lines.map((l) => l.productId), spendAmount: cart.total, cartHash: cart.hash };
-      } catch {
+      } catch (e) {
         // A hint must not throw. With no cart read there is no verified price, so policy denies.
-        return { ...base, unpriced: true };
+        return { ...base, unpriced: true, unpricedReason: `cart read failed: ${asToolError(e).message}` };
       }
     },
     execute: async (args, ctx) => {
