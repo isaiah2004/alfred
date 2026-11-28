@@ -1,19 +1,26 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import type { Db } from '../core/db.ts';
-import type { Bus } from '../core/bus.ts';
+import type { Bus, BusEvent } from '../core/bus.ts';
+import type { Clock } from '../core/clock.ts';
+import { SPEND_WINDOW_MS } from '../core/policy.ts';
 import { handleSession } from './session.ts';
 import { timelineRuns } from './timeline.ts';
 import { createGuard } from './guard.ts';
 
 /** Starts the bounded local monitoring server. */
-export async function startDashboard(o: { db: Db; bus: Bus; port: number; publicDir: string; costBudgetUsd?: number; actions?: Parameters<typeof handleSession>[3]['actions'] }): Promise<{ port: number; close(): Promise<void> }> {
+export async function startDashboard(o: { db: Db; bus: Bus; port: number; publicDir: string; costBudgetUsd?: number; caps?: { capPerOrder: number; capPerWeek: number }; clock?: Clock; actions?: Parameters<typeof handleSession>[3]['actions'] }): Promise<{ port: number; close(): Promise<void> }> {
   // Pages get the guard token. `/` is the judge portal; `/classic` keeps the original page.
   const pages: Record<string, string> = { '/': 'ui/portal.html', '/classic': 'index.html', '/portal': 'ui/portal.html', '/m': 'ui/mobile.html', '/d': 'ui/desktop.html' };
   const files: Record<string, string> = { '/app.js': 'app.js', '/style.css': 'style.css', '/session.js': 'session.js', '/session.css': 'session.css', '/timeline.js': 'timeline.js', '/timeline.css': 'timeline.css' };
   /** A page, a classic asset, or a flat `public/ui/` script or stylesheet; never a path out of `public/`. */
   const fileFor = (path: string) => pages[path] ?? files[path] ?? (/^\/ui\/[a-z0-9-]+\.(js|css)$/.test(path) ? path.slice(1) : undefined);
   const guard = createGuard();
+  // One clock on the pages. Stored events and runs keep their wall-clock stamps; under a simulated
+  // clock they are mapped to its time here, on the way out. Nothing is written back.
+  const at = o.clock?.at?.bind(o.clock);
+  const shown = (wall: string) => at ? new Date(at(Date.parse(wall))).toISOString() : wall;
+  const stamp = (e: BusEvent) => ({ ...e, ts: shown(e.ts) });
   let port = o.port;
   const server = createServer(async (req, res) => {
     const json = (status: number, value: unknown) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(value)); };
@@ -24,13 +31,18 @@ export async function startDashboard(o: { db: Db; bus: Bus; port: number; public
       res.setHeader('x-frame-options', 'DENY');
       const refused = guard.check(req, url.pathname, port);
       if (refused) { o.bus.publish('request_refused', { rule: refused.rule, method: (req.method ?? '').slice(0, 16), path: url.pathname.slice(0, 200) }); return json(refused.status, { error: refused.error }); }
-      if (req.method === 'GET' && url.pathname === '/api/status') return json(200, { runs: o.db.listRuns(20), killAll: o.db.getControl('kill_all') === 'on', session: o.db.latestSession() ?? null, costBudgetUsd: o.costBudgetUsd ?? null });
-      if (req.method === 'GET' && url.pathname === '/api/events') { const after = Number(url.searchParams.get('after') ?? 0); return json(200, o.bus.recent(300).filter((e) => (e.id ?? 0) > after)); }
-      if (req.method === 'GET' && url.pathname === '/api/timeline') return json(200, timelineRuns(o.bus, url.searchParams.get('since')));
+      if (req.method === 'GET' && url.pathname === '/api/status') return json(200, {
+        runs: o.db.listRuns(20).map((r) => ({ ...r, started_at: shown(r.started_at), ended_at: r.ended_at && shown(r.ended_at) })), killAll: o.db.getControl('kill_all') === 'on', session: o.db.latestSession() ?? null, costBudgetUsd: o.costBudgetUsd ?? null,
+        // Read-only: the caps come from config, and `weekSpend` is the sum policy holds against the weekly one.
+        capPerOrder: o.caps?.capPerOrder ?? null, capPerWeek: o.caps?.capPerWeek ?? null,
+        weekSpend: o.db.spendSince(new Date(Date.now() - SPEND_WINDOW_MS).toISOString()), clock: { simulated: at !== undefined, now: new Date(o.clock?.now() ?? Date.now()).toISOString() },
+      });
+      if (req.method === 'GET' && url.pathname === '/api/events') { const after = Number(url.searchParams.get('after') ?? 0); return json(200, o.bus.recent(300).filter((e) => (e.id ?? 0) > after).map(stamp)); }
+      if (req.method === 'GET' && url.pathname === '/api/timeline') return json(200, timelineRuns(o.bus, url.searchParams.get('since'), at));
       if (req.method === 'GET' && url.pathname === '/api/stream') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
         res.write(': connected\n\n');
-        const send = (event: unknown) => res.write(`data: ${JSON.stringify(event)}\n\n`);
+        const send = (event: BusEvent) => res.write(`data: ${JSON.stringify(stamp(event))}\n\n`);
         o.bus.on('event', send); const timer = setInterval(() => res.write(': heartbeat\n\n'), 15000);
         req.on('close', () => { clearInterval(timer); o.bus.off('event', send); }); return;
       }

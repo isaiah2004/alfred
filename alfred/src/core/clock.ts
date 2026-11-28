@@ -6,6 +6,8 @@ export interface Clock {
   /** Milliseconds since the epoch. */
   now(): number;
   sleep(ms: number, signal?: AbortSignal): Promise<void>;
+  /** Only a simulated clock has it: the time it showed at a past wall-clock moment. */
+  at?(wallMs: number): number;
 }
 
 export const realClock: Clock = { now: () => Date.now(), sleep };
