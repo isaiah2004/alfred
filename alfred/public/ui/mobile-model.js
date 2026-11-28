@@ -23,6 +23,13 @@ export function standing(s) {
   return { filled, left, open, blocked, finished, title };
 }
 
+/** Under the headline of a session still to approve: what was settled, and the suggested picks to check. */
+export function reviewNote(s, now) {
+  const yours = s.decisions.filter((d) => d.kind === 'taste' && d.status === 'pending').length - now.blocked.length;
+  const rules = s.decisions.filter((d) => d.kind === 'rule').length;
+  return `I settled ${rules} by rule${yours > 0 ? ` and suggested ${plural(yours, 'pick')} for you to check` : ''}. Nothing is ordered until you approve.`;
+}
+
 /** The cart line that covers a need, if any. */
 export const lineFor = (s, needId) => s.carts.flatMap((c) => c.lines).find((l) => needId && l.needId === needId);
 /** Needs dropped to fit a spending cap and still not in a cart (a later pick can bring one back). */

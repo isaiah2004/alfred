@@ -43,7 +43,7 @@ export function choice(s, d, ctx) {
     chosen ? [optionCard(s, d, chosen, ctx), rest.length > 0 && fold(ctx, d.id, plural(rest.length, 'other option'), ...rest)] : rest);
 }
 
-function budget(s) {
+function budget(s, weekLeft) {
   const total = sum(s.carts);
   const out = trims(s).reduce((n, a) => n + (a.before ?? 0), 0);
   const fill = span('');
@@ -51,6 +51,7 @@ function budget(s) {
   const items = s.carts.reduce((n, c) => n + c.lines.length, 0);
   return div('card total', div('between', span('sub', 'Cart total'), span('sub', plural(items, 'item'))),
     div('figure num', money(total)), div('bar', fill),
+    Number.isFinite(weekLeft) && el('p', { className: 'num' }, el('strong', {}, `${money(weekLeft)} left this week`)),
     el('p', { className: 'sub' }, out ? `${money(out)} left out to stay under your spending caps` : 'Nothing was left out to fit your spending caps'));
 }
 
@@ -95,6 +96,6 @@ export function sessionView(ctx) {
     ...shown.map((d) => choice(s, d, ctx)),
     left.length > 0 && fold(ctx, 'left', `${left.length} left out to stay under your caps`, ...left.map((d) => choice(s, d, ctx))),
     fold(ctx, 'decided', `${rules} settled by rule · ${plural(s.adjustments.length, 'change')}`, ...decided(s)),
-    budget(s),
+    budget(s, ctx.weekLeft),
     now.open ? approval(s, now, ctx) : el('p', { className: 'card' }, now.title)];
 }

@@ -1,6 +1,7 @@
 // The centre column: mid-week top-ups above the Sunday session, which stays visible once its orders are placed.
 import { api, el } from './api.js';
 import { money, storeName, minutes, plural, day, words } from './format.js';
+import { reviewNote, standing } from './mobile-model.js';
 
 const OPEN = ['draft', 'ready'];
 const RESULT_TONE = { submitted: 'ok', handed_off: 'ok', pending: 'warn', needs_reapproval: 'warn', failed: 'bad' };
@@ -52,8 +53,9 @@ function optionCard(s, d, o, refresh) {
 }
 
 function tasteCard(s, d, refresh) {
+  const [tone, label] = d.status !== 'pending' ? ['ok', 'Picked'] : chosen(d) ? ['pick', 'Check my pick'] : ['warn', 'Needs you'];
   return el('article', { className: 'card taste' },
-    el('div', { className: 'taste-head' }, el('h3', {}, words(d.topic)), el('span', { className: `chip ${d.status === 'pending' ? 'warn' : 'ok'}` }, d.status === 'pending' ? 'Your call' : 'Picked')),
+    el('div', { className: 'taste-head' }, el('h3', {}, words(d.topic)), el('span', { className: `chip ${tone}` }, label)),
     el('p', { className: 'muted' }, d.reason),
     el('div', { className: 'options' }, d.options.map((o) => optionCard(s, d, o, refresh))));
 }
@@ -73,13 +75,13 @@ function storeTotals(s) {
 }
 
 function review(s, refresh) {
-  const taste = s.decisions.filter((d) => d.kind === 'taste');
+  const now = standing(s);
+  // The picks the headline counts come first.
+  const taste = s.decisions.filter((d) => d.kind === 'taste').sort((a, b) => Number(now.blocked.includes(b)) - Number(now.blocked.includes(a)));
   const rules = s.decisions.filter((d) => d.kind === 'rule');
-  const waiting = taste.filter((d) => d.status === 'pending').length;
   const approve = (kind) => el('button', { className: `btn ${kind}`, disabled: busy, onclick: () => act(() => api.approve(s.id, s.comboHash), refresh) }, `Approve all · ${money(total(s))}`);
   return [
-    hero('Alfred noticed · Sunday session', waiting ? `${plural(waiting, 'choice')} need you` : 'Your week is ready to approve',
-      `I settled ${plural(rules.length, 'decision')} by rule and built ${plural(s.carts.length, 'cart')}. Pick what you like, then approve once.`,
+    hero('Alfred noticed · Sunday session', now.title, reviewNote(s, now),
       [['Total', money(total(s))], ['Stores', String(s.carts.length)], ['Time saved', `${Math.round(s.minutesSaved)} min`]], approve('btn-light')),
     note ? el('p', { className: 'card error' }, note) : null,
     taste.length ? el('h2', { className: 'col-title' }, 'Your calls') : null,

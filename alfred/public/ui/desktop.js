@@ -1,6 +1,6 @@
 // The desktop page: a header with Kill, then three columns that scroll on their own.
 import { api, live, el } from './api.js';
-import { day } from './format.js';
+import { day, simBadge } from './format.js';
 import { renderCost, renderTrace, pushTrace } from './desktop-rail.js';
 import { renderCentre } from './desktop-session.js';
 import { renderLeft } from './desktop-left.js';
@@ -50,13 +50,15 @@ function killButtons(status, disabled) {
 
 function renderHeader() {
   const week = state.sessions?.week?.weekStart;
-  $('top').replaceChildren(
+  const sim = state.status?.clock;
+  $('top').replaceChildren(...[
     el('div', { className: 'brand' }, el('span', { className: 'mark' }, 'A'), el('div', {},
       el('p', { className: 'eyebrow muted' }, 'Alfred · live'),
       el('h3', {}, week ? `Week of ${day(week)}` : 'This week'))),
+    sim?.simulated && el('span', { className: 'chip pick' }, simBadge(sim.now)),
     statusPill(state.status),
     el('div', { className: 'kill' }, killControls(state.status)),
-  );
+  ].filter(Boolean));
 }
 
 function render() {

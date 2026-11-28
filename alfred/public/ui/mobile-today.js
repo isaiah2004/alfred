@@ -2,15 +2,13 @@
 import { day, money, plural } from './format.js';
 import { el } from './api.js';
 import { button, decided, div, fold, heading, icon, span, storeRows, sum } from './mobile-kit.js';
-import { standing } from './mobile-model.js';
+import { reviewNote, standing } from './mobile-model.js';
 import { midweekCards } from './mobile-midweek.js';
 
 function line(s, now) {
   if (s.status === 'killed') return 'Nothing else will be ordered until you resume.';
   if (now.finished) return s.status === 'submitted' ? `Your week of ${day(s.weekStart)} is sorted.` : 'Each store’s result is listed below.';
-  const yours = s.decisions.filter((d) => d.kind === 'taste' && d.status === 'pending').length - now.blocked.length;
-  const rules = s.decisions.filter((d) => d.kind === 'rule').length;
-  return `I settled ${rules} by rule${yours > 0 ? ` and suggested ${plural(yours, 'pick')} for you to check` : ''}. Nothing is ordered until you approve.`;
+  return reviewNote(s, now);
 }
 
 function hero(s, now) {
@@ -24,7 +22,7 @@ function hero(s, now) {
 
 export function todayView(ctx) {
   const s = ctx.data.week;
-  const now = new Date();
+  const now = new Date(ctx.sim ?? Date.now());
   const hour = now.getHours();
   const top = el('header', {}, div('sub', now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })),
     el('h1', {}, hour < 12 ? 'Morning' : hour < 17 ? 'Afternoon' : 'Evening'));
