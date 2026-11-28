@@ -9,7 +9,7 @@ and a failure at one store never leaves the others half-done or untracked.
 ```ts
 // src/agent/checkout.ts
 export interface SessionActions {
-  pick(sessionId: string, decisionId: string, optionId: string): Session;
+  pick(sessionId: string, decisionId: string, optionId: string): Promise<Session>;
   approveAll(sessionId: string): Session;
   submit(sessionId: string): Promise<Session>;
 }
@@ -44,7 +44,14 @@ signal bound. Store tools are `<storeId>.get_cart` (returns `{ lines: CartLine[]
   `checkout` with the token, so policy verifies it. Record `submitted` + `orderId` or `failed`
   + error code, save the session after every store, and write a trace step per outcome.
   Status ends `submitted`, `partial` or `failed`.
-- **pick** applies `applyPick` and revokes only the tokens of stores that became stale.
+- **pick** applies `applyPick` (re-picking the current option is a no-op; `Option.price` is
+  the whole line, so one pack costs `price / qty`), writes each changed store cart with
+  `<storeId>.update_cart` (`cartArgs`, skus from `Session.skus`) before saving, and revokes only
+  the tokens of stores that became stale. A failed write throws and saves nothing.
+- A pending decision with no options is settled by Approve all as `no_option_found` ("Alfred
+  could not find an option"); its need has no cart line.
+- When the live cart differs at submit, the session cart is replaced by the live one (need ids
+  kept by product), so one re-approval is enough.
 - Token strings live only in memory inside `createSessionActions`; the session (shown on the
   dashboard) holds the token id. After a restart there are no tokens, so unsubmitted stores
   fail closed to `needs_reapproval`. Re-running submit never double-orders: `submitted`

@@ -27,7 +27,7 @@ const submitted = Session.parse({
 
 function fakeActions(calls: string[]): SessionActions {
   return {
-    pick: (...args) => { calls.push(`pick ${args.join(' ')}`); return session; },
+    pick: async (...args) => { calls.push(`pick ${args.join(' ')}`); return session; },
     approveAll: (id) => { calls.push(`approveAll ${id}`); return session; },
     submit: async (id) => { calls.push(`submit ${id}`); return submitted; },
   };
