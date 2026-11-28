@@ -103,6 +103,8 @@ export const Need = z.object({
   perishable: z.boolean().default(false),
   /** Price ceiling per unit of qty, if any (wishlist target price, gift budget). */
   maxPrice: inr.optional(),
+  /** Date the item is needed on, if it has one (gift occasion). */
+  byDate: isoDate.optional(),
 });
 export type Need = z.infer<typeof Need>;
 

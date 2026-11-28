@@ -1,0 +1,5 @@
+[
+  { "id": "p_meera", "name": "Meera", "relation": "sister", "interests": ["running", "recovery"], "giftBudget": 3000 },
+  { "id": "p_arjun", "name": "Arjun", "relation": "friend", "interests": ["coffee", "board_game"], "giftBudget": 2000 },
+  { "id": "p_lakshmi", "name": "Lakshmi", "relation": "mother", "interests": ["plants", "books"], "giftBudget": 2500 }
+]
