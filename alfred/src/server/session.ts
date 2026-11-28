@@ -58,6 +58,15 @@ async function change(req: IncomingMessage, id: string, action: string, db: Db, 
   return actions.submit(id);
 }
 
+/** Browsers percent-encode an id in a path; one that cannot be decoded names no session. */
+function decodeId(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    throw new HttpError(404, 'unknown session');
+  }
+}
+
 function failure(e: unknown): [number, string] {
   if (e instanceof HttpError) return [e.status, e.message];
   if (e instanceof ToolError && e.code !== 'INTERNAL') {
@@ -80,10 +89,10 @@ export async function handleSession(
   let body: unknown;
   try {
     if (route) {
-      body = { session: await change(req, route[1]!, route[2]!, deps.db, deps.actions) };
+      body = { session: await change(req, decodeId(route[1]!), route[2]!, deps.db, deps.actions) };
     } else {
       const stored = deps.db.latestSession();
-      body = { session: stored ? Session.parse(stored) : null };
+      body = { session: stored ? Session.parse(stored) : null, midweek: deps.db.pendingMidweekSessions().flatMap((m) => Session.safeParse(m).data ?? []) }; // a bad row is skipped, not fatal
     }
   } catch (e) {
     const [code, error] = failure(e);
