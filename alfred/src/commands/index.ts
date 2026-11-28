@@ -39,3 +39,4 @@ register('run', 'Run a job under the supervisor', async (a) => (await import('./
 register('kill', 'Stop a run, or everything (default: all)', async (a) => (await import('./kill.ts')).kill(a));
 register('start', 'Run Alfred: stores, dashboard and the job scheduler (Ctrl-C stops)', async (a) => (await import('./start.ts')).start(a));
 register('demo', 'Run one simulated week end to end on the mock stores (keyless)', async (a) => (await import('./demo.ts')).demo(a));
+register('replay', 'Replay a run trace: verify, show the timeline, re-check policy', async (a) => (await import('./replay.ts')).replay(a));
