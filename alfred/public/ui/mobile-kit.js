@@ -2,36 +2,10 @@
 import { el } from './api.js';
 import { day, money, plural, storeName, words } from './format.js';
 import { resultFor } from './mobile-model.js';
+import { div, icon, span } from './kit.js';
 
-const ICONS = {
-  total: 'M3 7h18v12H3zM3 11h18M7 15h4',
-  stores: 'M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-5h4v5',
-  clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l4 2',
-  check: 'M5 13l4 4L19 7',
-  arrow: 'M4 12h15M13 6l6 6-6 6',
-  back: 'M15 5l-7 7 7 7',
-  spark: 'M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z',
-  home: 'M4 11l8-7 8 7v9H4z',
-  list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
-  pulse: 'M3 12h4l3-7 4 14 3-7h4',
-  shield: 'M12 3l8 3v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z',
-  power: 'M12 3v9M7 6.5a8 8 0 1 0 10 0',
-  play: 'M8 5l11 7-11 7z',
-};
+export { div, icon, span };
 
-export function icon(name) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('class', 'icon');
-  svg.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS(svg.namespaceURI, 'path');
-  path.setAttribute('d', ICONS[name]);
-  svg.append(path);
-  return svg;
-}
-
-export const div = (className, ...children) => el('div', { className }, ...children);
-export const span = (className, ...children) => el('span', { className }, ...children);
 export const chip = (tone, ...children) => span(`chip ${tone}`, ...children);
 export const heading = (title, aside) => div('section', el('h2', {}, title), aside && span('sub', aside));
 
@@ -51,14 +25,14 @@ export function fold(ctx, key, label, ...children) {
 }
 
 export function thumb(storeId, className = 'thumb') {
-  const node = span(`${className} grain ${storeId === 'dealsmart' ? 'sun' : 'sky'}`, storeName(storeId).charAt(0));
+  const node = span(`${className} grain ${storeId === 'dealsmart' ? 'green' : 'navy'}`, storeName(storeId).charAt(0));
   node.setAttribute('aria-hidden', 'true');
   return node;
 }
 
 /** Rows of `{ title, note, state }`: state is 'done', 'wait' or 'bad'. */
 export const steps = (title, rows) => div('card steps', div('steps-title', title), el('ul', {}, ...rows.map((r) => el('li', {},
-  span(`tick ${r.state}`, r.state === 'done' && icon('check'), r.state === 'bad' && '!'),
+  span(`box ${r.state === 'done' ? 'grain' : r.state}`, r.state === 'done' && icon('check'), r.state === 'bad' && icon('x')),
   span('', r.title, r.note && el('small', {}, r.note))))));
 
 /** Some server sentences print bare rupees (₹1299) or timestamps; show them like everywhere else. */

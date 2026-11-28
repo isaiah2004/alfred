@@ -1,19 +1,8 @@
-// The floating bar: four pages around the raised Kill button, which turns into Resume while killed.
-import { el } from './api.js';
-import { button, div, icon, span } from './mobile-kit.js';
+// The floating bar: Today, Radar, Alfred's on/off switch, Week, You.
+import { bottomBar } from './kit.js';
 
-const PAGES = [['today', 'Today', 'home'], ['session', 'Session', 'list'], null, ['activity', 'Activity', 'pulse'], ['rules', 'Rules', 'shield']];
+const TABS = [['today', 'Today', 'home'], ['radar', 'Radar', 'radar'], ['week', 'Week', 'calendar'], ['you', 'You', 'you']];
+/** Pages reached from a tab light that tab. */
+const UNDER = { session: 'today', activity: 'you', rules: 'you' };
 
-export function navBar(route, killed, { kill, resume }) {
-  return PAGES.map((page) => {
-    if (!page) {
-      return div('slot', button('kill', `orb ${killed ? 'resume' : ''}`, killed ? resume : kill,
-        icon(killed ? 'play' : 'power'), span('', killed ? 'Resume' : 'Kill')));
-    }
-    const [id, label, name] = page;
-    const link = el('a', { href: `#${id}`, className: 'tab' }, icon(name), label);
-    link.dataset.key = `tab ${id}`;
-    if (id === route) link.setAttribute('aria-current', 'page');
-    return link;
-  });
-}
+export const navBar = (route, killed, toggle) => bottomBar(TABS, UNDER[route] ?? route, !killed, toggle);

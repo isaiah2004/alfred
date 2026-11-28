@@ -4,12 +4,13 @@ import { simBadge } from './format.js';
 import { activityView, rulesView } from './mobile-activity.js';
 import { navBar } from './mobile-nav.js';
 import { sessionView } from './mobile-session.js';
+import { radarView, weekView, youView } from './mobile-tabs.js';
 import { todayView } from './mobile-today.js';
 
 const KEPT_EVENTS = 300;
 const root = document.querySelector('#app');
 const nav = document.querySelector('#nav');
-const VIEWS = { today: todayView, session: sessionView, activity: activityView, rules: rulesView };
+const VIEWS = { today: todayView, radar: radarView, week: weekView, you: youView, session: sessionView, activity: activityView, rules: rulesView };
 const state = { data: null, killed: false, busy: false, offline: false, error: '' };
 const open = new Set();
 const events = new Map();
@@ -40,15 +41,15 @@ function draw(focus = document.activeElement?.dataset?.key) {
   const next = JSON.stringify([page, state, page === 'activity' && latest]);
   if (next === shown) return;
   shown = next;
-  const view = state.data ? VIEWS[page]({ ...state, open, events, pick, approve }) : [el('p', { className: 'sub' }, 'Loading…')];
+  const view = state.data ? VIEWS[page]({ ...state, open, events, pick, approve, resume }) : [el('p', { className: 'sub' }, 'Loading…')];
   root.replaceChildren(...[
     state.sim && el('p', { className: 'chip pick simclock' }, simBadge(state.sim)),
     state.offline && banner('alert', 'Can’t reach Alfred. This may be out of date.'),
     state.error && banner('alert', state.error),
-    state.killed && banner('status', 'Alfred is stopped. Nothing runs or gets ordered until you resume.'),
+    state.killed && banner('status', 'Alfred is off. He won’t order anything until you turn him back on.'),
     ...view,
   ].filter(Boolean));
-  nav.replaceChildren(...navBar(page, state.killed, { kill, resume }));
+  nav.replaceChildren(...navBar(page, state.killed, () => (state.killed ? resume() : turnOff())));
   if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
 }
 
@@ -104,14 +105,15 @@ const pick = (s, d, o) => change('Your pick was not saved', () => api.pick(s.id,
 // The hash of what is on screen: the server refuses if the carts changed since.
 const approve = (s) => change('Approval did not finish', () => api.approve(s.id, s.comboHash));
 
-// Kill and Resume never wait behind another change.
+// Turning Alfred off or on never waits behind another change. Off is the kill switch, unchanged.
 async function stopOrStart(what, request) {
   state.error = '';
   await send(what, request);
   await load();
 }
-const kill = () => confirm('Stop all Alfred activity? Nothing runs or gets ordered until you resume.') && stopOrStart('Kill did not go through', api.kill);
-const resume = () => stopOrStart('Resume did not go through', api.resume);
+const OFF = 'Turn Alfred off? He’ll stop right away and won’t order anything until you turn him back on.';
+const turnOff = () => confirm(OFF) && stopOrStart('Alfred didn’t turn off. Try again', api.kill);
+const resume = () => stopOrStart('Alfred didn’t turn back on. Try again', api.resume);
 
 addEventListener('hashchange', () => { state.error = ''; draw(); scrollTo(0, 0); });
 live((e) => {
