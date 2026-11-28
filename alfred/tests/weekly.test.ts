@@ -131,8 +131,8 @@ test('toCandidates maps each store and drops unmeasurable or non-positive listin
   assert.throws(() => toCandidates('nostore', {}), { code: 'INVALID_ARGS' });
 });
 
-test('cartArgs builds each store\'s own update_cart arguments', () => {
+test('cartArgs builds each store\'s own update_cart arguments, one entry per product', () => {
   const lines = [{ storeId: 'instamart', productId: 'S1:KS1', name: 'Milk', qty: 2, unitPrice: 60 }];
-  assert.deepEqual(cartArgs(storeCart('instamart', lines)), { items: [{ spinId: 'S1', skuId: 'KS1', quantity: 2 }] });
+  assert.deepEqual(cartArgs(storeCart('instamart', [...lines, { ...lines[0]!, qty: 1 }])), { items: [{ spinId: 'S1', skuId: 'KS1', quantity: 3 }] });
   assert.deepEqual(cartArgs(storeCart('dealsmart', [{ ...lines[0]!, storeId: 'dealsmart', productId: 'D1' }])), { items: [{ productId: 'D1', quantity: 2 }] });
 });

@@ -53,14 +53,20 @@ export function toCandidates(storeId: string, result: unknown): { candidates: Ca
   return { candidates, dropped: all.length - candidates.length };
 }
 
-/** The store's own `update_cart` arguments for a planned cart (both stores replace the whole cart). */
+/**
+ * The store's own `update_cart` arguments for a planned cart (both stores replace the whole cart).
+ * Two needs can pick the same product; stores take each product once, so quantities are summed.
+ */
 export function cartArgs(cart: StoreCart): unknown {
+  const qty = new Map<string, number>();
+  for (const l of cart.lines) qty.set(l.productId, (qty.get(l.productId) ?? 0) + l.qty);
+  const items = [...qty];
   if (cart.storeId === 'instamart') {
-    return { items: cart.lines.map((l) => {
-      const [spinId, skuId] = l.productId.split(':');
-      return { spinId, skuId, quantity: l.qty };
+    return { items: items.map(([id, quantity]) => {
+      const [spinId, skuId] = id.split(':');
+      return { spinId, skuId, quantity };
     }) };
   }
-  if (cart.storeId === 'dealsmart') return { items: cart.lines.map((l) => ({ productId: l.productId, quantity: l.qty })) };
+  if (cart.storeId === 'dealsmart') return { items: items.map(([productId, quantity]) => ({ productId, quantity })) };
   throw new ToolError('INVALID_ARGS', `no cart mapping for store ${cart.storeId}`);
 }
