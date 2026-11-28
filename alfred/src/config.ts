@@ -15,7 +15,11 @@ export const LEASE_MS = 5000;
 /** Cooperative stop deadline before the hard process-tree kill. */
 export const COOPERATIVE_STOP_MS = 2000;
 
-export type Provider = 'offline' | 'anthropic' | 'openai' | 'google' | 'replay';
+export type Provider = 'offline' | 'anthropic' | 'openai' | 'google' | 'openrouter' | 'replay';
+export type KeyedProvider = Exclude<Provider, 'offline' | 'replay'>;
+const KEY_VARS: Record<KeyedProvider, string> = {
+  anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY', google: 'GOOGLE_GENERATIVE_AI_API_KEY', openrouter: 'OPENROUTER_API_KEY',
+};
 export type ApprovalMode = 'token' | 'handoff';
 
 export interface Config {
@@ -39,6 +43,7 @@ const DEFAULT_MODELS: Record<string, string> = {
   anthropic: 'claude-haiku-5-5',
   openai: 'gpt-5-mini',
   google: 'gemini-2.5-flash',
+  openrouter: 'google/gemini-2.5-flash-lite',
 };
 
 let envLoaded = false;
@@ -60,21 +65,24 @@ function num(name: string, fallback: number): number {
 
 export function detectProvider(): Provider {
   const explicit = (process.env.ALFRED_PROVIDER ?? '').trim().toLowerCase();
-  if (['offline', 'anthropic', 'openai', 'google'].includes(explicit)) {
-    const p = explicit as Provider;
-    if (p === 'offline') return p;
-    const key = { anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY', google: 'GOOGLE_GENERATIVE_AI_API_KEY' }[p as 'anthropic'];
-    return process.env[key] ? p : 'offline';
-  }
-  if (process.env.ANTHROPIC_API_KEY) return 'anthropic';
-  if (process.env.OPENAI_API_KEY) return 'openai';
-  if (process.env.GOOGLE_GENERATIVE_AI_API_KEY) return 'google';
-  return 'offline';
+  if (explicit === 'offline') return 'offline';
+  if (explicit in KEY_VARS) return process.env[KEY_VARS[explicit as KeyedProvider]] ? explicit as KeyedProvider : 'offline';
+  // No explicit choice: the first provider with a key, in this order.
+  return (Object.keys(KEY_VARS) as KeyedProvider[]).find((p) => process.env[KEY_VARS[p]]) ?? 'offline';
 }
 
 /** A model provider's API key. Read here so that only config.ts touches the environment for it. */
-export function apiKeyFor(provider: 'anthropic' | 'openai' | 'google'): string | undefined {
-  return process.env[{ anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY', google: 'GOOGLE_GENERATIVE_AI_API_KEY' }[provider]];
+export function apiKeyFor(provider: KeyedProvider): string | undefined {
+  return process.env[KEY_VARS[provider]];
+}
+
+/**
+ * USD per million input and output tokens from `ALFRED_PRICE_IN_PER_MTOK` / `ALFRED_PRICE_OUT_PER_MTOK`,
+ * when both are set. The per-run cost budget is only as good as this price.
+ */
+export function tokenPriceOverride(): [number, number] | undefined {
+  const inPrice = num('ALFRED_PRICE_IN_PER_MTOK', 0), outPrice = num('ALFRED_PRICE_OUT_PER_MTOK', 0);
+  return inPrice > 0 && outPrice > 0 ? [inPrice, outPrice] : undefined;
 }
 
 export function loadConfig(overrides: Partial<Config> = {}): Config {

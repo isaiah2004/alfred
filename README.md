@@ -19,7 +19,7 @@ npm run alfred -- run weekly     # build a session now from the sample data
 npm start                        # dashboard at http://127.0.0.1:4317, Ctrl-C stops
 ```
 
-- Optional: `cp .env.example .env` lowers the spend caps from ₹5000/₹12000 to ₹4000/₹9000. One provider key there (Anthropic, OpenAI or Google) lets a model make [two kinds of choice](alfred/AGENT.md#the-model).
+- Optional: `cp .env.example .env` lowers the spend caps from ₹5000/₹12000 to ₹4000/₹9000. One provider key there (Anthropic, OpenAI, Google, or OpenRouter for one key across many models) lets a model make [two kinds of choice](alfred/AGENT.md#the-model).
 
 ## What the demo shows
 
