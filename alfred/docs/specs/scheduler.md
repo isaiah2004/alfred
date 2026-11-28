@@ -94,13 +94,20 @@ Interfaces owned by (c), in `domain/checkin.ts` until `domain/signals.ts` (b) me
   folded deal from duplicating its wishlist need. Without `endsAt` a deal never allows `midweek`.
 - A mid-week `runs_out_before_sunday` buys one pack (`need_mid_<ingredientId>`) at Instamart.
 - `weekly` takes an optional `signals: SignalStore`: queued `calendar_changed` drops its `removed` event ids from the
-  calendar input (added and changed events arrive through the calendar loader), queued `deal_hit` adds a wishlist
+  calendar input (added and changed events arrive through the calendar loader:
+  `loadWeekInputs(dataDir, weekStart, parsers, now?)` merges the same dated overlays as `calendar.sync` when `now` is
+  given, so the caller passes the run's `params.now`), queued `deal_hit` adds a wishlist
   need, and each queued signal is marked `weekly` once the session is saved. Step `signals_folded`.
 
 ## Simulated week (`alfred demo`)
-`SimClock` from Sunday 09:00 IST, at a speed where 7 days take about 90 s of real time. The demo data guarantees:
+`SimClock` from Sunday 2026-11-29 09:00 IST, at a speed where 7 days take about 90 s of real time. The demo data guarantees:
 a deal ending Wednesday (urgent signal, escalated check-in, mid-week approval, auto-approved in demo mode),
-a calendar change on Thursday (queued), most check-ins `nothing_new`, then the next Sunday session.
+a workload spike on Tuesday (queued), a calendar change on Thursday (queued), most check-ins `nothing_new`,
+then the next Sunday session.
+- The deal is whey (`D2015`): its catalog row ends it on 2026-12-02 23:59 IST, at ₹2799, above the wishlist target.
+  On Monday the runner drops it to ₹2299 with DealsMart's admin `set_price`, and restores ₹2799 once it has ended.
+  The store keeps the override in its database, so a rerun restores the price first.
+- The Thursday overlay adds guests on Saturday 2026-12-12, in the week the 2026-12-06 session plans.
 `npm run demo` prints a compact timeline, and the dashboard shows it live.
 
 ## Timeline panel

@@ -30,6 +30,8 @@ place carts with no keys and no network.
 - Instamart chaos hooks, for reliability tests: `POST /admin` with header
   `x-admin-token: <token>:admin` and body `set_price`, `set_stock` or `chaos` (seeded latency, 503
   and hang rates).
+- DealsMart admin, same route and header: `{ op: 'set_price', productId, value }`, so a demo can open a deal. A
+  catalog row may carry `endsAt` (ISO time), which search returns.
 
 ## Owned files
 `src/stores/**`, `data/catalog/**`, `tests/fixtures/catalog-small.json`, `tests/stores.test.ts`,
