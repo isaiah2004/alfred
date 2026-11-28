@@ -6,9 +6,20 @@ import { z } from 'zod';
 import { apiKeyFor, tokenPriceOverride, type Config } from '../config.ts';
 
 // Approximate USD per million input/output tokens; arbitrary model overrides may differ.
-// OpenRouter serves many models, so its default is deliberately high: the cost budget trips early, never late.
+// OpenRouter serves many models, so its default for an unlisted one is deliberately high: the cost budget trips early, never late.
 // Set ALFRED_PRICE_IN_PER_MTOK and ALFRED_PRICE_OUT_PER_MTOK to the chosen model's real price.
 const TOKEN_PRICES = { anthropic: [1, 5], openai: [0.25, 2], google: [0.3, 2.5], openrouter: [3, 15] } as const;
+// Known OpenRouter models, from its /api/v1/models pricing, checked 2026-11-28.
+const OPENROUTER_PRICES: Record<string, readonly [number, number]> = {
+  'google/gemini-2.5-flash-lite': [0.1, 0.4],
+  'particle-ai/particle-1:free': [0, 0],
+};
+
+/** USD per million input/output tokens: the env override, then a known model, then the provider default. */
+export function tokenPrices(provider: keyof typeof TOKEN_PRICES, model: string): readonly [number, number] {
+  const known = provider === 'openrouter' && Object.hasOwn(OPENROUTER_PRICES, model) ? OPENROUTER_PRICES[model] : undefined;
+  return tokenPriceOverride() ?? known ?? TOKEN_PRICES[provider];
+}
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1';
 
 export interface ModelRequest { system: string; prompt: string; choices: [string, ...string[]]; maxOutputTokens: number }
@@ -29,7 +40,7 @@ export function createProvider(cfg: Pick<Config, 'provider' | 'model'>): ModelPr
         // OpenRouter speaks the OpenAI chat-completions API.
         ? createOpenAI({ baseURL: OPENROUTER_URL, apiKey }).chat(cfg.model)
         : createGoogleGenerativeAI({ apiKey })(cfg.model);
-  const [inputPrice, outputPrice] = tokenPriceOverride() ?? TOKEN_PRICES[provider];
+  const [inputPrice, outputPrice] = tokenPrices(provider, cfg.model);
   return async ({ system, prompt, choices, maxOutputTokens }, signal) => {
     const result = await generateText({
       model, system, prompt, maxOutputTokens, maxRetries: 0, abortSignal: signal,
