@@ -77,7 +77,7 @@ test('approve runs approveAll before submit and returns a result per store', asy
   const res = await call(APPROVE, JSON.stringify({ comboHash: 'combo_1' }));
   assert.equal(res.status, 200);
   assert.deepEqual(res.body.session.results, submitted.results);
-  assert.equal((await call(APPROVE)).status, 200);
+  assert.equal((await call(APPROVE)).status, 400, "approve without the shown combo hash is refused");
   assert.deepEqual(calls.slice(0, 2), ['approveAll ses_1', 'submit ses_1']);
 });
 
@@ -117,7 +117,7 @@ test('unknown sessions, decisions and options are not found', async (t) => {
   const calls: string[] = [];
   const call = await serve(t, fakeActions(calls));
   assert.equal((await call('/api/session/nope/pick', choice)).status, 404);
-  assert.equal((await call('/api/session/nope/approve')).status, 404);
+  assert.equal((await call('/api/session/nope/approve', JSON.stringify({ comboHash: 'combo_1' }))).status, 404);
   assert.equal((await call(PICK, JSON.stringify({ decisionId: 'nope', optionId: 'P1' }))).status, 404);
   assert.equal((await call(PICK, JSON.stringify({ decisionId: 'dec_1', optionId: 'nope' }))).status, 404);
   assert.deepEqual(calls, []);
@@ -129,7 +129,8 @@ test('checkout errors keep their message but unexpected errors reveal nothing', 
     approveAll: () => { throw new ToolError('POLICY_DENIED', 'over the weekly cap'); },
     pick: () => { throw new Error('secret path /home/x'); },
   });
-  assert.deepEqual(await call(APPROVE), { status: 409, body: { error: 'over the weekly cap' } });
+  assert.equal((await call(APPROVE)).status, 400);
+  assert.deepEqual(await call(APPROVE, JSON.stringify({ comboHash: 'combo_1' })), { status: 409, body: { error: 'over the weekly cap' } });
   assert.deepEqual(await call(PICK, choice), { status: 500, body: { error: 'internal error' } });
 });
 
@@ -141,6 +142,6 @@ test('the dashboard serves the session routes and passes its checkout actions th
   t.after(async () => { await server.close(); db.close(); });
   const base = `http://127.0.0.1:${server.port}/api/session`;
   assert.deepEqual(await (await fetch(base)).json(), { session });
-  assert.equal((await fetch(`${base}/ses_1/approve`, { method: 'POST' })).status, 200);
+  assert.equal((await fetch(`${base}/ses_1/approve`, { method: 'POST', body: JSON.stringify({ comboHash: 'combo_1' }) })).status, 200);
   assert.deepEqual(calls, ['approveAll ses_1', 'submit ses_1']);
 });

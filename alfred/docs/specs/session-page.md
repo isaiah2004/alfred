@@ -9,7 +9,7 @@ store will sell, and one **Approve all** button with a result per store.
 |---|---|---|
 | `GET /api/session` | none | latest session |
 | `POST /api/session/:id/pick` | `{ decisionId, optionId }` | `actions.pick` |
-| `POST /api/session/:id/approve` | empty or `{ comboHash? }` | `actions.approveAll`, then `actions.submit` |
+| `POST /api/session/:id/approve` | `{ comboHash }` (required) | `actions.approveAll`, then `actions.submit` |
 
 All three answer `{ session }` (`GET` answers `{ session: null }` when there is none).
 

@@ -8,7 +8,7 @@ import { Session } from '../domain/schemas.ts';
 
 const MAX_BODY_BYTES = 16 * 1024;
 const PickBody = z.object({ decisionId: z.string().min(1), optionId: z.string().min(1) });
-const ApproveBody = z.object({ comboHash: z.string().optional() });
+const ApproveBody = z.object({ comboHash: z.string() });
 
 class HttpError extends Error {
   readonly status: number;
@@ -53,7 +53,7 @@ async function change(req: IncomingMessage, id: string, action: string, db: Db, 
     return actions.pick(id, pick.decisionId, pick.optionId);
   }
   // The user approves only what the page showed them.
-  if (seen !== undefined && seen !== session.comboHash) throw new HttpError(409, 'the carts changed, review them and approve again');
+  if (seen !== session.comboHash) throw new HttpError(409, 'the carts changed, review them and approve again');
   actions.approveAll(id);
   return actions.submit(id);
 }
