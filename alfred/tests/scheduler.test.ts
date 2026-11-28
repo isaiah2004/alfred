@@ -1,9 +1,12 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as yieldNow } from 'node:timers/promises';
 import { JOB_DEFS } from '../src/agent/registry.ts';
 import { SimClock, type Clock } from '../src/core/clock.ts';
+import { Db } from '../src/core/db.ts';
+import { ToolError } from '../src/core/errors.ts';
 import { due, nextDue, type Cadence } from '../src/domain/schedule.ts';
+import { Scheduler, type StartRun } from '../src/proc/scheduler.ts';
 
 /** Monday 30 November 2026, 00:00 IST. */
 const MONDAY = '2026-11-29T18:30:00.000Z';
@@ -16,6 +19,33 @@ function manualClock(startMs: number): Clock & { t: number } {
     now() { return this.t; },
     async sleep(ms, signal) { signal?.throwIfAborted(); this.t += ms; await yieldNow(); },
   };
+}
+
+function deferred() {
+  let resolve!: () => void;
+  let reject!: (e: Error) => void;
+  const promise = new Promise<void>((ok, fail) => { resolve = ok; reject = fail; });
+  return { promise, resolve, reject };
+}
+
+function harness(t: TestContext) {
+  const db = new Db(':memory:');
+  t.after(() => db.close());
+  const clock = manualClock(Date.parse(MONDAY));
+  const runs: Array<{ job: string; params: Record<string, unknown>; trigger: string }> = [];
+  const events: Array<{ type: string; data: Record<string, unknown> }> = [];
+  const fake = { done: Promise.resolve() as Promise<unknown>, fail: false };
+  const startRun: StartRun = async (job, params, trigger) => {
+    if (fake.fail) throw new ToolError('POLICY_DENIED', 'kill_all is on: no run can start');
+    runs.push({ job, params, trigger });
+    return { runId: `run_${runs.length}`, done: fake.done };
+  };
+  const scheduler = new Scheduler({ startRun, db, clock, defs: JOB_DEFS, publish: (type, data) => events.push({ type, data }) });
+  /** Ticks at `minute` minutes after Monday midnight IST. */
+  const at = async (minute: number) => { clock.t = Date.parse(MONDAY) + minute * MINUTE; await scheduler.tick(); };
+  const count = (job: string) => runs.filter((r) => r.job === job).length;
+  const rules = () => events.filter((e) => e.type === 'escalation').map((e) => e.data.rule);
+  return { db, clock, runs, events, fake, scheduler, at, count, rules };
 }
 
 test('a 30 minute cadence is due on each half hour, however late the last run started', () => {
@@ -56,4 +86,94 @@ test('SimClock runs faster than its base clock, sleeps in simulated time and can
 
 test('only the event job has no cadence', () => {
   assert.deepEqual(JOB_DEFS.filter((d) => !d.cadence).map((d) => d.name), ['followup']);
+});
+
+test('a simulated weekday starts 48 syncs, 2 check-ins, 1 pantry tick and no weekly or follow-up run', async (t) => {
+  const h = harness(t);
+  for (let minute = 0; minute < 1440; minute++) await h.at(minute);
+  assert.deepEqual(['sync', 'checkin', 'pantry.tick', 'weekly', 'followup'].map(h.count), [48, 2, 1, 0, 0]);
+  const budget = { deadlineMs: 120_000, toolCalls: 30, tokens: 4000 };
+  assert.deepEqual(h.runs.find((r) => r.job === 'checkin'), { job: 'checkin', trigger: 'schedule', params: { now: '2026-11-30T02:30:00.000Z', budget } });
+  assert.equal(h.db.getControl('last_run:checkin'), '2026-11-30T14:30:00.000Z');
+});
+
+test('a job with a live run is not started again until that run ends', async (t) => {
+  const h = harness(t);
+  const run = deferred();
+  h.fake.done = run.promise;
+  await h.at(0);
+  await h.at(60);
+  assert.equal(h.count('sync'), 1);
+  run.reject(new Error('the worker died'));
+  await yieldNow();
+  await h.at(61);
+  assert.equal(h.count('sync'), 2);
+});
+
+test('kill_all pauses the scheduler with one event and it resumes when the flag clears', async (t) => {
+  const h = harness(t);
+  h.db.setControl('kill_all', 'on');
+  await h.at(0);
+  await h.at(30);
+  await h.scheduler.requestCheckin('deal ending');
+  assert.equal(h.runs.length, 0);
+  assert.deepEqual(h.events.map((e) => e.type), ['scheduler_paused']);
+  h.db.setControl('kill_all', 'off');
+  await h.at(31);
+  assert.deepEqual(h.runs.map((r) => [r.job, r.trigger]), [['checkin', 'escalation'], ['sync', 'schedule']]);
+});
+
+test('a start that throws is recorded and tried again the next minute', async (t) => {
+  const h = harness(t);
+  h.fake.fail = true;
+  await h.at(0);
+  assert.deepEqual(h.events.map((e) => [e.type, e.data.job]), [['run_start_failed', 'sync']]);
+  assert.equal(h.db.getControl('last_run:sync'), undefined);
+  h.fake.fail = false;
+  await h.at(1);
+  assert.equal(h.count('sync'), 1);
+});
+
+test('urgent signals start at most one extra check-in per two hours', async (t) => {
+  const h = harness(t);
+  await h.scheduler.requestCheckin('first');
+  h.clock.t += 119 * MINUTE;
+  await h.scheduler.requestCheckin('second');
+  assert.equal(h.count('checkin'), 1);
+  h.clock.t += MINUTE;
+  await h.scheduler.requestCheckin('third');
+  assert.equal(h.count('checkin'), 2);
+  assert.deepEqual(h.rules(), ['escalate_checkin', 'escalation_debounced', 'escalate_checkin']);
+});
+
+test('an escalation during a live check-in waits for it to end and covers later requests', async (t) => {
+  const h = harness(t);
+  const run = deferred();
+  h.fake.done = run.promise;
+  await h.at(480);
+  await h.scheduler.requestCheckin('first');
+  await h.scheduler.requestCheckin('second');
+  assert.equal(h.count('checkin'), 1);
+  run.resolve();
+  await yieldNow();
+  await h.at(481);
+  assert.equal(h.count('checkin'), 2);
+  assert.deepEqual(h.rules(), ['escalation_debounced', 'escalate_checkin']);
+});
+
+test('start ticks on each due simulated minute until stop', async (t) => {
+  const db = new Db(':memory:');
+  t.after(() => db.close());
+  const clock = new SimClock(MONDAY, 60_000, manualClock(0));
+  const times: unknown[] = [];
+  const third = deferred();
+  const startRun: StartRun = async (_job, params) => {
+    if (times.push(params.now) === 3) third.resolve();
+    return { runId: 'run_1', done: Promise.resolve() };
+  };
+  const scheduler = new Scheduler({ startRun, db, clock, defs: JOB_DEFS.slice(0, 1), publish: () => {} });
+  scheduler.start();
+  await third.promise;
+  await scheduler.stop();
+  assert.deepEqual(times.slice(0, 3), [MONDAY, '2026-11-29T19:00:00.000Z', '2026-11-29T19:30:00.000Z']);
 });
