@@ -3,6 +3,7 @@ import type { SessionActions } from '../agent/checkout.ts';
 import { JOB_DEFS } from '../agent/registry.ts';
 import { loadConfig, type Config } from '../config.ts';
 import { realClock, type Clock } from '../core/clock.ts';
+import { escalateUrgent } from '../proc/escalate.ts';
 import { Scheduler } from '../proc/scheduler.ts';
 import { Supervisor } from '../proc/supervisor.ts';
 import { startDashboard } from '../server/http.ts';
@@ -24,11 +25,13 @@ export async function startAlfred(cfg: Config, o: { clock: Clock; actions?: Sess
     await supervisor.stop();
     throw e;
   }
+  const escalations = escalateUrgent({ bus: supervisor.bus, db: supervisor.db, requestCheckin: (reason) => scheduler.requestCheckin(reason) });
   scheduler.start();
   return {
-    supervisor, scheduler, port: dashboard.port,
+    supervisor, scheduler, escalations, port: dashboard.port,
     /** Stops starting jobs first, then the dashboard, then kills any live run and the gateway. */
     async stop(): Promise<void> {
+      escalations.stop();
       await scheduler.stop();
       await dashboard.close();
       await supervisor.stop();
