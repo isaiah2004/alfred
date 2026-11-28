@@ -29,7 +29,7 @@ const files = (mode === 'all' ? git(['ls-files']) : git(['diff', '--cached', '--
 const problems = [];
 for (const f of files) {
   if (FORBIDDEN_FILES.some((re) => re.test(f))) problems.push(`${f}: file must never be committed`);
-  if (f === 'scripts/secret-scan.mjs') continue; // the patterns themselves
+  if (f.endsWith('scripts/secret-scan.mjs')) continue; // the patterns themselves
   let text;
   try {
     text = mode === 'all' ? readFileSync(f, 'utf8') : git(['show', `:${f}`]);
