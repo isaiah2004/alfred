@@ -15,14 +15,25 @@ function statusPill(status) {
 }
 
 async function act(call) {
-  state.busy = true; renderHeader();
-  await call();
-  state.armed = false; state.busy = false;
-  await refresh();
+  state.busy = true; state.error = ''; renderHeader();
+  try {
+    const res = await call();
+    if (!res.ok) state.error = res.body?.error ?? `refused (${res.status})`;
+  } catch {
+    state.error = 'Could not reach Alfred. Is it still running?';
+  } finally {
+    state.armed = false; state.busy = false;
+  }
+  await refresh().catch(() => renderHeader());
 }
 
 function killControls(status) {
   const disabled = state.busy || !status;
+  const error = state.error ? el('span', { className: 'confirm', role: 'alert' }, state.error) : null;
+  return [error, ...killButtons(status, disabled)];
+}
+
+function killButtons(status, disabled) {
   if (status?.killAll) return [el('span', { className: 'muted' }, 'Everything is stopped.'), el('button', { className: 'btn btn-secondary', disabled, onclick: () => act(api.resume) }, 'Resume')];
   if (state.armed) {
     return [
