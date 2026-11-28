@@ -23,20 +23,27 @@ rule `script_read_only`.
 ## Interfaces
 - `domain/schedule.ts` (extend, pure): `type Cadence = { every: number } | { daily: Array<[number, number]> } | { weekly: [number, number] }`
   (minutes; `[hour, minute]`; `[weekday, hour]`, all IST); `nextDue(cadence, lastIso | undefined, nowIso): string`;
-  `due(cadence, lastIso, nowIso): boolean`. Keep `nextRun`, `isDue` and `weekStartAfter`.
+  `due(cadence, lastIso, nowIso): boolean`. Keep `nextRun`, `isDue` and `weekStartAfter`. The next time is the
+  first slot strictly after the last run; `every` slots count from IST midnight, so a late run does not shift
+  later ones. With no last run, `every` is due now and a slot cadence waits for the first slot from this minute on.
 - `agent/registry.ts`: `export interface JobDef { name: string; tier: 'script' | 'agent' | 'weekly' | 'event'; cadence?: Cadence; budget: { deadlineMs: number; toolCalls: number; tokens: number } }`
   and `export const JOB_DEFS: JobDef[]` (the table above). Job functions stay in `agent/jobs.ts`
   (`jobs: Record<string, Job>`, from the supervisor PR); a test checks every `JobDef` has a job.
 - `core/clock.ts`: `interface Clock { now(): number; sleep(ms: number, signal?: AbortSignal): Promise<void> }`,
-  `realClock`, and `SimClock(startIso, speed)` where one real ms is `speed` simulated ms and `sleep`
-  waits in simulated time. Jobs get the time through run `params.now` (ISO), never from `Date.now()`,
+  `realClock`, and `SimClock(startIso, speed, base = realClock)` where one real ms is `speed` simulated ms and
+  `sleep` waits in simulated time (tests pass a fake `base`). Jobs get the time through run `params.now` (ISO), never from `Date.now()`,
   so a simulated week is reproducible.
-- `proc/scheduler.ts`: `class Scheduler { constructor({ supervisor, db, clock, defs }); start(); stop(); requestCheckin(reason) }`.
-  Every simulated minute it starts each due job with `supervisor.startRun(name, { now, budget }, 'schedule')`,
-  at most one run per job at a time. While `kill_all` is on it starts nothing and publishes one
-  `scheduler_paused` event; it resumes when the flag clears. Last-run times live in `control` as `last_run:<job>`.
-- **Escalation:** a new signal with `urgent: true` calls `requestCheckin`. Debounce: at most one extra
-  check-in per 2 simulated hours (`control` key `last_escalation`). Rules `escalate_checkin`, `escalation_debounced`.
+- `proc/scheduler.ts`: `class Scheduler { constructor({ startRun, db, clock, defs, publish }); start(); stop(); tick(); requestCheckin(reason) }`.
+  `startRun(job, params, trigger): Promise<{ runId, done }>` is the shape of `Supervisor.startRun`; `publish` is
+  `bus.publish`. Every simulated minute it starts each due job with `startRun(name, { now, budget }, 'schedule')`
+  (`now` is that minute), at most one run per job at a time. While `kill_all` is on it starts nothing and publishes
+  one `scheduler_paused` event; it resumes when the flag clears. Last-run times live in `control` as
+  `last_run:<job>`, written once a start succeeds. A failed start publishes `run_start_failed` and is tried again
+  the next minute; a failed tick publishes `scheduler_error`.
+- **Escalation:** a new signal with `urgent: true` calls `requestCheckin`, which starts `checkin` with trigger
+  `escalation`. Debounce: at most one extra check-in per 2 simulated hours (`control` key `last_escalation`). A
+  request during a live check-in or a kill waits for it to clear; further requests meanwhile are debounced. Each
+  outcome is an `escalation` event with `rule` `escalate_checkin` or `escalation_debounced`.
 - **Budgets:** the worker gets the JobDef budget in `params.budget`; the runtime enforces it (deadline:
   abort with `BUDGET_DEADLINE`; tool calls: policy rule `tool_budget`) and writes it as the first trace step `budget`.
 - **Run summary:** every run ends with bus event `run_finished { job, tier, startedAt, ms, usedModel, outcome, signalsIn, signalsOut }`
@@ -86,7 +93,8 @@ a calendar change on Thursday (queued), most check-ins `nothing_new`, then the n
 (start and duration), coloured by outcome, with a dot when `usedModel`. Text through `textContent` only.
 
 ## Work split (one PR each, at most 300 lines)
-- (a) cadences, `registry.ts`, `core/clock.ts`, `proc/scheduler.ts`, escalation, budgets.
+- (a) cadences, `registry.ts`, `core/clock.ts`, `proc/scheduler.ts`, escalation (`tests/scheduler.test.ts`).
+  Budget enforcement and job registration are wired at integration.
 - (b) signals table and schema, `fitness.sync`, `calendar.sync`, `pantry.tick`, the `deals.watch` wrapper, the `sync` job, feed data.
 - (c) the `checkin` job, and `weekly` folding in queued signals.
 - (d) the timeline route and panel.
