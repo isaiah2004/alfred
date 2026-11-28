@@ -1,0 +1,5 @@
+[
+  { "id": "foam_roller", "query": "foam roller", "targetPrice": 1399, "storeId": "dealsmart" },
+  { "id": "whey", "query": "whey protein", "targetPrice": 2499, "storeId": "dealsmart" },
+  { "id": "almonds", "query": "california almonds", "targetPrice": 949, "storeId": "dealsmart" }
+]
