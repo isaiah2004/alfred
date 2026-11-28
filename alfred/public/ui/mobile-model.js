@@ -22,3 +22,8 @@ export function standing(s) {
   else if (open) title = 'Your week is ready to approve';
   return { filled, left, open, blocked, finished, title };
 }
+
+/** The cart line that covers a need, if any. */
+export const lineFor = (s, needId) => s.carts.flatMap((c) => c.lines).find((l) => needId && l.needId === needId);
+/** Needs dropped to fit a spending cap and still not in a cart (a later pick can bring one back). */
+export const trims = (s) => s.adjustments.filter((a) => a.rule === 'budget_trim' && !lineFor(s, a.needId));

@@ -20,8 +20,7 @@ function hero(s, now) {
     div('eyebrow', `Alfred ${now.finished ? 'finished' : 'noticed'} · Sunday session`),
     el('h2', { className: 'big' }, now.title), el('p', {}, line(s, now)),
     div('stats', stat('total', 'Total', money(sum(s.carts))), stat('stores', now.filled.length === 1 ? 'Store' : 'Stores', String(now.filled.length)), stat('clock', 'Saved', `${Math.round(s.minutesSaved)} min`)),
-    // The review itself is still the classic page.
-    !now.finished && button('review', 'btn white', () => location.assign('/classic'), icon('arrow'), 'Review your week'));
+    !now.finished && button('review', 'btn white', () => { location.hash = 'session'; }, icon('arrow'), 'Review your week'));
 }
 
 /** One row per store: what is in the cart and, after approval, what happened to it. */
