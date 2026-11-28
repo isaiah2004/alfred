@@ -1,0 +1,60 @@
+import type { z } from 'zod';
+
+/** How dangerous a tool is. Policy treats each kind differently. */
+export type ToolKind = 'read' | 'write' | 'irreversible';
+
+export interface ToolCtx {
+  runId: string;
+  signal: AbortSignal;
+  idemKey?: string;
+  approvalToken?: string;
+}
+
+/** What a tool call means for policy, computed from its arguments by code (never by the model). */
+export interface PolicyHints {
+  productIds?: string[];
+  /** Cart total the store would hold after this call, if it changes the cart. */
+  projectedCartTotal?: number;
+  /** Money this call would spend right now (irreversible tools). */
+  spendAmount?: number;
+  /** Cart hash the call acts on (irreversible tools). */
+  cartHash?: string;
+  /** True if the call would reach a real (non-mock) system. */
+  live?: boolean;
+}
+
+export interface ToolSpec<A = any, R = any> {
+  name: string;
+  kind: ToolKind;
+  description: string;
+  args: z.ZodType<A>;
+  /** Default 8s. */
+  timeoutMs?: number;
+  /** Retries for retryable errors. Writes retry only when idempotent. */
+  retries?: number;
+  idempotent?: boolean;
+  /** Dependency name for the circuit breaker (e.g. "instamart"). */
+  dependency?: string;
+  hints?: (args: A) => PolicyHints | Promise<PolicyHints>;
+  execute: (args: A, ctx: ToolCtx) => Promise<R>;
+  /**
+   * For writes: read the real state back and confirm the effect landed.
+   * The intent journal commits only after this returns true.
+   */
+  readBack?: (args: A, result: R, ctx: ToolCtx) => Promise<boolean>;
+}
+
+export class ToolRegistry {
+  private tools = new Map<string, ToolSpec>();
+  register(t: ToolSpec): this {
+    if (/(^|_)(shell|exec|eval|spawn|bash|cmd)($|_)/i.test(t.name)) throw new Error(`refusing to register shell-like tool ${t.name}`);
+    this.tools.set(t.name, t);
+    return this;
+  }
+  get(name: string): ToolSpec | undefined {
+    return this.tools.get(name);
+  }
+  list(): ToolSpec[] {
+    return [...this.tools.values()];
+  }
+}
