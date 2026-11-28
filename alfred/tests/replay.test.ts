@@ -124,3 +124,16 @@ test('without a run id the ten most recent runs are listed', async (t) => {
   const listed = await run();
   assert.deepEqual([listed.code, listed.text.split('\n').length], [0, 10]);
 });
+
+test('replay refuses a path for a run id and fails a trace with junk appended', async (t) => {
+  const { cfg, trace, run } = setup(t);
+  trace.write('run_end', { state: 'completed', reason: 'done' });
+  writeFileSync(join(cfg.tracesDir, '..', 'outside.jsonl'), readFileSync(join(cfg.tracesDir, 'run_a.jsonl')));
+  t.after(() => rmSync(join(cfg.tracesDir, '..', 'outside.jsonl'), { force: true }));
+  for (const bad of ['../outside', '../../x', 'a/b']) assert.equal((await run(bad)).code, 2, bad);
+  assert.equal((await run('run_a')).code, 0);
+  appendFileSync(join(cfg.tracesDir, 'run_a.jsonl'), 'garbage-not-json\n');
+  const junk = await run('run_a');
+  assert.equal(junk.code, 1);
+  assert.match(junk.text, /^chain: BROKEN/);
+});

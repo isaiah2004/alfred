@@ -73,7 +73,12 @@ export async function replay(args: string[], cfg: Config = loadConfig(), out: (t
   }
   const { values: { json }, positionals: [target] } = parsed;
   if (target === undefined) return recentRuns(cfg, json, out);
-  const path = existsSync(target) ? target : join(cfg.tracesDir, target.endsWith('.jsonl') ? target : `${target}.jsonl`);
+  // A run id only: never a path, so a trace outside the traces folder cannot be read.
+  if (!/^[A-Za-z0-9_-]+(\.jsonl)?$/.test(target)) {
+    out(`not a run id: ${target.replace(/[^ -~]/g, '?')}\n${USAGE}`);
+    return 2;
+  }
+  const path = join(cfg.tracesDir, target.endsWith('.jsonl') ? target : `${target}.jsonl`);
   if (!existsSync(path)) {
     out(json ? JSON.stringify({ path, error: 'not found' }) : `no trace at ${path}`);
     return 1;
@@ -82,6 +87,10 @@ export async function replay(args: string[], cfg: Config = loadConfig(), out: (t
   try {
     chain = verifyTrace(path);
   } catch { /* the verifier throws on valid JSON that is not a record: the broken default above stands */ }
+  // A hard kill can tear the last line mid-record; anything else after the chain is tampering.
+  if (chain.ok && chain.tornTail && !readFileSync(path, 'utf8').trimEnd().split('\n').at(-1)!.startsWith('{"')) {
+    chain = { ok: false, records: chain.records, error: 'the final line is not a torn trace record' };
+  }
   const records = readTrace(path).filter((r) => Shape.safeParse(r).success);
   const checks = await recheckPolicy(records, todaysTools(cfg.dataDir));
   const count = (status: Recheck['status']) => [...checks.values()].filter((c) => c.status === status).length;
