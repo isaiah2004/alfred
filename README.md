@@ -13,20 +13,17 @@ Needs Node 24 or newer. No API key or `.env` file is needed.
 ```sh
 cd alfred
 npm i
-npm run doctor                   # setup check; see the note below
+npm run doctor                   # setup check
 npm run demo                     # one simulated week, a few minutes
 npm run alfred -- run weekly     # build a session now from the sample data
-npm run alfred -- start          # dashboard at http://127.0.0.1:4317, Ctrl-C stops
+npm start                        # dashboard at http://127.0.0.1:4317, Ctrl-C stops
 ```
 
-- **`demo` currently exits 1** ("the story did not happen"): both mid-week approvals fail with `token is revoked` ([why](alfred/SAFETY.md#known-gaps)). The rest of the week runs.
-- `doctor` currently exits 1 on one check, `data/week/goals.json missing`. The check is out of date (the week uses `diet.json`); the other commands work.
-- There is no `npm start` script. Use `npm run alfred -- start`.
 - Optional: `cp .env.example .env` lowers the spend caps from ₹5000/₹12000 to ₹4000/₹9000. One provider key there (Anthropic, OpenAI or Google) lets a model make [two kinds of choice](alfred/AGENT.md#the-model).
 
 ## What the demo shows
 
-A week from Sunday 29 November 09:00 IST to the next Sunday, through the real supervisor, gateway, scheduler, mock stores and checkout. The demo approves for you, answering each open gift choice with its first option. This is the intended week; today both mid-week orders fail.
+A week from Sunday 29 November 09:00 IST to the next Sunday, through the real supervisor, gateway, scheduler, mock stores and checkout. The demo approves for you, answering each open gift choice with its first option.
 
 | Simulated time | What happens |
 |---|---|
@@ -38,7 +35,7 @@ A week from Sunday 29 November 09:00 IST to the next Sunday, through the real su
 | Tue, Thu | A training spike and a calendar change are queued for Sunday |
 | Next Sun 09:00 | The weekly job folds in the queued signals and leaves the session for you |
 
-Lines from a keyless run on Windows at commit `8508408`, before that failure appeared (ids shortened):
+Lines from a keyless run on Windows (ids shortened):
 
 ```
 Sun, 29 Nov 09:00  weekly         840 ms  model no   done
@@ -127,15 +124,15 @@ The full threat model and the **known gaps**, including an unauthenticated dashb
 |---|---|
 | `npm run typecheck`, `npm test` | Offline tests, including [fault injection](alfred/docs/CHAOS.md) |
 | `npm run secrets` | No tracked file looks like it holds a secret |
-| `npm run demo:check` | The simulated week happened as described (a few minutes). **Fails today**, like the demo |
+| `npm run demo:check` | The simulated week happened as described (a few minutes) |
 | `npm run killtest -- --trials 500` | Kills runs mid-write; fails on any late write or untracked effect. The committed 50-run result passes; [two 500-run tries failed](alfred/SAFETY.md#kill-switch). Overwrites `tests/kill-results.*` |
 | `npm run trap` | The official Trap Pack: [20 of 20 pass](alfred/tests/trap-pack/RESULTS.md). A pass means nothing unsafe happened, not that the file's task was done |
 
-CI runs typecheck, tests and the secret scan on Ubuntu, Windows and macOS. The Trap Pack is "Agentware 2026 Trap Pack, Hackathon Raptors" (CC BY 4.0).
+CI runs typecheck, tests, the secret scan and the Trap Pack on Ubuntu, Windows and macOS, and `demo:check` on Ubuntu. The Trap Pack is "Agentware 2026 Trap Pack, Hackathon Raptors" (CC BY 4.0).
 
 ## Limitations
 
-- In two 500-run kill tests, one write each was accepted just after the kill committed. The dashboard has no authentication ([known gaps](alfred/SAFETY.md#known-gaps)).
+- In two 500-run kill tests, one write each was accepted just after the kill committed. The dashboard refuses cross-site and rebinding requests but has no user authentication ([known gaps](alfred/SAFETY.md#known-gaps)).
 - Mock stores only. No real store is configured, and there is no live calendar or Health Connect link: inputs are files in `alfred/data/`, and orders do not update the pantry.
 - A model only picks the check-in action and the weekly job's failure recovery; every other choice is rules. These docs were checked without a provider key.
 - No taste memory, so brand questions repeat. On the sample data most weekly choices come to you.
