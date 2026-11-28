@@ -1,0 +1,31 @@
+/* Judge portal: an intro, two route cards and a row of links. Colours and primitives come from tokens.css. */
+.wrap { max-width: 1040px; margin: 0 auto; padding: 32px 16px 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
+.intro { display: grid; gap: 12px; }
+.intro h1 { font-size: 32px; max-width: 22ch; }
+.lede { font-size: 16px; color: var(--ink2); max-width: 60ch; }
+.cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 900px) { .cards { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: stretch; } }
+
+.view { padding: 24px; display: grid; gap: 16px; align-content: start; }
+.view h2 { font-size: 24px; }
+/* The main experience gets the hero gradient as a border. */
+.view.main { border: 2px solid transparent; background: linear-gradient(var(--card), var(--card)) padding-box, var(--hero) border-box; }
+.chip.hero { background: var(--hero); color: #fff; align-self: start; }
+.view .btn { width: 100%; }
+.fine { font-size: 13px; color: var(--muted); }
+.fine a { color: var(--ink2); }
+
+kbd { font: 600 13px/1 var(--f-head); padding: 3px 6px 2px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: var(--paper); color: var(--ink); }
+code { font: 500 13px/1.4 ui-monospace, 'Cascadia Code', Consolas, monospace; }
+
+.steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 12px; color: var(--ink2); }
+.steps li { counter-increment: step; position: relative; padding-left: 40px; min-height: 28px; }
+.steps li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 10px; background: var(--paper); color: var(--ink); font: 700 13px/28px var(--f-head); text-align: center; }
+
+.facts { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; color: var(--ink2); }
+.facts li { display: flex; gap: 10px; align-items: baseline; }
+.facts li::before { content: '✓'; color: var(--ok); font-weight: 700; }
+
+.links { display: flex; flex-wrap: wrap; gap: 4px 20px; font: 600 14px/1.2 var(--f-head); }
+.links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink2); text-underline-offset: 3px; }
+.links a:hover { color: var(--ink); }

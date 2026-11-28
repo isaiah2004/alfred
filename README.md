@@ -16,7 +16,8 @@ npm i
 npm run doctor                   # setup check
 npm run demo                     # one simulated week, a few minutes
 npm run alfred -- run weekly     # build a session now from the sample data
-npm start                        # dashboard at http://127.0.0.1:4317, Ctrl-C stops
+npm start                        # judge portal at http://127.0.0.1:4317, Ctrl-C stops
+                                 # /m is the phone view (main experience), /d the desktop monitor
 ```
 
 - Optional: `cp .env.example .env` lowers the spend caps from ₹5000/₹12000 to ₹4000/₹9000. One provider key there (Anthropic, OpenAI, Google, or OpenRouter for one key across many models) lets a model make [two kinds of choice](alfred/AGENT.md#the-model).
