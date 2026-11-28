@@ -16,6 +16,7 @@ let polled = 0;
 let latest = 0;
 let shown = '';
 let version = 0;
+let applied = 0;
 let soon;
 
 const route = () => (Object.hasOwn(VIEWS, location.hash.slice(1)) ? location.hash.slice(1) : 'today');
@@ -56,8 +57,9 @@ async function load() {
     newer.forEach(keep);
     // Only polled ids move the cursor, so a gap in the live stream is filled by the next poll.
     polled = newer.at(-1)?.id ?? polled;
-    // A reply that started before a newer action must not overwrite its result.
-    if (mine !== version) return;
+    // An older reply never overwrites a newer one, or the result of a change made since it started.
+    if (mine < applied) return;
+    applied = mine;
     if (sessions.week?.id !== state.data?.week?.id) state.error = '';
     const running = status.runs.filter((r) => r.state === 'running').map((r) => r.id);
     Object.assign(state, { data: { ...sessions, running }, killed: status.killAll, offline: false });
@@ -75,6 +77,8 @@ async function send(what, request) {
   } catch {
     state.error = `${what}: Alfred did not answer`;
   }
+  // Loads that started before this answer are now out of date.
+  applied = ++version;
 }
 
 /** One pick or approval at a time. */
