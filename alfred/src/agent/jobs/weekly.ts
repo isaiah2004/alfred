@@ -51,11 +51,11 @@ const TASTE_DECISION_MINUTES = 1;
 const MAX_RECOVERY_RETRIES = 1;
 
 /** Offline recovery: a denial or abort ends the run; anything else skips the item. */
-export function offlineRecover(view: FailureView): Recovery {
+function offlineRecover(view: FailureView): Recovery {
   return view.code === 'POLICY_DENIED' || view.code === 'ABORTED' ? 'stop_run' : 'skip_item';
 }
 
-export const storeFor = (need: Need): string => (need.source === 'wishlist' || need.source === 'gift' ? 'dealsmart' : 'instamart');
+const storeFor = (need: Need): string => (need.source === 'wishlist' || need.source === 'gift' ? 'dealsmart' : 'instamart');
 
 type Attempt = { ok: true; result: unknown } | { ok: false; recovery: Recovery; code: ToolErrorCode; message: string };
 
