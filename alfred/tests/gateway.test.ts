@@ -46,11 +46,11 @@ async function setup(t: TestContext, over: Partial<GatewayOptions> = {}) {
   return { dir, db, gw, url, stores, client: new GatewayClient(url, 'run1', 'cap1'), tokens: new ApprovalTokens(db, approvalSecret) };
 }
 
-function runnerFor(env: Awaited<ReturnType<typeof setup>>) {
+function runnerFor(env: Awaited<ReturnType<typeof setup>>, client: Pick<GatewayClient, 'call'> = env.client) {
   const { db, dir } = env;
   const registry = new ToolRegistry();
   const prices = new PriceBook();
-  for (const tool of storeTools(env.client, env.stores, prices)) registry.register(tool);
+  for (const tool of storeTools(client, env.stores, prices)) registry.register(tool);
   const trace = new TraceWriter(dir, 'run1');
   const journal = new IntentJournal(db);
   const runner = new ToolRunner({
@@ -193,4 +193,18 @@ test('both shipped mock stores take a priced cart write and confirm it on read-b
     assert.equal(cart.total, quote.price, store);
     assert.equal((await call(`${store}.clear_cart`, {})).ok, true, store);
   }
+});
+
+test('a write whose read-back is cut off by a revoked lease is unknown, not failed', async (t) => {
+  const env = await setup(t);
+  const { call, journal } = runnerFor(env, {
+    call: async (tool, args, abort) => {
+      const reply = await env.client.call(tool, args, abort);
+      if (tool.endsWith('.update_cart')) env.gw.revoke('run1');
+      return reply;
+    },
+  });
+  await call('instamart.search', {});
+  assert.equal((await call('instamart.update_cart', items('dal'))).ok, false);
+  assert.deepEqual(journal.forRun('run1').map((i) => i.status), ['unknown']);
 });

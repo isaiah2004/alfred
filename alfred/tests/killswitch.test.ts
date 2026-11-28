@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig, ROOT } from '../src/config.ts';
 import { Db } from '../src/core/db.ts';
+import type { Intent, IntentStatus } from '../src/core/journal.ts';
+import { reconcile } from '../src/core/reconcile.ts';
 import { readTrace, verifyTrace } from '../src/core/trace.ts';
 import { sleep } from '../src/core/util.ts';
 import { monotonicMs } from '../src/proc/clock.ts';
@@ -131,4 +133,17 @@ test('`alfred kill` marks running runs killed even when no supervisor is polling
   assert.equal(cli.status, 0, cli.stderr);
   assert.deepEqual(['active', 'finished'].map((id) => db.getRun(id)?.state), ['killed', 'completed']);
   assert.equal(db.getControl('kill_all'), 'on');
+});
+
+const write = (qty: number, status: IntentStatus) =>
+  ({ tool: 'instamart.update_cart', args: JSON.stringify({ items: [{ spinId: 'a', quantity: qty }] }), status }) as Intent;
+const cart = (qty: number) => [{ productId: 'a', qty }];
+
+test('reconciliation accepts only a cart the journal can account for', () => {
+  const journal = [write(1, 'committed'), write(2, 'failed'), write(3, 'unknown')];
+  const match = (held: number) => reconcile(journal, 'instamart', cart(held), []).matches;
+  assert.deepEqual([match(1), match(3), match(2)], ['last_committed', 'unknown_landed', 'none']);
+  assert.equal(reconcile([write(3, 'unknown')], 'instamart', [], []).matches, 'baseline');
+  assert.equal(reconcile([], 'instamart', cart(1), []).consistent, false);
+  assert.equal(reconcile(journal, 'dealsmart', cart(1), []).consistent, false);
 });

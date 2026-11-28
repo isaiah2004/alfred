@@ -17,14 +17,17 @@ import { withTimeout } from '../core/reliability.ts';
 import { ApprovalTokens } from '../core/tokens.ts';
 import { TraceWriter } from '../core/trace.ts';
 import { newId } from '../core/util.ts';
+import { StoreCart } from '../domain/schemas.ts';
 import { parseStores, type StoreConfig } from '../domain/stores.ts';
 import { monotonicMs } from './clock.ts';
 import { scrubbedEnv } from './env.ts';
+import { GatewayClient } from './gatewayclient.ts';
 import type { GatewayCommand, GatewayEvent, WriteRecord } from './gateway.ts';
 import type { WorkerEvent } from './worker.ts';
 
 const CONTROL_POLL_MS = 250;
 const GATEWAY_REPLY_MS = 1000;
+const CART_READ_MS = 8000;
 const GATEWAY_START_MS = 15_000;
 const GATEWAY_EXIT_MS = 2000;
 
@@ -54,9 +57,11 @@ function post(child: ChildProcess, message: GatewayCommand | WorkerCommand): voi
 
 /**
  * The kill steps that need only the database: mark runs `killed` (sticky), latch `kill_all` for
- * 'all', and revoke approval tokens. The gateway refuses writes from `effectiveMs` on.
+ * 'all', and revoke approval tokens. `startedMs` and `effectiveMs` are read just before and just
+ * after that commit; the gateway refuses writes from `effectiveMs` on.
  */
-export function requestKill(db: Db, target: string, trigger: string, runIds: string[] = [target]): { effectiveMs: number; tokensRevoked: number } {
+export function requestKill(db: Db, target: string, trigger: string, runIds: string[] = [target]): { startedMs: number; effectiveMs: number; tokensRevoked: number } {
+  const startedMs = monotonicMs();
   if (target === 'all') db.setControl('kill_all', 'on');
   for (const id of runIds) {
     const state = db.getRun(id)?.state;
@@ -65,7 +70,7 @@ export function requestKill(db: Db, target: string, trigger: string, runIds: str
   // Read after the commits above, so any write accepted later than this saw the kill.
   const effectiveMs = monotonicMs();
   // Revoking needs no signing key, so any key will do.
-  return { effectiveMs, tokensRevoked: new ApprovalTokens(db, randomBytes(32)).revokeAll(target === 'all' ? undefined : target) };
+  return { startedMs, effectiveMs, tokensRevoked: new ApprovalTokens(db, randomBytes(32)).revokeAll(target === 'all' ? undefined : target) };
 }
 
 export class Supervisor {
@@ -167,6 +172,22 @@ export class Supervisor {
       this.killing.set(runId, revoked.then(() => this.stopWorker(worker, { runId, trigger, startedAt, tokensRevoked })));
     }
     return revoked.then(() => Promise.all(ids.map((id) => this.killing.get(id)!)));
+  }
+
+  /**
+   * Reads a store's real cart through the gateway, to reconcile it with the journal. Proof only,
+   * on the kill report path: it bypasses `ToolRunner`, so no job may use it.
+   */
+  async readCart(storeId: string): Promise<StoreCart> {
+    const reader = newId('reader');
+    const capability = randomBytes(24).toString('hex');
+    await this.ask({ type: 'grant', reqId: newId('req'), runId: reader, capability });
+    try {
+      const client = new GatewayClient(this.gatewayUrl, reader, capability);
+      return StoreCart.parse(await client.call(`${storeId}.get_cart`, {}, AbortSignal.timeout(CART_READ_MS)));
+    } finally {
+      await this.ask({ type: 'revoke', reqId: newId('req'), target: reader });
+    }
   }
 
   async stop(): Promise<void> {

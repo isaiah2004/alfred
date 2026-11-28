@@ -1,7 +1,8 @@
 // One typed tool per configured store capability. Nothing here knows a particular store.
 import { z } from 'zod';
+import { ToolError, asToolError } from '../core/errors.ts';
+import { cartTally } from '../core/reconcile.ts';
 import type { PolicyHints, ToolSpec } from '../core/tools.ts';
-import { canonicalJson } from '../core/util.ts';
 import { storeCart } from '../domain/cart.ts';
 import { StoreCart } from '../domain/schemas.ts';
 import type { Capability, StoreConfig } from '../domain/stores.ts';
@@ -51,12 +52,6 @@ function project(storeId: string, items: Items, prices: PriceBook): PolicyHints 
   return { productIds, projectedCartTotal: storeCart(storeId, lines).total };
 }
 
-function tally(rows: Array<[string, number]>): string {
-  const sums: Record<string, number> = {};
-  for (const [id, qty] of rows) if (qty > 0) sums[id] = (sums[id] ?? 0) + qty;
-  return canonicalJson(sums);
-}
-
 function storeTool(gw: Pick<GatewayClient, 'call'>, store: StoreConfig, cap: Capability, kind: ToolSpec['kind'], prices: PriceBook): ToolSpec {
   const name = `${store.id}.${cap}`;
   const base: PolicyHints = { live: !store.mock };
@@ -90,8 +85,12 @@ function storeTool(gw: Pick<GatewayClient, 'call'>, store: StoreConfig, cap: Cap
     spec.idempotent = true;
     spec.readBack = async (args, _result, ctx) => {
       const wanted: Items = cap === 'clear_cart' ? [] : args.items;
-      const real = (await readCart(ctx.signal)).lines;
-      return tally(wanted.map((i) => [lineId(i), i.quantity])) === tally(real.map((l) => [l.productId, l.qty]));
+      const real = await readCart(ctx.signal).catch((e: unknown) => {
+        // The write went through but cannot be confirmed (a revoked lease, say), so the journal must
+        // record its effect as unknown. ABORTED is what the runner treats that way.
+        throw new ToolError('ABORTED', `write unconfirmed: ${asToolError(e).message}`);
+      });
+      return cartTally(wanted.map((i) => [lineId(i), i.quantity])) === cartTally(real.lines.map((l) => [l.productId, l.qty]));
     };
   }
   return spec;

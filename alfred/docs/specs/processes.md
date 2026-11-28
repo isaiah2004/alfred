@@ -51,6 +51,20 @@ published as `kill_failed`.
 Triggers: `kill_all` set to `on` (the dashboard button) and runs marked `killed` in the database
 (`alfred kill`), both polled every 250 ms; and SIGINT, which kills the supervisor's active runs.
 
+## Reconciliation and kill proof (`core/reconcile.ts`, `scripts/killtest.ts`)
+- A stopped run's cart in a store must equal what its last committed write asked for (the starting
+  cart if none), or what a later write of unknown effect asked for. Anything else is an untracked
+  effect.
+- A write whose read-back is cut off is `unknown`, never `failed`.
+- `Supervisor.readCart`, which the reconciliation uses, is a proof-only read on the kill report
+  path: it bypasses `ToolRunner` (no policy, trace or journal) and no job may call it. It reads only
+  once `kill_all` is off.
+- `npm run killtest -- --trials N --seed S` (default 500) starts N `cartchurn` runs on the mock
+  Instamart and kills each at a random moment by `alfred kill`, the `kill_all` control or SIGINT;
+  some workers ignore the stop request. It records stop time, writes accepted after the kill took
+  effect, the reconcile result and the trace check, writes `tests/kill-results.md` and
+  `tests/kill-results.json`, and exits non-zero on any violation.
+
 ## Tests
 `tests/gateway.test.ts`, `tests/supervisor.test.ts` and `tests/killswitch.test.ts`, against the fake
 MCP store in `tests/helpers/fakestore.ts` for the gateway and the shipped mock stores for the rest.
