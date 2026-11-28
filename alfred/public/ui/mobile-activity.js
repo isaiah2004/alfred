@@ -7,7 +7,8 @@ const SHOWN = 80;
 const ALARMS = new Set(['kill_requested', 'kill_failed', 'run_killed', 'run_start_failed', 'scheduler_error', 'tripwire', 'request_refused']);
 
 /** One event as `{ title, note, state }`, or null for bookkeeping nobody needs to read. */
-function describe({ type, data }) {
+function describe({ type, data = {} }) {
+  data ??= {};
   const say = (value) => tidy(String(value ?? ''));
   if (type === 'trace.tool_call') return { state: 'done', title: say(data.why || data.tool), note: data.tool };
   if (type === 'trace.tool_result') return data.ok === false ? { state: 'bad', title: `${data.tool} failed`, note: say(data.error?.message) } : null;

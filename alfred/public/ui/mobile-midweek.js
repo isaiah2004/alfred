@@ -12,7 +12,7 @@ function card(s, ctx) {
   const lines = s.carts.flatMap((c) => c.lines.map((l) => `${l.qty} × ${l.name}`));
   const tastes = s.decisions.filter((d) => d.kind === 'taste');
   let status = chip('warn', 'Waiting');
-  if (!now.open) status = chip(...(BADGES[s.results[0]?.status] ?? ['', topic(s.status)]));
+  if (!now.open) status = chip(...(Object.hasOwn(BADGES, String(s.results[0]?.status)) ? BADGES[s.results[0].status] : ['', topic(s.status)]));
   let label = `Approve · ${amount}`;
   if (now.blocked.length) label = 'Pick an option first';
   if (ctx.killed) label = 'Resume Alfred to approve';

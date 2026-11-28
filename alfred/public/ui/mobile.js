@@ -55,7 +55,7 @@ async function load() {
   try {
     const [sessions, status, newer] = await Promise.all([api.sessions(), api.status(), api.events(polled)]);
     newer.forEach(keep);
-    // Only polled ids move the cursor, so a gap in the live stream is filled by the next poll.
+    // Only polled ids move the cursor, so a gap in the live stream is filled by the next poll (up to the 300 the server keeps).
     polled = newer.at(-1)?.id ?? polled;
     // An older reply never overwrites a newer one, or the result of a change made since it started.
     if (mine < applied) return;
@@ -88,9 +88,12 @@ async function change(what, request) {
   Object.assign(state, { busy: true, error: '' });
   draw();
   await send(what, request);
-  await load();
-  state.busy = false;
-  draw(focus);
+  try {
+    await load();
+  } finally {
+    state.busy = false; // always, or the poll below would skip every load from now on
+    draw(focus);
+  }
 }
 
 const pick = (s, d, o) => change('Your pick was not saved', () => api.pick(s.id, d.id, o.id));
@@ -113,6 +116,6 @@ live((e) => {
   soon ??= setTimeout(() => { soon = undefined; if (state.busy) draw(); else load(); }, 600);
 });
 (async function poll() {
+  setTimeout(poll, 3000); // first, so one bad payload cannot stop the polling
   if (!state.busy) await load();
-  setTimeout(poll, 3000);
 }());
