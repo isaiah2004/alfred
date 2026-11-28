@@ -38,7 +38,7 @@ export function loadWeekInputs<I>(dataDir: string, weekStart: string, parsers: P
   inputs: WeekInputs; ingredients: I[]; skipped: string[];
 } {
   const calendar = load(dataDir, 'week/calendar.ics', parsers.ics);
-  const inputs = WeekInputs.parse({
+  const raw = {
     weekStart,
     calendar: calendar.events,
     fitness: load(dataDir, 'week/fitness.json', json(z.array(FitnessDay))),
@@ -46,7 +46,10 @@ export function loadWeekInputs<I>(dataDir: string, weekStart: string, parsers: P
     diet: load(dataDir, 'week/diet.json', json(DietGoals)),
     wishlist: load(dataDir, 'week/wishlist.json', json(z.array(WishItem)), []),
     people: load(dataDir, 'week/people.json', json(z.array(Person)), []),
-  });
+  };
+  const parsed = WeekInputs.safeParse(raw);
+  if (!parsed.success) throw new ToolError('INVALID_ARGS', `week inputs: ${problem(parsed.error)}`, { file: 'week' });
+  const inputs = parsed.data;
   const ingredients = load(dataDir, 'nutrition.json', (text) => parsers.nutrition(JSON.parse(text)));
   return { inputs, ingredients, skipped: calendar.skipped };
 }

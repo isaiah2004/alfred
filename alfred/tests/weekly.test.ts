@@ -103,6 +103,10 @@ test('the shipped data folder loads and the real stages turn it into needs with 
   assert.ok(out.adjustments.some((a) => a.rule === 'away_pause_perishables'));
 });
 
+test('loadWeekInputs rejects a bad week start as invalid input', (t) => {
+  assert.throws(() => loadWeekInputs(dataDir(t, {}), 'next week', parsers), { code: 'INVALID_ARGS', message: /^week inputs: weekStart/ });
+});
+
 test('loadWeekInputs fails naming a missing required file', (t) => {
   const dir = dataDir(t, {});
   rmSync(join(dir, 'week/diet.json'));
