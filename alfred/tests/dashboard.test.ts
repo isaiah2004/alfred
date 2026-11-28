@@ -110,3 +110,48 @@ test('the status API reports the per-run cost budget, or null when none is given
   assert.equal(await budget(withBudget.port), 0.5);
   assert.equal(await budget(without.port), null);
 });
+
+test('status reports the spending caps and the last seven days of spend, read-only', async (t) => {
+  const db = new Db(':memory:'), bus = new Bus(db);
+  const capped = await startDashboard({ db, bus, port: 0, publicDir: resolve('public'), caps: { capPerOrder: 4000, capPerWeek: 9000 } });
+  const bare = await startDashboard({ db, bus, port: 0, publicDir: resolve('public') });
+  t.after(async () => { await capped.close(); await bare.close(); db.close(); });
+  db.addSpend('run_1', 'ord_1', 2593);
+  db.run('INSERT INTO spend(run_id,order_id,amount,ts) VALUES(?,?,?,?)', 'run_0', 'ord_0', 500, new Date(Date.now() - 8 * 86_400_000).toISOString());
+  const status = async (port: number) => (await (await fetch(`http://127.0.0.1:${port}/api/status`)).json()) as Record<string, unknown> & { clock: { simulated: boolean; now: string } };
+  const s = await status(capped.port);
+  assert.deepEqual([s.capPerOrder, s.capPerWeek, s.weekSpend, s.clock.simulated], [4000, 9000, 2593, false]);
+  assert.ok(Math.abs(Date.parse(s.clock.now) - Date.now()) < 5000);
+  const none = await status(bare.port);
+  assert.deepEqual([none.capPerOrder, none.capPerWeek], [null, null]);
+  const base = `http://127.0.0.1:${capped.port}`;
+  const write = await fetch(`${base}/api/status`, { method: 'POST', headers: { ...await pageHeaders(base), origin: base }, body: JSON.stringify({ capPerWeek: 99999 }) });
+  assert.equal(write.status, 404);
+  assert.equal((await status(capped.port)).capPerWeek, 9000);
+});
+
+test('under a simulated clock every time the dashboard sends is simulated, and stored stamps stay', async (t) => {
+  const db = new Db(':memory:'), bus = new Bus(db), shown = '2026-12-01T02:30:00.000Z';
+  const clock = { now: () => Date.parse(shown), sleep: async () => {}, at: () => Date.parse(shown) };
+  const server = await startDashboard({ db, bus, port: 0, publicDir: resolve('public'), clock });
+  const abort = new AbortController();
+  t.after(async () => { abort.abort(); await server.close(); db.close(); });
+  const base = `http://127.0.0.1:${server.port}`;
+  const get = async <T>(path: string) => (await (await fetch(base + path)).json()) as T;
+  db.createRun({ id: 'run_1', kind: 'followup', trigger: 'checkout' });
+  db.setRunState('run_1', 'completed');
+  const wall = new Date().toISOString();
+  // A follow-up gets no simulated start from the scheduler, so it reports a wall-clock one.
+  bus.publish('run_finished', { job: 'followup', tier: 'event', startedAt: wall, ms: 5, usedModel: false, outcome: 'done', signalsIn: 0, signalsOut: 0 }, 'run_1');
+  const status = await get<{ clock: unknown; runs: { started_at: string; ended_at: string }[] }>('/api/status');
+  assert.deepEqual(status.clock, { simulated: true, now: shown });
+  assert.deepEqual([status.runs[0]!.started_at, status.runs[0]!.ended_at], [shown, shown]);
+  assert.equal((await get<{ ts: string }[]>('/api/events'))[0]!.ts, shown);
+  assert.equal((await get<{ runs: { startedAt: string }[] }>('/api/timeline')).runs[0]!.startedAt, shown);
+  const reader = (await fetch(`${base}/api/stream`, { signal: abort.signal })).body!.getReader();
+  bus.publish('example');
+  let text = '';
+  while (!/example/.test(text)) { const { value, done } = await reader.read(); if (done) break; text += new TextDecoder().decode(value); }
+  assert.ok(text.includes(`"ts":"${shown}"`));
+  assert.ok(bus.recent().every((e) => e.ts >= wall) && db.getRun('run_1')!.started_at !== shown);
+});

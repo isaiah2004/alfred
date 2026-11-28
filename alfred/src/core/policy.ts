@@ -13,6 +13,9 @@ export interface Decision {
 }
 
 /** Live facts the policy engine reads. Supplied by the runtime, never by the model. */
+/** The weekly cap counts orders placed in this rolling wall-clock window. */
+export const SPEND_WINDOW_MS = 7 * 86_400_000;
+
 export interface PolicyContext {
   runId: string;
   runState: () => RunState | undefined;

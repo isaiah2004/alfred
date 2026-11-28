@@ -35,6 +35,8 @@ export class PacedClock implements Clock {
   private simMs: number;
   private speed: number;
   private mark = Date.now();
+  /** [wall ms, simulated ms] at the start and after every step, so a wall-clock stamp maps back. */
+  private steps: Array<[number, number]>;
   private gate: (nextMs: number, signal?: AbortSignal) => Promise<boolean>;
 
   /** `gate` resolves true if it held time still (a pause), so pacing restarts from then. */
@@ -42,10 +44,21 @@ export class PacedClock implements Clock {
     this.simMs = Date.parse(startIso);
     this.speed = speed;
     this.gate = gate;
+    this.steps = [[this.mark, this.simMs]];
   }
 
   now(): number {
     return this.simMs;
+  }
+
+  at(wallMs: number): number {
+    let low = 0;
+    for (let high = this.steps.length - 1; low < high;) {
+      const mid = Math.ceil((low + high) / 2);
+      if (this.steps[mid]![0] <= wallMs) low = mid;
+      else high = mid - 1;
+    }
+    return this.steps[low]![1];
   }
 
   async sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -56,6 +69,7 @@ export class PacedClock implements Clock {
     const paused = await this.gate(this.simMs + ms, signal);
     this.mark = paused ? Date.now() : this.mark + ms / this.speed;
     this.simMs += ms;
+    this.steps.push([Date.now(), this.simMs]);
   }
 }
 

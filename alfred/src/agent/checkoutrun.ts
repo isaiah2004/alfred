@@ -4,7 +4,7 @@ import type { Bus } from '../core/bus.ts';
 import type { Db, RunState } from '../core/db.ts';
 import { ToolError, asToolError } from '../core/errors.ts';
 import { IntentJournal } from '../core/journal.ts';
-import { PolicyEngine } from '../core/policy.ts';
+import { PolicyEngine, SPEND_WINDOW_MS } from '../core/policy.ts';
 import { ToolRunner } from '../core/runner.ts';
 import type { ApprovalTokens } from '../core/tokens.ts';
 import { ToolRegistry } from '../core/tools.ts';
@@ -17,7 +17,6 @@ import type { GatewayClient } from '../proc/gatewayclient.ts';
 import { createSessionActions, type SessionActions } from './checkout.ts';
 import { PriceBook, storeTools } from './storetools.ts';
 
-const WEEK_MS = 7 * 86_400_000;
 const RUN_DEADLINE_MS = 60_000;
 
 interface Lease { client: Pick<GatewayClient, 'call'>; valid(): boolean; release(): Promise<void> }
@@ -104,7 +103,7 @@ export function createCheckout({ supervisor, db, cfg, followUp }: CheckoutDeps):
         costBudgetUsd: cfg.costBudgetUsd,
         capPerOrder: cfg.capPerOrder,
         capPerWeek: cfg.capPerWeek,
-        weekSpend: () => db.spendSince(new Date(Date.now() - WEEK_MS).toISOString()),
+        weekSpend: () => db.spendSince(new Date(Date.now() - SPEND_WINDOW_MS).toISOString()),
         quarantined: () => false,
         // Verify only: the gateway consumes the token in the tick it sends the order.
         verifyApproval: (token, hints) => tokens.verify(token, { cartHash: hints.cartHash, total: hints.spendAmount }),
