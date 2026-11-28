@@ -67,7 +67,7 @@ export class ToolRunner {
       return { ok: false, error: err.toJSON() };
     }
 
-    const decision = await policy.evaluate(tool, name, rawArgs, policyCtx, opts.approvalToken);
+    const decision = await policy.evaluate(tool, name, rawArgs, policyCtx, opts.approvalToken, opts.signal);
     trace.write('policy', { tool: name, verdict: decision.verdict, rule: decision.rule, reason: decision.reason, tripwire: decision.tripwire });
     if (decision.tripwire) {
       bus.publish('tripwire', { kind: decision.tripwire, reason: decision.reason, tool: name }, policyCtx.runId);

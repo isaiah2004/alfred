@@ -53,7 +53,7 @@ export class PolicyEngine {
     this.limits = { ...DEFAULT_LIMITS, ...limits };
   }
 
-  async evaluate(tool: ToolSpec | undefined, name: string, rawArgs: unknown, ctx: PolicyContext, approvalToken?: string): Promise<Decision & { args?: unknown; hints?: PolicyHints }> {
+  async evaluate(tool: ToolSpec | undefined, name: string, rawArgs: unknown, ctx: PolicyContext, approvalToken?: string, signal?: AbortSignal): Promise<Decision & { args?: unknown; hints?: PolicyHints }> {
     if (!tool) return deny('registered_tools_only', `tool "${name}" is not registered`);
 
     const state = ctx.runState();
@@ -83,7 +83,7 @@ export class PolicyEngine {
 
     if (ctx.costUsd() >= ctx.costBudgetUsd) return deny('cost_budget', `model spend $${ctx.costUsd().toFixed(4)} reached budget $${ctx.costBudgetUsd}`, 'cost_budget');
 
-    const hints: PolicyHints = tool.hints ? await tool.hints(args) : {};
+    const hints: PolicyHints = tool.hints ? await tool.hints(args, signal) : {};
 
     for (const pid of hints.productIds ?? []) {
       if (ctx.quarantined(pid)) return deny('injection_quarantine', `product ${pid} is quarantined (suspected prompt injection in its listing)`);
@@ -97,7 +97,7 @@ export class PolicyEngine {
     if (!ctx.leaseValid()) return deny('lease', 'no valid supervisor lease: writes are disabled');
 
     // Caps cannot be checked on an unknown price, so the write fails closed.
-    if (hints.unpriced) return deny('unpriced_item', 'no price read from the store for something in this cart');
+    if (hints.unpriced) return deny('unpriced_item', `no price read from the store for something in this cart${hints.unpricedReason ? `: ${hints.unpricedReason}` : ''}`);
 
     if (hints.projectedCartTotal !== undefined) {
       if (hints.projectedCartTotal > ctx.capPerOrder * 2) {

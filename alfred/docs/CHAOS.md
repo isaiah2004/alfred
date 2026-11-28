@@ -1,8 +1,7 @@
 # Chaos tests
 
 Faults are injected between the gateway and a real mock Instamart, or by killing a real process; see
-`docs/specs/chaos-tests.md`. Run them with `node --test tests/chaos.test.ts`. A row marked **Bug** has a
-`todo` test: it runs and reports its failure without failing the suite. A row marked **Fixed** was a bug
+`docs/specs/chaos-tests.md`. Run them with `node --test tests/chaos.test.ts`. A row marked **Fixed** was a bug
 until the named change.
 
 A write that fails after its request may have left (`TIMEOUT`, `ABORTED`, `BUDGET_DEADLINE`, `UNAVAILABLE`,
@@ -14,11 +13,11 @@ policy refusals.
 |---|---|---|---|
 | 1. A store never answers a write | Run ends `failed_safe` within its deadline, nothing committed | As expected | a write the store never answers ends the run failed_safe at its deadline with nothing committed |
 | 1. Same, the write took effect | Intent `unknown` | **Fixed** (`core/runner.ts`): intent `unknown`, and reconcile accounts for the store's cart | a write cut off by the deadline is journaled unknown |
-| 1. A cart read hangs before a write | Run ends within its 1.5 s deadline | **Bug:** the read ignores the run signal and holds the run for its own 8 s timeout | a cart read that hangs before a write does not outlast the run deadline |
+| 1. A cart read hangs before a write | Run ends `failed_safe` within its 1.5 s deadline | **Fixed** (`agent/storetools.ts`): the read honours the run signal; the run ends within the deadline plus 1 s | a cart read that hangs before a write does not outlast the run deadline |
 | 2. HTTP 500 on a write | `failed_safe`, error named in the trace, intent `unknown` | As expected: `UNAVAILABLE` with the store's text, 3 attempts | a store answering http500 fails the run safe and the trace names the error |
 | 2. A body that is not JSON | `failed_safe`, error named in the trace, intent `unknown` | As expected: `UNAVAILABLE` with the parse error, 3 attempts | a store answering garbage fails the run safe and the trace names the error |
 | 2. An unreadable cart | Write not sent, `failed_safe` | As expected | an unreadable cart reply stops the write before it is sent |
-| 2. Same, the trace | Error named in the trace | **Bug:** only `unpriced_item` is recorded | the trace names the unreadable cart |
+| 2. Same, the trace | Error named in the trace | **Fixed** (`agent/storetools.ts`, `core/policy.ts`): the `unpriced_item` denial names the failed cart read | the trace names the unreadable cart |
 | 3. Gateway process killed mid-run | No further write, `failed_safe` or `killed` | As expected: `failed_safe`, `gateway unreachable` in the trace | a gateway that dies mid-run gets no further write through and the run ends failed_safe |
 | 3. Same, the write in flight | Intent `unknown` | **Fixed** (`core/runner.ts`, `proc/gatewayclient.ts`): intent `unknown` | the write in flight when the gateway died is journaled unknown |
 | 4. Worker killed mid-write | Intent `unknown`, lease revoked | As expected: `NO_LEASE` for the dead run's capability | a worker that crashes mid-write leaves the intent unknown and its lease revoked |

@@ -21,6 +21,8 @@ export interface PolicyHints {
   cartHash?: string;
   /** True if something in the cart has no price read from the store. */
   unpriced?: boolean;
+  /** Why no price could be read, when a store read failed. */
+  unpricedReason?: string;
   /** True if the call would reach a real (non-mock) system. */
   live?: boolean;
 }
@@ -37,7 +39,8 @@ export interface ToolSpec<A = any, R = any> {
   idempotent?: boolean;
   /** Dependency name for the circuit breaker (e.g. "instamart"). */
   dependency?: string;
-  hints?: (args: A) => PolicyHints | Promise<PolicyHints>;
+  /** `signal` is the run's: a read behind a hint must stop when the run does. */
+  hints?: (args: A, signal?: AbortSignal) => PolicyHints | Promise<PolicyHints>;
   execute: (args: A, ctx: ToolCtx) => Promise<R>;
   /**
    * For writes: read the real state back and confirm the effect landed.

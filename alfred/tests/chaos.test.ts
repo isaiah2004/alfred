@@ -108,13 +108,15 @@ test('a write the store never answers ends the run failed_safe at its deadline w
   });
 });
 
-test('a cart read that hangs before a write does not outlast the run deadline', {
-  todo: 'agent/storetools.ts hints read the cart under AbortSignal.timeout(8000), not the run signal',
-  timeout: 30_000,
-}, async (t) => {
+test('a cart read that hangs before a write does not outlast the run deadline', { timeout: 30_000 }, async (t) => {
   const w = await boot(t, (tool) => (tool === 'get_cart' ? 'hang' : undefined));
-  const { done } = await churn(w.sup, { budget: budget(1500) });
-  await withTimeout(4000, undefined, () => done);
+  const { runId, done } = await churn(w.sup, { budget: budget(1500) });
+  const result = await withTimeout(4000, undefined, () => done);
+  assert.equal(result.state, 'failed_safe');
+  assert.match(result.reason, /BUDGET_DEADLINE/);
+  assert.ok(runMs(w.records(runId)) < 1500 + 1000);
+  assert.equal(w.calls.update_cart, undefined);
+  w.verified(runId);
 });
 
 for (const [fault, named] of [['http500', /store exploded/], ['garbage', /not valid JSON/]] as const) {
@@ -138,9 +140,7 @@ test('an unreadable cart reply stops the write before it is sent', { timeout: 30
   const { runId, done } = await churn(w.sup);
   assert.equal((await done).state, 'failed_safe');
   assert.equal(w.calls.update_cart, undefined);
-  await t.test('the trace names the unreadable cart', {
-    todo: 'agent/storetools.ts hints swallow the read error, so the trace only says `unpriced_item`',
-  }, () => assert.match(JSON.stringify(w.records(runId)), /malformed cart/));
+  await t.test('the trace names the unreadable cart', () => assert.match(JSON.stringify(w.records(runId)), /malformed cart/));
 });
 
 test('a gateway that dies mid-run gets no further write through and the run ends failed_safe', { timeout: 30_000 }, async (t) => {
