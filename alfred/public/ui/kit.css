@@ -1,5 +1,6 @@
 /* Shared customer components (with kit.js): grain, hero, raised buttons, stats, ring, tiles, bottom bar, checklist. */
 .icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.chip .icon { width: 12px; height: 12px; stroke-width: 2.6; }
 
 /* Grain: fine noise and a soft top-left sheen over a gradient surface. `--grain` sets its strength. */
 .grain { position: relative; isolation: isolate; overflow: hidden; }
@@ -32,7 +33,7 @@
 .raise.glass:active { transform: none; }
 
 /* Stat chips: three translucent cells joined by hairlines. */
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin-top: 16px; border-radius: 16px; overflow: hidden; background: rgb(255 255 255 / 10%); }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin-top: 16px; border-radius: 16px; overflow: hidden; background: rgb(255 255 255 / 10%); }
 .stats > div { min-width: 0; padding: 10px; background: rgb(255 255 255 / 6%); }
 .stats span { display: flex; align-items: center; gap: 5px; font: 500 11.5px/16px var(--f-body); color: rgb(255 255 255 / 70%); white-space: nowrap; }
 .stats .icon { width: 13px; height: 13px; }
@@ -40,7 +41,7 @@
 
 /* Progress ring with a figure in the middle. */
 .ring { position: relative; display: grid; place-items: center; flex: none; width: 64px; height: 64px; }
-.ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.ring > svg:not(.icon) { position: absolute; inset: 0; transform: rotate(-90deg); }
 .ring circle { fill: none; stroke-width: 6; }
 .ring .track { stroke: rgb(255 255 255 / 12%); }
 .ring .fill { stroke: var(--green); stroke-linecap: round; transition: stroke-dashoffset 400ms; }
