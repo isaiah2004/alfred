@@ -1,5 +1,84 @@
-// The job registry: a feature adds its job here by name.
+// The job registry: every job the worker can run, by name, with the local dependencies it needs
+// built from the run's params and the worker's JobEnv. Stores are reached only through `rt.call`.
+import { z } from 'zod';
+import type { Db } from '../core/db.ts';
+import { ToolError } from '../core/errors.ts';
+import type { SignalStore } from '../domain/checkin.ts';
+import { weekStartAfter } from '../domain/schedule.ts';
+import { Session, WishItem } from '../domain/schemas.ts';
+import { Signal } from '../domain/signals.ts';
+import { WEEK_STAGES } from '../domain/week.ts';
+import { WEEK_PARSERS, loadWeekInputs } from './inputs.ts';
 import { cartchurn } from './jobs/cartchurn.ts';
-import type { Job } from './runtime.ts';
+import { checkinJob } from './jobs/checkin.ts';
+import { dealWatch } from './jobs/dealwatch.ts';
+import { followUp } from './jobs/followup.ts';
+import { pantryTick } from './jobs/pantrytick.ts';
+import { readRows, runNow, sync, type ScriptDeps } from './jobs/sync.ts';
+import { weeklyJob } from './jobs/weekly.ts';
+import type { AgentRuntime, Job, JobEnv, JobResult } from './runtime.ts';
 
-export const jobs: Record<string, Job> = { cartchurn };
+const FOLLOWUP_POLLS = 20;
+const FOLLOWUP_INTERVAL_MS = 30_000;
+
+/** Signal rows as the jobs see them. A row that no longer parses is left out, never guessed at. */
+export function signalStore(db: Db): SignalStore {
+  const parse = (rows: unknown[]) => rows.flatMap((row) => Signal.safeParse(row).data ?? []);
+  return { unhandled: () => parse(db.unhandledSignals()), queued: () => parse(db.queuedSignals()), mark: (id, by) => db.markSignal(id, by) };
+}
+
+/** A script job, counting the new signals it writes. */
+function script(run: (rt: AgentRuntime, deps: ScriptDeps) => Promise<JobResult>): Job {
+  return async (rt, { db, dataDir }) => {
+    let signalsOut = 0;
+    const sink: ScriptDeps['sink'] = {
+      addSignal: (s) => { const added = db.addSignal(s); if (added) signalsOut++; return added; },
+      getControl: (key) => db.getControl(key),
+      setControl: (key, value) => db.setControl(key, value),
+    };
+    return { ...(await run(rt, { sink, dataDir })), signalsOut };
+  };
+}
+
+const sessions = (env: JobEnv) => ({ save: (session: Session) => env.db.saveSession(session) });
+
+async function checkin(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
+  const signals = signalStore(env.db);
+  const signalsIn = signals.unhandled().length;
+  // The job's own budget stops it cleanly, with a trace step, before the runtime's hard stop.
+  const result = await checkinJob({ now: runNow(rt), signals, sink: sessions(env), caps: env.caps, memory: {},
+    deadlineMs: rt.budget?.deadlineMs, maxToolCalls: rt.budget?.toolCalls })(rt);
+  return { ...result, signalsIn, ...(signalsIn ? {} : { outcome: 'nothing_new' as const }) };
+}
+
+async function weekly(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
+  const signals = signalStore(env.db);
+  const signalsIn = signals.queued().length;
+  const result = await weeklyJob(rt, { weekStart: weekStartAfter(runNow(rt)), loadInputs: (ws) => loadWeekInputs(env.dataDir, ws, WEEK_PARSERS),
+    stages: WEEK_STAGES, sink: sessions(env), caps: env.caps, memory: {}, signals });
+  return { ...result, signalsIn };
+}
+
+async function followup(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
+  const id = z.string().min(1).safeParse(rt.params.sessionId);
+  if (!id.success) throw new ToolError('INVALID_ARGS', 'params.sessionId is required');
+  const stored = env.db.getSession(id.data);
+  if (!stored) throw new ToolError('NOT_FOUND', `no session ${id.data}`);
+  const orders = await followUp(rt, Session.parse(stored).results, { maxPolls: FOLLOWUP_POLLS, intervalMs: FOLLOWUP_INTERVAL_MS });
+  return { state: 'completed', reason: orders.map((o) => `${o.storeId} ${o.orderId}: ${o.final}`).join('; ') || 'no submitted orders' };
+}
+
+async function dealwatch(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
+  const { hits } = await dealWatch(rt, readRows(env.dataDir, 'week/wishlist.json', WishItem));
+  return { state: 'completed', reason: `${hits.filter((h) => h.targetMet).length} of ${hits.length} wishlist deals at target` };
+}
+
+export const jobs: Record<string, Job> = {
+  sync: script(sync),
+  'pantry.tick': script(pantryTick),
+  checkin,
+  weekly,
+  followup,
+  dealwatch,
+  cartchurn,
+};

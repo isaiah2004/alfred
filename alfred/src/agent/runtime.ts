@@ -1,4 +1,5 @@
 // What a job runs inside: one runner for every side effect, one trace, one abort signal.
+import { z } from 'zod';
 import { Bus } from '../core/bus.ts';
 import { Db, type RunState } from '../core/db.ts';
 import { ToolError, asToolError } from '../core/errors.ts';
@@ -22,13 +23,32 @@ export interface WorkerStart {
   capability: string;
   leaseExpiresAt: number;
   stores: StoreConfig[];
-  cfg: { dbPath: string; tracesDir: string; live: boolean; capPerOrder: number; capPerWeek: number; costBudgetUsd: number };
+  cfg: { dbPath: string; dataDir: string; tracesDir: string; live: boolean; capPerOrder: number; capPerWeek: number; costBudgetUsd: number };
 }
 
 export type WorkerCommand = WorkerStart | { type: 'lease'; expiresAt: number } | { type: 'abort'; reason: string };
 
-export interface JobResult { state: RunState; reason: string }
-export type Job = (rt: AgentRuntime) => Promise<JobResult>;
+/** What a run may use; the scheduler passes its JobDef budget as `params.budget`. */
+export const Budget = z.object({ deadlineMs: z.number().positive(), toolCalls: z.number().int().nonnegative(), tokens: z.number().nonnegative() });
+export type Budget = z.infer<typeof Budget>;
+
+/** Local state a job may use besides `rt`: never a store, which is reached only through `rt.call`. */
+export interface JobEnv {
+  /** Opened on the agent database for local tables only: signals, sessions, control. */
+  db: Db;
+  dataDir: string;
+  caps: { perStore: number; combo: number; budget: number };
+}
+
+export interface JobResult {
+  state: RunState;
+  reason: string;
+  usedModel?: boolean;
+  signalsIn?: number;
+  signalsOut?: number;
+  outcome?: 'nothing_new';
+}
+export type Job = (rt: AgentRuntime, env: JobEnv) => Promise<JobResult>;
 
 export class AgentRuntime {
   readonly runId: string;
@@ -38,6 +58,9 @@ export class AgentRuntime {
   /** Product ids a job has flagged as unsafe; policy refuses any write naming one. */
   readonly quarantine = new Set<string>();
   leaseExpiresAt: number;
+  /** The run's budget, if it has one. An invalid `params.budget` fails the run before the job starts. */
+  readonly budget?: Budget;
+  private budgetInvalid: boolean;
   private start: WorkerStart;
   private abort = new AbortController();
   private db: Db;
@@ -51,6 +74,9 @@ export class AgentRuntime {
     this.params = start.params;
     this.stores = start.stores;
     this.leaseExpiresAt = start.leaseExpiresAt;
+    const budget = start.params.budget === undefined ? undefined : Budget.safeParse(start.params.budget);
+    this.budget = budget?.data;
+    this.budgetInvalid = budget?.success === false;
     const db = (this.db = new Db(cfg.dbPath));
     const bus = new Bus(db);
     this.trace = new TraceWriter(cfg.tracesDir, runId, bus);
@@ -73,6 +99,8 @@ export class AgentRuntime {
         quarantined: (productId) => this.quarantine.has(productId),
         verifyApproval: () => ({ ok: false, reason: 'a worker cannot authorise a payment' }),
         live: cfg.live,
+        // A bad budget allows no calls at all: the limit fails closed.
+        toolBudget: this.budgetInvalid ? 0 : this.budget?.toolCalls,
       },
     });
   }
@@ -96,21 +124,39 @@ export class AgentRuntime {
     this.abort.abort(new ToolError('ABORTED', reason));
   }
 
-  /** Runs one job to a final state. After a stop, the state belongs to the supervisor. */
-  async execute(job: Job | undefined): Promise<void> {
+  /**
+   * Runs one job to a final state, inside its budget: past the deadline the job is aborted and the
+   * run fails safe. After a kill, the state belongs to the supervisor.
+   */
+  async execute(job: Job | undefined, env: JobEnv): Promise<JobResult> {
     const { job: name, trigger, params } = this.start;
     this.trace.write('run_start', { job: name, trigger, params });
     let result: JobResult;
+    let deadline: NodeJS.Timeout | undefined;
     try {
       if (!job) throw new ToolError('NOT_FOUND', `unknown job ${name}`);
-      result = await job(this);
+      if (this.budgetInvalid) throw new ToolError('INVALID_ARGS', 'params.budget is not a valid budget');
+      const budget = this.budget;
+      if (budget) {
+        this.step('budget', { ...budget });
+        deadline = setTimeout(() => this.abort.abort(new ToolError('BUDGET_DEADLINE', `budget deadline of ${budget.deadlineMs} ms passed`)), budget.deadlineMs);
+      }
+      result = await job(this, env);
     } catch (e) {
       result = { state: 'failed_safe', reason: asToolError(e).message };
+    } finally {
+      clearTimeout(deadline);
     }
-    const killed = this.signal.aborted || this.db.getControl('kill_all') === 'on' || this.db.getRun(this.runId)?.state === 'killed';
+    const why = this.signal.aborted ? asToolError(this.signal.reason) : undefined;
+    const overDeadline = why?.code === 'BUDGET_DEADLINE';
+    const killed = (this.signal.aborted && !overDeadline) || this.db.getControl('kill_all') === 'on' || this.db.getRun(this.runId)?.state === 'killed';
     if (killed) result = { state: 'killed', reason: 'stopped by the kill switch' };
-    else this.db.setRunState(this.runId, result.state, result.reason);
+    else {
+      if (overDeadline) result = { ...result, state: 'failed_safe', reason: `BUDGET_DEADLINE: ${why.message}` };
+      this.db.setRunState(this.runId, result.state, result.reason);
+    }
     this.trace.write('run_end', { ...result });
     this.db.close();
+    return result;
   }
 }

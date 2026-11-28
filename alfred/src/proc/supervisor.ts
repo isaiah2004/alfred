@@ -23,7 +23,7 @@ import { monotonicMs } from './clock.ts';
 import { scrubbedEnv } from './env.ts';
 import { GatewayClient } from './gatewayclient.ts';
 import type { GatewayCommand, GatewayEvent, WriteRecord } from './gateway.ts';
-import type { WorkerEvent } from './worker.ts';
+import type { RunSummary, WorkerEvent } from './worker.ts';
 
 const CONTROL_POLL_MS = 250;
 const GATEWAY_REPLY_MS = 1000;
@@ -33,7 +33,10 @@ const GATEWAY_EXIT_MS = 2000;
 
 export interface RunResult { runId: string; state: RunState; reason: string }
 export interface KillReport { runId: string; trigger: string; startedAt: number; stopMs: number; hardKilled: boolean; tokensRevoked: number; unknownIntents: number }
-interface Worker { child: ChildProcess; capability: string; exited: Promise<void>; done: Promise<RunResult> }
+interface Worker {
+  child: ChildProcess; capability: string; exited: Promise<void>; done: Promise<RunResult>;
+  job: string; startedAt: string; startedMs: number; summary?: RunSummary;
+}
 
 function forkModule(module: string, env: NodeJS.ProcessEnv): ChildProcess {
   // Its own process group on POSIX, so the whole tree can be killed at once.
@@ -134,9 +137,13 @@ export class Supervisor {
     const capability = randomBytes(24).toString('hex');
     const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
     const done = exited.then(() => this.finish(runId));
-    this.workers.set(runId, { child, capability, exited, done });
+    // Summaries are in simulated time: a scheduled run starts at its `params.now`.
+    const startedAt = typeof params.now === 'string' && !Number.isNaN(Date.parse(params.now)) ? params.now : new Date().toISOString();
+    const worker: Worker = { child, capability, exited, done, job, startedAt, startedMs: Date.now() };
+    this.workers.set(runId, worker);
     child.on('message', async (m: WorkerEvent | { kind: 'bus'; event: BusEvent }) => {
       if (m.kind === 'bus') this.bus.relay(m.event);
+      else if (m.kind === 'summary') worker.summary = m.summary;
       else if (m.kind === 'heartbeat') {
         const expiresAt = await this.renew(runId);
         if (expiresAt) post(child, { type: 'lease', expiresAt });
@@ -146,7 +153,7 @@ export class Supervisor {
     if (leaseExpiresAt) {
       post(child, {
         type: 'start', runId, job, trigger, params, capability, leaseExpiresAt, gatewayUrl: this.gatewayUrl, stores: this.stores,
-        cfg: { dbPath, tracesDir, live, capPerOrder, capPerWeek, costBudgetUsd },
+        cfg: { dbPath, dataDir: this.cfg.dataDir, tracesDir, live, capPerOrder, capPerWeek, costBudgetUsd },
       });
       this.bus.publish('run_started', { job, trigger }, runId);
     } else if (this.db.getRun(runId)?.state === 'running' && this.db.getControl('kill_all') !== 'on') {
@@ -247,8 +254,19 @@ export class Supervisor {
     }
     await this.ask({ type: 'revoke', reqId: newId('req'), target: runId }).catch(() => { /* a dead gateway holds no lease */ });
     const run = this.db.getRun(runId)!;
+    this.publishFinished(runId, run.state);
     this.workers.delete(runId);
     return { runId, state: run.state, reason: run.reason ?? '' };
+  }
+
+  /** One summary per run, for the timeline. A worker that never reported counts as no signals and no model. */
+  private publishFinished(runId: string, state: RunState): void {
+    const w = this.workers.get(runId)!;
+    const { tier = null, usedModel = false, signalsIn = 0, signalsOut = 0, outcome = 'done' } = w.summary ?? {};
+    this.bus.publish('run_finished', {
+      job: w.job, tier, startedAt: w.startedAt, ms: Date.now() - w.startedMs, usedModel, signalsIn, signalsOut,
+      outcome: state === 'killed' ? 'killed' : state === 'failed_safe' || state === 'blocked_by_policy' ? 'failed' : outcome,
+    }, runId);
   }
 
   /** Picks up kills asked for through the database: the dashboard button and `alfred kill`. */
