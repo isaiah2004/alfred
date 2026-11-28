@@ -1,18 +1,21 @@
-export type ToolErrorCode =
-  | 'TIMEOUT'
-  | 'UNAVAILABLE'
-  | 'CIRCUIT_OPEN'
-  | 'OUT_OF_STOCK'
-  | 'PRICE_CHANGED'
-  | 'NOT_FOUND'
-  | 'INVALID_ARGS'
-  | 'POLICY_DENIED'
-  | 'NEEDS_APPROVAL'
-  | 'NO_LEASE'
-  | 'ABORTED'
-  | 'TOKEN_INVALID'
-  | 'CAP_EXCEEDED'
-  | 'INTERNAL';
+export const TOOL_ERROR_CODES = [
+  'TIMEOUT',
+  'UNAVAILABLE',
+  'CIRCUIT_OPEN',
+  'OUT_OF_STOCK',
+  'PRICE_CHANGED',
+  'NOT_FOUND',
+  'INVALID_ARGS',
+  'POLICY_DENIED',
+  'NEEDS_APPROVAL',
+  'NO_LEASE',
+  'ABORTED',
+  'TOKEN_INVALID',
+  'CAP_EXCEEDED',
+  'INTERNAL',
+] as const;
+
+export type ToolErrorCode = (typeof TOOL_ERROR_CODES)[number];
 
 const RETRYABLE: ToolErrorCode[] = ['TIMEOUT', 'UNAVAILABLE'];
 
@@ -38,7 +41,7 @@ export function asToolError(e: unknown): ToolError {
     const code = (e as { code: string }).code as ToolErrorCode;
     const msg = (e as { message?: string }).message ?? code;
     const details = ((e as { details?: Record<string, unknown> }).details) ?? {};
-    if (['TIMEOUT', 'UNAVAILABLE', 'CIRCUIT_OPEN', 'OUT_OF_STOCK', 'PRICE_CHANGED', 'NOT_FOUND', 'INVALID_ARGS', 'POLICY_DENIED', 'NEEDS_APPROVAL', 'NO_LEASE', 'ABORTED', 'TOKEN_INVALID', 'CAP_EXCEEDED', 'INTERNAL'].includes(code)) {
+    if ((TOOL_ERROR_CODES as readonly string[]).includes(code)) {
       return new ToolError(code, msg, details);
     }
   }

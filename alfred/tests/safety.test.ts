@@ -98,6 +98,12 @@ test('unregistered tools and shell-like tools are refused', async () => {
   assert.throws(() => new ToolRegistry().register({ name: 'shell_exec', kind: 'read', description: '', args: z.object({}), execute: async () => 1 }));
 });
 
+test('registering the same tool name twice throws', () => {
+  const t = { name: 'get_cart', kind: 'read' as const, description: '', args: z.object({}), execute: async () => 1 };
+  const reg = new ToolRegistry().register(t);
+  assert.throws(() => reg.register(t), /already registered/);
+});
+
 test('write within caps passes, is journaled and read back', async () => {
   const s = setup();
   const r = await s.runner.call('cart_set_item', { productId: 'p1', qty: 2 }, { signal });

@@ -48,6 +48,7 @@ export class ToolRegistry {
   private tools = new Map<string, ToolSpec>();
   register(t: ToolSpec): this {
     if (/(^|_)(shell|exec|eval|spawn|bash|cmd)($|_)/i.test(t.name)) throw new Error(`refusing to register shell-like tool ${t.name}`);
+    if (this.tools.has(t.name)) throw new Error(`tool ${t.name} is already registered`);
     this.tools.set(t.name, t);
     return this;
   }
