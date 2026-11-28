@@ -106,10 +106,17 @@ const pick = (s, d, o) => change('Your pick was not saved', () => api.pick(s.id,
 const approve = (s) => change('Approval did not finish', () => api.approve(s.id, s.comboHash));
 
 // Turning Alfred off or on never waits behind another change. Off is the kill switch, unchanged.
+let switching = false;
 async function stopOrStart(what, request) {
+  if (switching) return; // a double tap sends one request, not two
+  switching = true;
   state.error = '';
-  await send(what, request);
-  await load();
+  try {
+    await send(what, request);
+    await load();
+  } finally {
+    switching = false;
+  }
 }
 const OFF = 'Turn Alfred off? He’ll stop right away and won’t order anything until you turn him back on.';
 const turnOff = () => confirm(OFF) && stopOrStart('Alfred didn’t turn off. Try again', api.kill);
