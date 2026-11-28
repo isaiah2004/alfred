@@ -6,6 +6,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
+import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
@@ -19,11 +20,13 @@ import type { StoreCart } from '../domain/schemas.ts';
 import { parseStores, type Capability, type StoreConfig } from '../domain/stores.ts';
 import { start as startDealsmart } from '../stores/dealsmart/server.ts';
 import { start as startInstamart } from '../stores/instamart/server.ts';
+import { monotonicMs } from './clock.ts';
 import { toStoreCart, unwrap, upstreamError } from './storereply.ts';
 
 const MOCK_DEV_TOKEN = 'mock-local-dev-token';
 const UPSTREAM_TIMEOUT_MS = 8000;
 const MAX_BODY_BYTES = 256_000;
+const DRAIN_MS = 1500;
 
 export interface GatewayOptions {
   storesPath: string;
@@ -33,11 +36,24 @@ export interface GatewayOptions {
   approvalSecret: Buffer;
   /** Tests start a fake store with this in place of the built-in mocks. */
   startMock?: StartMock;
+  /** Called when a write is accepted and again when it finishes. */
+  onWrite?: (record: WriteRecord) => void;
   now?: () => number;
 }
 
-/** One write or checkout the gateway let through. */
-export interface WriteRecord { id: number; runId: string; tool: string; acceptedAt: number; finishedAt?: number; ok?: boolean }
+/** IPC between the supervisor and the gateway process. */
+export type GatewayCommand =
+  | { type: 'init'; approvalSecret: string; options: Pick<GatewayOptions, 'storesPath' | 'dbPath' | 'varDir' | 'live'> }
+  | { type: 'grant'; reqId: string; runId: string; capability: string }
+  | { type: 'revoke'; reqId: string; target: string };
+export type GatewayEvent =
+  | { kind: 'ready'; port: number }
+  | { kind: 'failed'; message: string }
+  | { kind: 'ack'; reqId: string }
+  | { kind: 'write'; record: WriteRecord };
+
+/** One write or checkout the gateway let through. Times are `monotonicMs()`. */
+export interface WriteRecord { id: number; runId: string; tool: string; acceptedMs: number; finishedMs?: number; ok?: boolean }
 
 interface Lease { capability: string; expiresAt: number; abort: AbortController; clients: Map<string, Promise<Client>> }
 interface Upstream { config: StoreConfig; url?: string; token?: string }
@@ -52,11 +68,14 @@ const MOCK_STORES: Record<string, StartMock> = {
 
 const CallBody = z.object({ tool: z.string(), args: z.record(z.string(), z.unknown()), approvalToken: z.string().optional() });
 
+const newLease = (capability: string): Lease => ({ capability, expiresAt: 0, abort: new AbortController(), clients: new Map() });
+
 /** Forwards a call only for a leased run; writes and checkouts face further checks in the same tick. */
 export class Gateway {
   readonly writes: WriteRecord[] = [];
   port = 0;
   private leases = new Map<string, Lease>();
+  private allRevoked = false;
   private upstreams = new Map<string, Upstream>();
   private mocks: MockStore[] = [];
   private db: Db;
@@ -105,9 +124,14 @@ export class Gateway {
     this.port = (this.server.address() as AddressInfo).port;
   }
 
-  /** Grants or renews a run's lease. A revoked run never gets one again. */
+  /**
+   * Grants or renews a run's lease. A revoked run never gets one again, and after a revoke of
+   * 'all' no run does until a person turns `kill_all` off.
+   */
   grant(runId: string, capability: string): void {
-    const lease = this.leases.get(runId) ?? { capability, expiresAt: 0, abort: new AbortController(), clients: new Map() };
+    if (this.allRevoked && this.db.getControl('kill_all') !== 'off') return;
+    this.allRevoked = false;
+    const lease = this.leases.get(runId) ?? newLease(capability);
     if (lease.abort.signal.aborted) return;
     lease.expiresAt = (this.o.now ?? Date.now)() + LEASE_MS;
     this.leases.set(runId, lease);
@@ -115,7 +139,8 @@ export class Gateway {
 
   /** Ends a run's lease (or every lease) and aborts its in-flight store requests at once. */
   revoke(target: string): void {
-    if (target !== 'all' && !this.leases.has(target)) this.grant(target, '');
+    if (target === 'all') this.allRevoked = true;
+    else if (!this.leases.has(target)) this.leases.set(target, newLease(''));
     for (const [runId, lease] of this.leases) {
       if (target === 'all' || runId === target) lease.abort.abort();
     }
@@ -188,8 +213,9 @@ export class Gateway {
       const check = this.tokens.verify(approvalToken, { cartHash: cart.hash, total: cart.total });
       if (!check.ok || !this.tokens.consume(check.id!)) throw new ToolError('TOKEN_INVALID', check.ok ? 'token already used' : check.reason);
     }
-    const record: WriteRecord = { id: this.writes.length + 1, runId, tool, acceptedAt: (this.o.now ?? Date.now)() };
+    const record: WriteRecord = { id: this.writes.length + 1, runId, tool, acceptedMs: monotonicMs() };
     this.writes.push(record);
+    this.o.onWrite?.(record);
     try {
       const result = await send(spec.tool, args);
       record.ok = true;
@@ -198,7 +224,8 @@ export class Gateway {
       record.ok = false;
       throw e;
     } finally {
-      record.finishedAt = (this.o.now ?? Date.now)();
+      record.finishedMs = monotonicMs();
+      this.o.onWrite?.(record);
     }
   }
 
@@ -222,3 +249,32 @@ export class Gateway {
     return client;
   }
 }
+
+/** Process entrypoint: the supervisor drives the gateway over IPC. */
+function serve(): void {
+  const send = (event: GatewayEvent) => { if (process.connected) process.send?.(event); };
+  let gateway: Gateway | undefined;
+  process.on('SIGINT', () => { /* the supervisor decides when to stop, and needs the gateway to revoke leases */ });
+  process.on('disconnect', () => {
+    // Close and let the process drain, as the worker does; the timer is the fallback.
+    setTimeout(() => process.exit(0), DRAIN_MS).unref();
+    void gateway?.close();
+  });
+  process.on('message', async (m: GatewayCommand) => {
+    if (m.type === 'init') {
+      try {
+        gateway = new Gateway({ ...m.options, approvalSecret: Buffer.from(m.approvalSecret, 'hex'), onWrite: (record) => send({ kind: 'write', record }) });
+        await gateway.start();
+        send({ kind: 'ready', port: gateway.port });
+      } catch (e) {
+        send({ kind: 'failed', message: asToolError(e).message });
+      }
+      return;
+    }
+    if (m.type === 'grant') gateway?.grant(m.runId, m.capability);
+    else gateway?.revoke(m.target);
+    send({ kind: 'ack', reqId: m.reqId });
+  });
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) serve();

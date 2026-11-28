@@ -96,6 +96,20 @@ test('revoking a lease aborts the in-flight store call and stays revoked', { tim
   await assert.rejects(client.call('instamart.get_cart', {}, signal), code('NO_LEASE'));
 });
 
+test('after a revoke of all, a late grant creates no lease until kill_all is turned off', async (t) => {
+  const { client, url, gw, db } = await setup(t);
+  const late = new GatewayClient(url, 'run2', 'cap2');
+  db.setControl('kill_all', 'on');
+  gw.revoke('all');
+  gw.grant('run2', 'cap2');
+  await assert.rejects(late.call('instamart.get_cart', {}, signal), code('NO_LEASE'));
+  db.setControl('kill_all', 'off');
+  gw.grant('run1', 'cap1');
+  gw.grant('run2', 'cap2');
+  await late.call('instamart.get_cart', {}, signal);
+  await assert.rejects(client.call('instamart.get_cart', {}, signal), code('NO_LEASE'));
+});
+
 test('a write for a killed run or under kill-all is refused while reads still work', async (t) => {
   const { client, db, gw } = await setup(t);
   db.setControl('kill_all', 'on');
