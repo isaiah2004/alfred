@@ -1,0 +1,26 @@
+// End-to-end proof of the simulated week: runs it through the real processes and checks the story.
+// Slow (about 370 worker forks), so it lives here instead of `npm test`.
+//   npm run demo:check
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runDemo } from '../src/commands/demo.ts';
+
+const varDir = mkdtempSync(join(tmpdir(), 'alfred-demo-check-'));
+try {
+  const r = await runDemo({ speed: 1e9, varDir });
+  assert.deepEqual(r.problems, []);
+  assert.ok(r.runs.sync! >= 300, `sync runs: ${r.runs.sync}`);
+  assert.ok(r.runs.checkin! >= 14, `check-ins: ${r.runs.checkin}`);
+  assert.ok(r.nothingNew > r.runs.checkin! / 2, `nothing_new: ${r.nothingNew}`);
+  assert.equal(r.midweek.filter((m) => m.productIds.includes('D2015') && m.ordered).length, 1);
+  assert.deepEqual(r.orders.sunday, { instamart: 1, dealsmart: 1 });
+  assert.equal(r.queued.calendar_changed, 1);
+  assert.ok(r.folded >= 1);
+  assert.equal(r.traces.broken, 0);
+  assert.ok(r.traces.total > 300);
+  console.log('demo:check: the simulated week told the whole story');
+} finally {
+  rmSync(varDir, { recursive: true, force: true });
+}

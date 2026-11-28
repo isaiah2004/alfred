@@ -46,13 +46,14 @@ in `scheduler.md` ("Simulated week") happened.
   injected), hands it to the dashboard and returns it, so `alfred start` and the demo approve through it.
 
 ## Owned files
-`commands/demo.ts`, `tests/demo.test.ts`, `data/week/pantry.json`, this spec; the one-line changes above.
+`commands/demo.ts`, `tests/demo.test.ts`, `scripts/demo-check.ts`, `data/week/pantry.json`, this spec; the one-line changes above.
 
 ## Tests
-`tests/demo.test.ts` runs `runDemo` at a very high speed in a temp dir and asserts: at least 300 sync runs,
+`tests/demo.test.ts` checks the paced clock. `npm run demo:check` (`scripts/demo-check.ts`, kept out of
+`npm test` for its length) runs `runDemo` at a very high speed in a temp dir and asserts: at least 300 sync runs,
 14 or more check-ins with most `nothing_new`, exactly one mid-week session for `D2015`, one order per store
 for the first Sunday, the calendar change queued then folded, every trace verified, no problems. It takes
-as long as the week's ~360 worker forks, the slowest test in the suite.
+as long as the week's ~360 worker forks (2–4 minutes).
 
 ## Out of scope
 A model in the loop (no gateway model port yet), approving the second Sunday, real stores.

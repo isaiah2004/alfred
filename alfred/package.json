@@ -14,6 +14,7 @@
   "scripts": {
     "alfred": "node --disable-warning=ExperimentalWarning src/cli.ts",
     "demo": "node --disable-warning=ExperimentalWarning src/cli.ts demo",
+    "demo:check": "node --disable-warning=ExperimentalWarning scripts/demo-check.ts",
     "serve": "node --disable-warning=ExperimentalWarning src/cli.ts serve",
     "replay": "node --disable-warning=ExperimentalWarning src/cli.ts replay",
     "verify": "node --disable-warning=ExperimentalWarning src/cli.ts verify",
