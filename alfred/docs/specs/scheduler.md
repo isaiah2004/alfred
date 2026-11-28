@@ -37,8 +37,12 @@ rule `script_read_only`.
   `startRun(job, params, trigger): Promise<{ runId, done }>` is the shape of `Supervisor.startRun`; `publish` is
   `bus.publish`. Every simulated minute it starts each due job with `startRun(name, { now, budget }, 'schedule')`
   (`now` is that minute), at most one run per job at a time. While `kill_all` is on it starts nothing and publishes
-  one `scheduler_paused` event; it resumes when the flag clears. Last-run times live in `control` as
-  `last_run:<job>`, written once a start succeeds. A failed start publishes `run_start_failed` and is tried again
+  one `scheduler_paused` event; it resumes when the flag clears, setting the `scheduler` control back to `on` and
+  publishing one `scheduler_resumed`. Clearing the kill from the dashboard or `alfred kill --clear` also resets that
+  control. Last-run times live in `control` as `last_run:<job>`, written once a scheduled start succeeds; an
+  escalated check-in never writes it, so it cannot use up a slot. An `every` of 0 or less, or an empty `daily`,
+  makes the constructor throw `INVALID_ARGS`. `alfred start` runs the supervisor, the dashboard and the scheduler
+  on `realClock`; Ctrl-C stops all three. A failed start publishes `run_start_failed` and is tried again
   the next minute; a failed tick publishes `scheduler_error`.
 - **Escalation:** a new signal with `urgent: true` calls `requestCheckin`, which starts `checkin` with trigger
   `escalation`. Debounce: at most one extra check-in per 2 simulated hours (`control` key `last_escalation`). A

@@ -177,3 +177,44 @@ test('start ticks on each due simulated minute until stop', async (t) => {
   await scheduler.stop();
   assert.deepEqual(times.slice(0, 3), [MONDAY, '2026-11-29T19:00:00.000Z', '2026-11-29T19:30:00.000Z']);
 });
+
+test('an escalated check-in does not use up a scheduled check-in slot it ran over', async (t) => {
+  const h = harness(t);
+  const run = deferred();
+  h.fake.done = run.promise;
+  await h.at(479);
+  // The 08:00 slot passes while the kill switch is on, and a request waits for it to clear.
+  h.db.setControl('kill_all', 'on');
+  await h.at(480);
+  await h.scheduler.requestCheckin('deal ending');
+  h.db.setControl('kill_all', 'off');
+  await h.at(485);
+  assert.equal(h.db.getControl('last_run:checkin'), undefined);
+  run.resolve();
+  await yieldNow();
+  await h.at(487);
+  assert.deepEqual(h.runs.filter((r) => r.job === 'checkin').map((r) => [r.trigger, r.params.now]),
+    [['escalation', '2026-11-30T02:35:00.000Z'], ['schedule', '2026-11-30T02:37:00.000Z']]);
+});
+
+test('a cadence of zero minutes or with no daily slot is refused', () => {
+  const build = (cadence: Cadence) => new Scheduler({ startRun: async () => ({ runId: 'r', done: Promise.resolve() }), db: new Db(':memory:'), clock: manualClock(0),
+    defs: [{ name: 'bad', tier: 'script', cadence, budget: { deadlineMs: 1, toolCalls: 0, tokens: 0 } }], publish: () => {} });
+  for (const cadence of [{ every: 0 }, { every: -30 }, { daily: [] }] as Cadence[]) {
+    assert.throws(() => build(cadence), (e: unknown) => e instanceof ToolError && e.code === 'INVALID_ARGS');
+  }
+  assert.doesNotThrow(() => build({ every: 1 }));
+});
+
+test('clearing kill_all resets the scheduler control and publishes one resume', async (t) => {
+  const h = harness(t);
+  h.db.setControl('kill_all', 'on');
+  h.db.setControl('scheduler', 'paused');
+  await h.at(0);
+  h.db.setControl('kill_all', 'off');
+  await h.at(1);
+  await h.at(2);
+  assert.equal(h.db.getControl('scheduler'), 'on');
+  assert.deepEqual(h.events.map((e) => e.type), ['scheduler_paused', 'scheduler_resumed']);
+  assert.equal(h.count('sync'), 1);
+});

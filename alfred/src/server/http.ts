@@ -25,7 +25,7 @@ export async function startDashboard(o: { db: Db; bus: Bus; port: number; public
       if (req.method === 'POST' && ['/api/kill', '/api/kill/clear'].includes(url.pathname)) {
         let size = 0; for await (const chunk of req) { size += chunk.length; if (size > 65536) { json(413, { error: 'body too large' }); return; } }
         if (url.pathname === '/api/kill') { o.db.setControl('kill_all', 'on'); o.bus.publish('kill_requested', { source: 'dashboard' }); json(202, { ok: true }); }
-        else { o.db.setControl('kill_all', 'off'); json(200, { ok: true }); } return;
+        else { o.db.setControl('kill_all', 'off'); o.db.setControl('scheduler', 'on'); json(200, { ok: true }); } return;
       }
       if (req.method === 'GET' && files[url.pathname]) { const content = await readFile(`${o.publicDir}/${files[url.pathname]}`); res.writeHead(200, { 'content-type': url.pathname.endsWith('.js') ? 'text/javascript; charset=utf-8' : url.pathname.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/html; charset=utf-8' }); res.end(content); return; }
       if (await handleSession(req, res, url, o)) return;

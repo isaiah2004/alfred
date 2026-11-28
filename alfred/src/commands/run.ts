@@ -12,7 +12,7 @@ export async function run(args: string[]): Promise<number> {
   const supervisor = new Supervisor(loadConfig());
   try {
     await supervisor.start();
-    const { runId, done } = await supervisor.startRun(job, {}, 'cli');
+    const { runId, done } = await supervisor.startRun(job, { now: new Date().toISOString() }, 'cli');
     console.log(`started ${runId}  (stop it with: alfred kill ${runId})`);
     const result = await done;
     console.log(`${result.runId}  ${result.state}  ${result.reason}`);

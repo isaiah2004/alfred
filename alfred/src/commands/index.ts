@@ -37,3 +37,4 @@ register('help', 'Show this help', help);
 register('serve', 'Run the live dashboard', async () => { await (await import('./serve.ts')).serve(); });
 register('run', 'Run a job under the supervisor', async (a) => (await import('./run.ts')).run(a));
 register('kill', 'Stop a run, or everything (default: all)', async (a) => (await import('./kill.ts')).kill(a));
+register('start', 'Run Alfred: stores, dashboard and the job scheduler (Ctrl-C stops)', async (a) => (await import('./start.ts')).start(a));
