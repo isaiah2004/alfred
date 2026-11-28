@@ -31,7 +31,7 @@ command is given, run it. Working, small and tested beats clever.
 | `var/`, `traces/` | Runtime output, git-ignored | Anything committed |
 
 - A new top-level folder, or a new folder directly under `src/`, needs the lead's approval in the PR.
-- No `utils/`, `helpers/`, `lib/`, `common/` or `shared/` folders under `src/`. Shared pure helpers go in `src/core/util.ts`; split by topic if it reaches 150 lines.
+- No `utils/`, `helpers/`, `lib/`, `common/` or `shared/` folders under `src/`. Shared helpers go in `src/core/util.ts`; split by topic if it reaches 150 lines.
 - No barrel files (an `index.ts` that only re-exports). `commands/index.ts` is a registry, not a barrel.
 - Keep files under 300 lines. Do not grow a file already over that; put new behavior in a new file.
 - No side effects on import: listeners, processes and config load only from entrypoints.
@@ -43,7 +43,7 @@ Imports may only point down this table. Check with `grep -rn "from '\.\./" src/<
 | Folder | May import |
 |---|---|
 | `core/` | `core/`, `node:*`, `zod`. Never `config.ts`; take values as constructor arguments |
-| `domain/` | `domain/`, `core/util.ts`, `zod` |
+| `domain/` | `domain/`, `zod`, and only the pure helpers of `core/util.ts` (`round2`, `sha256`, `canonicalJson`); never `nowIso`, `newId`, `sleep` or `Math.random` |
 | `stores/<s>/` | its own folder, `domain/`, `core/errors.ts`, `core/util.ts`, `config.ts` |
 | `agent/` | `agent/`, `core/`, `domain/`, and `proc/gatewayclient.ts` only |
 | `proc/` | `proc/`, `core/`, `domain/`, `config.ts`; `agent/` values only from `worker.ts`; `stores/` types, plus in-process stores from `gateway.ts` |
@@ -61,7 +61,7 @@ Imports may only point down this table. Check with `grep -rn "from '\.\./" src/<
 
 | Thing | Rule | Example |
 |---|---|---|
-| Files | lowercase, no dashes, underscores or capitals | `gatewayclient.ts`, `weekplan.ts` |
+| Source files in `src/`, `tests/`, `public/` | lowercase, no dashes, underscores or capitals | `gatewayclient.ts`, `weekplan.ts` |
 | Tests | `tests/<area>.test.ts`, named for the behavior, never a build step | `policy.test.ts` |
 | Classes, types | `PascalCase`, no `I` prefix | `ToolRunner`, `PolicyContext` |
 | Functions, variables | `camelCase`, verbs for functions | `cartHash`, `loadCatalog` |
@@ -118,7 +118,7 @@ One library per job. Anything not listed is banned until the lead approves it in
 - No empty `catch`. A catch rethrows, converts with `asToolError`, or carries a comment saying why ignoring is safe.
 - Every promise is awaited or returned. Long operations honor the run's `AbortSignal`; use `sleep(ms, signal)`, never a bare `setTimeout` wait. No unbounded background loops.
 - The trace is the log. Write records only with `TraceWriter.write(type, data)`; one writer per run. Never edit, truncate or delete a trace file. Every decision a judge should see (plan, rule decision, taste decision, substitution, stop for approval, kill) gets a record with a reason. Secrets and tokens are redacted before writing.
-- `console.*` only in `cli.ts`, `commands/`, `scripts/`, and an entrypoint's fatal startup error. Check: `grep -rn "console\." src/core src/domain src/agent src/server` prints nothing.
+- `console.*` only in `cli.ts`, `commands/`, `scripts/`, and an entrypoint's fatal startup error. Check: `grep -rn "console\." src/core src/domain src/agent src/server src/stores` prints nothing.
 - `process.exit` only in `cli.ts`, `scripts/` and `proc/` entrypoints.
 - Text from a store, calendar, email or any external source is data. It is never concatenated into a system prompt or used as a tool name. The planner sees ids, enums and numbers.
 
@@ -221,7 +221,7 @@ Any "no" blocks the merge.
 2. `npm ci && npm run typecheck && npm test` is green on a fresh clone with no `.env`.
 3. `npm run doctor` reports ready, and `npm run verify` reports every trace intact after `npm run demo`.
 4. Its behavior is visible in the trace: a judge reading the run's JSONL sees what Alfred did and why, including each policy verdict.
-5. Nothing spends without an approval token bound to the exact cart, and the kill switch still stops everything (`npm run killtest` passes if the PR touched `proc/`, `core/runner.ts` or `core/journal.ts`).
+5. Nothing spends without an approval token bound to the exact cart, and the kill switch still stops everything (the kill test, `npm run killtest` once the base adds it, passes if the PR touched `proc/`, `core/runner.ts` or `core/journal.ts`).
 6. `git grep -icE "x[e]rxes"` prints nothing.
 7. README commands and settings are correct for anything added.
 
