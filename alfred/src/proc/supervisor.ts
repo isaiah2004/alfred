@@ -11,7 +11,7 @@ import type { WorkerCommand } from '../agent/runtime.ts';
 import { COOPERATIVE_STOP_MS, LEASE_MS, type Config } from '../config.ts';
 import { Bus, type BusEvent } from '../core/bus.ts';
 import { Db, type RunState } from '../core/db.ts';
-import { ToolError } from '../core/errors.ts';
+import { ToolError, asToolError } from '../core/errors.ts';
 import { IntentJournal } from '../core/journal.ts';
 import { withTimeout } from '../core/reliability.ts';
 import { ApprovalTokens } from '../core/tokens.ts';
@@ -88,10 +88,10 @@ export class Supervisor {
   private flagWasOn = false;
   private onSigint = () => this.interrupt();
 
-  constructor(cfg: Config, storesPath = join(cfg.dataDir, 'stores.json')) {
+  constructor(cfg: Config) {
     this.cfg = cfg;
-    this.storesPath = storesPath;
-    this.stores = parseStores(JSON.parse(readFileSync(storesPath, 'utf8')));
+    this.storesPath = join(cfg.dataDir, 'stores.json');
+    this.stores = parseStores(JSON.parse(readFileSync(this.storesPath, 'utf8')));
     this.db = new Db(cfg.dbPath);
     this.bus = new Bus(this.db);
     this.tokens = new ApprovalTokens(this.db, this.secret);
@@ -153,7 +153,7 @@ export class Supervisor {
   }
 
   /** The kill switch. Resolves when every targeted worker this supervisor owns is dead. */
-  kill(target: string, trigger: string): Promise<KillReport[]> {
+  async kill(target: string, trigger: string): Promise<KillReport[]> {
     const startedAt = Date.now();
     const ids = target === 'all' ? [...this.workers.keys()] : [target].filter((id) => this.workers.has(id));
     const fresh = ids.filter((id) => !this.killing.has(id));
@@ -161,7 +161,7 @@ export class Supervisor {
     const revoked = this.ask({ type: 'revoke', reqId: newId('req'), target })
       .catch(() => { /* no reply: the gateway also refuses writes from the database state */ })
       .then(() => this.db.setControl('scheduler', 'paused'));
-    this.revoking = Promise.all([this.revoking, revoked]);
+    this.revoking = Promise.allSettled([this.revoking, revoked]);
     for (const runId of fresh) {
       const worker = this.workers.get(runId)!;
       this.killing.set(runId, revoked.then(() => this.stopWorker(worker, { runId, trigger, startedAt, tokensRevoked })));
@@ -234,7 +234,7 @@ export class Supervisor {
   private poll(): void {
     const flagOn = this.db.getControl('kill_all') === 'on';
     // Even with no active run, turning the flag on must revoke approval tokens.
-    if (flagOn && !this.flagWasOn) void this.kill('all', 'kill_all_flag');
+    if (flagOn && !this.flagWasOn) this.triggerKill('all', 'kill_all_flag');
     this.flagWasOn = flagOn;
     for (const runId of this.workers.keys()) this.honourKill(runId);
   }
@@ -242,14 +242,21 @@ export class Supervisor {
   private honourKill(runId: string): void {
     if (this.killing.has(runId)) return;
     const run = this.db.getRun(runId);
-    if (this.db.getControl('kill_all') === 'on') void this.kill(runId, 'kill_all_flag');
-    else if (run?.state === 'killed') void this.kill(runId, run.reason?.replace('killed: ', '') ?? 'database');
+    if (this.db.getControl('kill_all') === 'on') this.triggerKill(runId, 'kill_all_flag');
+    else if (run?.state === 'killed') this.triggerKill(runId, run.reason?.replace('killed: ', '') ?? 'database');
+  }
+
+  /** A kill nobody is waiting for: a failure is recorded, never dropped. */
+  private triggerKill(target: string, trigger: string): void {
+    this.kill(target, trigger).catch((e: unknown) => {
+      this.bus.publish('kill_failed', { target, trigger, error: asToolError(e).message }, target === 'all' ? null : target);
+    });
   }
 
   /** Ctrl-C kills the active runs. With none left, it ends the process as usual. */
   private interrupt(): void {
     if (this.workers.size) {
-      for (const id of this.workers.keys()) void this.kill(id, 'sigint');
+      for (const id of this.workers.keys()) this.triggerKill(id, 'sigint');
     } else {
       process.off('SIGINT', this.onSigint);
       process.kill(process.pid, 'SIGINT');

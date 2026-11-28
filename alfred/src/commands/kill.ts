@@ -11,7 +11,9 @@ export function kill(args: string[]): number {
       console.log(`no run ${target}`);
       return 1;
     }
-    const { effectiveMs, tokensRevoked } = requestKill(db, target, 'cli');
+    // For 'all', mark the runs here too: no supervisor may be polling.
+    const runIds = target === 'all' ? db.listRuns(10_000).map((r) => r.id) : [target];
+    const { effectiveMs, tokensRevoked } = requestKill(db, target, 'cli', runIds);
     db.setControl('scheduler', 'paused');
     console.log(`kill requested: ${target}  (${tokensRevoked} approval token(s) revoked)  effective_ms=${effectiveMs}`);
     return 0;

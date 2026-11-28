@@ -1,19 +1,21 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig } from '../src/config.ts';
 import { IntentJournal } from '../src/core/journal.ts';
 import { readTrace, verifyTrace } from '../src/core/trace.ts';
 import { Supervisor } from '../src/proc/supervisor.ts';
-import { writeStores } from './helpers/fakestore.ts';
 
 async function boot(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'alfred-test-'));
   const cfg = loadConfig({ varDir: dir, tracesDir: dir, dbPath: join(dir, 'alfred.db'), live: false, capPerOrder: 4000 });
-  const sup = new Supervisor(cfg, writeStores(dir));
-  t.after(() => sup.stop());
+  const sup = new Supervisor(cfg);
+  t.after(async () => {
+    await sup.stop();
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  });
   await sup.start();
   return { sup, trace: (runId: string) => join(dir, `${runId}.jsonl`) };
 }

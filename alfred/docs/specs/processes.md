@@ -44,12 +44,16 @@ Keep credentials away from the agent, and make every store effect stoppable from
 7. mark in-flight intents `unknown`;
 8. append a `kill` record to the run's trace and publish `run_killed`.
 
+After a revoke of `all` the gateway grants no lease until `kill_all` is `off` again. `alfred kill`
+marks the runs `killed` itself, so it works with no supervisor up. A triggered kill that fails is
+published as `kill_failed`.
+
 Triggers: `kill_all` set to `on` (the dashboard button) and runs marked `killed` in the database
 (`alfred kill`), both polled every 250 ms; and SIGINT, which kills the supervisor's active runs.
 
 ## Tests
 `tests/gateway.test.ts`, `tests/supervisor.test.ts` and `tests/killswitch.test.ts`, against the fake
-MCP store in `tests/helpers/fakestore.ts`.
+MCP store in `tests/helpers/fakestore.ts` for the gateway and the shipped mock stores for the rest.
 
 ## Out of scope
 Minting approvals, the spend ledger, clearing `kill_all`, store-specific logic, the dashboard.

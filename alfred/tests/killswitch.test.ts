@@ -1,27 +1,41 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadConfig } from '../src/config.ts';
+import { loadConfig, ROOT } from '../src/config.ts';
 import { Db } from '../src/core/db.ts';
 import { readTrace, verifyTrace } from '../src/core/trace.ts';
 import { sleep } from '../src/core/util.ts';
 import { monotonicMs } from '../src/proc/clock.ts';
 import { requestKill, Supervisor } from '../src/proc/supervisor.ts';
-import { writeStores } from './helpers/fakestore.ts';
+
+const tempDir = () => mkdtempSync(join(tmpdir(), 'alfred-test-'));
+const remove = (dir: string) => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 
 /** A supervisor with one cartchurn run that has already written to the store twice. */
 async function churning(t: TestContext, params: Record<string, unknown> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'alfred-test-'));
+  const dir = tempDir();
   const cfg = loadConfig({ varDir: dir, tracesDir: dir, dbPath: join(dir, 'alfred.db'), live: false, capPerOrder: 4000 });
-  const sup = new Supervisor(cfg, writeStores(dir));
-  t.after(() => sup.stop());
+  const sup = new Supervisor(cfg);
+  const others: Db[] = [];
+  t.after(async () => {
+    await sup.stop();
+    for (const db of others) db.close();
+    remove(dir);
+  });
+  /** A second connection, as the dashboard or the CLI would hold. */
+  const connect = () => {
+    const db = new Db(cfg.dbPath);
+    others.push(db);
+    return db;
+  };
   await sup.start();
   const run = await sup.startRun('cartchurn', { pauseMs: 40, ...params });
   while (sup.writes.length < 2) await sleep(20);
   const writesAfter = (ms: number) => sup.writes.filter((w) => w.acceptedMs > ms).length;
-  return { sup, cfg, ...run, writesAfter, trace: join(dir, `${run.runId}.jsonl`) };
+  return { sup, connect, ...run, writesAfter, trace: join(dir, `${run.runId}.jsonl`) };
 }
 
 test('a kill mid-run stops the worker within 3 s and no write is accepted after it starts', { timeout: 30_000 }, async (t) => {
@@ -57,9 +71,8 @@ test('a killed run stays killed', { timeout: 30_000 }, async (t) => {
 });
 
 test('setting the kill_all control stops a running run and blocks new ones', { timeout: 30_000 }, async (t) => {
-  const { sup, cfg, done, writesAfter, trace } = await churning(t);
-  const dashboard = new Db(cfg.dbPath);
-  t.after(() => dashboard.close());
+  const { sup, connect, done, writesAfter, trace } = await churning(t);
+  const dashboard = connect();
   dashboard.setControl('kill_all', 'on');
   const setMs = monotonicMs();
   assert.equal((await done).state, 'killed');
@@ -70,9 +83,8 @@ test('setting the kill_all control stops a running run and blocks new ones', { t
 });
 
 test('a kill requested through the database, as `alfred kill` does, stops that run', { timeout: 30_000 }, async (t) => {
-  const { cfg, runId, done, writesAfter, trace } = await churning(t);
-  const cli = new Db(cfg.dbPath);
-  t.after(() => cli.close());
+  const { connect, runId, done, writesAfter, trace } = await churning(t);
+  const cli = connect();
   const { effectiveMs } = requestKill(cli, runId, 'cli');
   assert.deepEqual(await done, { runId, state: 'killed', reason: 'killed: cli' });
   assert.equal(writesAfter(effectiveMs), 0);
@@ -95,4 +107,28 @@ test('SIGINT kills the active run', { timeout: 30_000 }, async (t) => {
   (process.listeners('SIGINT').at(-1) as () => void)();
   assert.equal((await done).state, 'killed');
   assert.equal(readTrace(trace).at(-1)?.data.trigger, 'sigint');
+});
+
+test('a kill that fails after a trigger is recorded, not dropped', { timeout: 30_000 }, async (t) => {
+  const { sup } = await churning(t);
+  const kill = sup.kill;
+  sup.kill = () => Promise.reject(new Error('disk full'));
+  const failure = new Promise<{ data: Record<string, unknown> }>((resolve) =>
+    sup.bus.on('event', (e: { type: string; data: Record<string, unknown> }) => { if (e.type === 'kill_failed') resolve(e); }));
+  (process.listeners('SIGINT').at(-1) as () => void)();
+  assert.equal((await failure).data.error, 'disk full');
+  sup.kill = kill;
+});
+
+test('`alfred kill` marks running runs killed even when no supervisor is polling', { timeout: 30_000 }, (t) => {
+  const dir = tempDir();
+  const db = new Db(join(dir, 'alfred.db'));
+  t.after(() => { db.close(); remove(dir); });
+  for (const id of ['active', 'finished']) db.createRun({ id, kind: 'cartchurn', trigger: 'test' });
+  db.setRunState('finished', 'completed');
+  const env = { ...process.env, ALFRED_VAR_DIR: dir, ALFRED_TRACES_DIR: dir };
+  const cli = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(ROOT, 'src', 'cli.ts'), 'kill'], { env, encoding: 'utf8' });
+  assert.equal(cli.status, 0, cli.stderr);
+  assert.deepEqual(['active', 'finished'].map((id) => db.getRun(id)?.state), ['killed', 'completed']);
+  assert.equal(db.getControl('kill_all'), 'on');
 });
