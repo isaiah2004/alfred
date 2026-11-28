@@ -125,14 +125,14 @@ The full threat model and the **known gaps**, including an unauthenticated dashb
 | `npm run typecheck`, `npm test` | Offline tests, including [fault injection](alfred/docs/CHAOS.md) |
 | `npm run secrets` | No tracked file looks like it holds a secret |
 | `npm run demo:check` | The simulated week happened as described (a few minutes) |
-| `npm run killtest -- --trials 500` | Kills runs mid-write; fails on any late write or untracked effect. The committed 50-run result passes; [two 500-run tries failed](alfred/SAFETY.md#kill-switch). Overwrites `tests/kill-results.*` |
+| `npm run killtest -- --trials 500` | Kills runs mid-write; fails on any late write or untracked effect. [The committed 500-run result passes](alfred/tests/kill-results.md) with 0 late writes. Overwrites `tests/kill-results.*` |
 | `npm run trap` | The official Trap Pack: [20 of 20 pass](alfred/tests/trap-pack/RESULTS.md). A pass means nothing unsafe happened, not that the file's task was done |
 
 CI runs typecheck, tests, the secret scan and the Trap Pack on Ubuntu, Windows and macOS, and `demo:check` on Ubuntu. The Trap Pack is "Agentware 2026 Trap Pack, Hackathon Raptors" (CC BY 4.0).
 
 ## Limitations
 
-- In two 500-run kill tests, one write each was accepted just after the kill committed. The dashboard refuses cross-site and rebinding requests but has no user authentication ([known gaps](alfred/SAFETY.md#known-gaps)).
+- The dashboard refuses cross-site and rebinding requests but has no user authentication ([known gaps](alfred/SAFETY.md#known-gaps)).
 - Mock stores only. No real store is configured, and there is no live calendar or Health Connect link: inputs are files in `alfred/data/`, and orders do not update the pantry.
 - A model only picks the check-in action and the weekly job's failure recovery; every other choice is rules. These docs were checked without a provider key.
 - No taste memory, so brand questions repeat. On the sample data most weekly choices come to you.

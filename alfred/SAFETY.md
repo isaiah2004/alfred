@@ -61,13 +61,12 @@ Until `kill_all` is cleared, no run starts and no lease is granted. A lease last
 
 **Proof** (`scripts/killtest.ts`): kills runs mid-write, then checks the gateway log, the store's cart and the trace.
 
-| Result on Windows, seed 7 | Runs | Verdict | Writes accepted after the kill | Untracked effects | Stop time p50 / max |
+| Run on Windows | Runs | Verdict | Writes accepted after the kill | Untracked effects | Stop time p50 / p95 / max |
 |---|---|---|---|---|---|
-| Committed, [tests/kill-results.md](tests/kill-results.md) | 50 | pass | 0 | 0 | 39 / 2553 ms |
-| 28 November, first (not committed) | 500 | **fail** | 1 | 0 | 71 / 3676 ms |
-| 28 November, second (not committed) | 500 | **fail** | 1 | 0 | 56 / 2712 ms |
+| Committed, seed 42, [tests/kill-results.md](tests/kill-results.md) | 500 | pass | 0 | 0 | 49 / 2436 / 4415 ms |
+| Seeds 7, 11, 23 (PR #67, not committed) | 500 each | pass | 0 | 0 | p50 47–51 ms |
 
-These ran on `b712b16` or earlier. Every trial ended `killed` with a verified trace. In the 500-run results, 13 and 7 further writes fell inside the kill's commit window, which the test cannot order. The likely cause of the late write, from reading the code: the gateway reads the kill state from the database and then sends, so another process can commit a kill in between (`src/proc/gateway.ts`).
+Every trial ended `killed` with a verified trace. Before #67, two 500-run tries each had 1 write accepted just after the kill: the gateway checked the kill state and only then stamped the write, so a kill committed in between was missed. The gateway now stamps first, then checks, then sends, with nothing that can yield in between, and `tests/gateway.test.ts` commits a kill at the exact stamp to prove it. A write accepted just before a kill can still reach the store a moment later; revoking the lease aborts it, the journal holds it as `unknown`, and the results count it as "in-flight landed".
 
 ## Isolation and secrets
 
@@ -102,7 +101,6 @@ One JSONL file per run; each record includes the previous record's hash (`src/co
 - A mistyped cap variable silently falls back to the ceiling.
 
 **Failures**
-- A write can be accepted just after a kill commits: 1 in each 500-run kill test above.
 - A run's tokens are revoked when the run is killed or its worker crashes, and a token of a killed run is refused even if minted after the kill.
 - Nothing reconciles an unknown write or order; check the store.
 - A dead gateway is not restarted. Fault-injection results: [docs/CHAOS.md](docs/CHAOS.md).
