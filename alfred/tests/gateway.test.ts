@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { LEASE_MS } from '../src/config.ts';
+import { LEASE_MS, ROOT } from '../src/config.ts';
 import { Db } from '../src/core/db.ts';
 import { Bus } from '../src/core/bus.ts';
 import { TraceWriter, verifyTrace } from '../src/core/trace.ts';
@@ -45,7 +45,8 @@ async function setup(t: TestContext, over: Partial<GatewayOptions> = {}) {
 function runnerFor(env: Awaited<ReturnType<typeof setup>>) {
   const { db, dir } = env;
   const registry = new ToolRegistry();
-  for (const tool of storeTools(env.client, env.stores, new PriceBook())) registry.register(tool);
+  const prices = new PriceBook();
+  for (const tool of storeTools(env.client, env.stores, prices)) registry.register(tool);
   const trace = new TraceWriter(dir, 'run1');
   const journal = new IntentJournal(db);
   const runner = new ToolRunner({
@@ -56,7 +57,7 @@ function runnerFor(env: Awaited<ReturnType<typeof setup>>) {
       quarantined: () => false, verifyApproval: () => ({ ok: false, reason: 'not approved' }),
     },
   });
-  return { trace, journal, call: (name: string, args: unknown) => runner.call(name, args, { signal }) };
+  return { prices, trace, journal, call: (name: string, args: unknown) => runner.call(name, args, { signal }) };
 }
 
 test('a call with a lease is forwarded to the store and the cart is normalized', async (t) => {
@@ -155,4 +156,17 @@ test('a store cart write commits only after a priced, capped, read-back call', a
   const pay = await call('instamart.checkout', {});
   assert.equal(!pay.ok && pay.error.code, 'NEEDS_APPROVAL');
   assert.equal(verifyTrace(trace.path).ok, true);
+});
+
+test('both shipped mock stores take a priced cart write and confirm it on read-back', async (t) => {
+  const env = await setup(t, { storesPath: join(ROOT, 'data', 'stores.json') });
+  const { call, prices } = runnerFor(env);
+  for (const [store, query] of [['instamart', 'milk'], ['dealsmart', 'roller']]) {
+    assert.equal((await call(`${store}.search`, { query })).ok, true);
+    const [quote] = [...prices.of(store).values()];
+    assert.equal((await call(`${store}.update_cart`, { items: [{ ...quote.ref, quantity: 1 }] })).ok, true, store);
+    const cart = StoreCart.parse(await env.client.call(`${store}.get_cart`, {}, signal));
+    assert.equal(cart.total, quote.price, store);
+    assert.equal((await call(`${store}.clear_cart`, {})).ok, true, store);
+  }
 });

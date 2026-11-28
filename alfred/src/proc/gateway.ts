@@ -47,7 +47,7 @@ const RawCart = z.object({ items: z.array(z.record(z.string(), z.unknown())) });
 /** Turns any store's cart reply into the shared shape. One unreadable line fails the whole read. */
 function toStoreCart(storeId: string, raw: unknown): StoreCart {
   const lines = RawCart.safeParse(raw).data?.items.map((i) => CartLine.safeParse({
-    storeId, productId: i.spinId ?? i.productId, name: i.itemName ?? i.name,
+    storeId, productId: i.spinId ?? i.productId, name: i.itemName ?? i.title ?? i.name,
     qty: i.quantity ?? i.qty, unitPrice: i.discountedFinalPrice ?? i.unitPrice ?? i.price,
   }));
   if (!lines || lines.some((l) => !l.success)) throw new ToolError('INTERNAL', `${storeId} returned a malformed cart`);
