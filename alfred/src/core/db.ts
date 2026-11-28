@@ -227,6 +227,13 @@ export class Db {
     return row ? JSON.parse(row.json) : undefined;
   }
 
+  /** Mid-week sessions still waiting for the user, newest first; callers parse each one. */
+  pendingMidweekSessions(): unknown[] {
+    return this.all<{ json: string }>(
+      "SELECT json FROM week_sessions WHERE id LIKE 'mid~_%' ESCAPE '~' AND status NOT IN ('submitted','killed') ORDER BY updated_at DESC, rowid DESC",
+    ).map((r) => JSON.parse(r.json));
+  }
+
   // ---- spend ledger (weekly caps) --------------------------------------
   addSpend(runId: string, orderId: string, amount: number): void {
     this.run('INSERT INTO spend(run_id,order_id,amount,ts) VALUES(?,?,?,?)', runId, orderId, amount, new Date().toISOString());

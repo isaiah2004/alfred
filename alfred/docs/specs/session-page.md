@@ -7,11 +7,11 @@ store will sell, and one **Approve all** button with a result per store.
 ## Routes (`handleSession(req, res, url, { db, actions? }): Promise<boolean>`)
 | Route | Body | Does |
 |---|---|---|
-| `GET /api/session` | none | latest session |
+| `GET /api/session` | none | latest session, plus `midweek`: pending mid-week sessions |
 | `POST /api/session/:id/pick` | `{ decisionId, optionId }` | `actions.pick` |
 | `POST /api/session/:id/approve` | `{ comboHash }` (required) | `actions.approveAll`, then `actions.submit` |
 
-All three answer `{ session }` (`GET` answers `{ session: null }` when there is none).
+All three answer `{ session }` (`GET` answers `{ session: null, midweek: [] }` when there is none).
 
 ## Rules
 - No `actions`: POSTs answer 503 `{ error: 'checkout not wired yet' }`.

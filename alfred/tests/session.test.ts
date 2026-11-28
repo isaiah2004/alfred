@@ -55,13 +55,13 @@ const choice = JSON.stringify({ decisionId: 'dec_1', optionId: 'P1' });
 
 test('GET returns the latest session and leaves other routes to the caller', async (t) => {
   const call = await serve(t);
-  assert.deepEqual(await call('/api/session'), { status: 200, body: { session } });
+  assert.deepEqual(await call('/api/session'), { status: 200, body: { session, midweek: [] } });
   assert.equal((await call('/other')).status, 418);
 });
 
 test('GET returns a null session before the first run', async (t) => {
   const call = await serve(t, undefined, false);
-  assert.deepEqual((await call('/api/session')).body, { session: null });
+  assert.deepEqual((await call('/api/session')).body, { session: null, midweek: [] });
 });
 
 test('pick passes a valid choice to checkout', async (t) => {
@@ -134,6 +134,32 @@ test('checkout errors keep their message but unexpected errors reveal nothing', 
   assert.deepEqual(await call(PICK, choice), { status: 500, body: { error: 'internal error' } });
 });
 
+test('GET lists pending mid-week sessions and leaves out finished and weekly ones', async (t) => {
+  const db = new Db(':memory:');
+  const mid = (id: string, status: Session['status']): Session => ({ ...session, id, status });
+  for (const s of [session, mid('mid_2026-12-01_a', 'ready'), mid('mid_2026-12-02_b', 'partial'),
+    mid('mid_2026-12-02_c', 'submitted'), mid('mid_2026-12-02_d', 'killed'), mid('midterm', 'ready')]) db.saveSession(s);
+  const server = await startDashboard({ db, bus: new Bus(db), port: 0, publicDir: 'public' });
+  t.after(async () => { await server.close(); db.close(); });
+  const body = await (await fetch(`http://127.0.0.1:${server.port}/api/session`)).json() as { midweek: Session[] };
+  assert.deepEqual(body.midweek.map((s) => s.id).sort(), ['mid_2026-12-01_a', 'mid_2026-12-02_b']);
+});
+
+test('pick and approve work on an older mid-week session with an encoded id', async (t) => {
+  const calls: string[] = [];
+  const db = new Db(':memory:');
+  const id = 'mid_2026-12-01_deal:7';
+  db.saveSession({ ...session, id });
+  db.saveSession(session);
+  const server = await startDashboard({ db, bus: new Bus(db), port: 0, publicDir: 'public', actions: fakeActions(calls) });
+  t.after(async () => { await server.close(); db.close(); });
+  const post = async (path: string, body: string) => (await fetch(`http://127.0.0.1:${server.port}/api/session/${path}`, { method: 'POST', body })).status;
+  assert.equal(await post(`${encodeURIComponent(id)}/pick`, choice), 200);
+  assert.equal(await post(`${encodeURIComponent(id)}/approve`, JSON.stringify({ comboHash: 'combo_1' })), 200);
+  assert.deepEqual(calls, [`pick ${id} dec_1 P1`, `approveAll ${id}`, `submit ${id}`]);
+  assert.equal(await post('%E0%A4%A/approve', JSON.stringify({ comboHash: 'combo_1' })), 404);
+});
+
 test('the dashboard serves the session routes and passes its checkout actions through', async (t) => {
   const db = new Db(':memory:');
   db.saveSession(session);
@@ -141,7 +167,7 @@ test('the dashboard serves the session routes and passes its checkout actions th
   const server = await startDashboard({ db, bus: new Bus(db), port: 0, publicDir: 'public', actions: fakeActions(calls) });
   t.after(async () => { await server.close(); db.close(); });
   const base = `http://127.0.0.1:${server.port}/api/session`;
-  assert.deepEqual(await (await fetch(base)).json(), { session });
+  assert.deepEqual(await (await fetch(base)).json(), { session, midweek: [] });
   assert.equal((await fetch(`${base}/ses_1/approve`, { method: 'POST', body: JSON.stringify({ comboHash: 'combo_1' }) })).status, 200);
   assert.deepEqual(calls, ['approveAll ses_1', 'submit ses_1']);
 });
