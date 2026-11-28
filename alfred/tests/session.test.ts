@@ -10,6 +10,7 @@ import type { SessionActions } from '../src/agent/checkout.ts';
 import { Bus } from '../src/core/bus.ts';
 import { startDashboard } from '../src/server/http.ts';
 import { handleSession } from '../src/server/session.ts';
+import { pageHeaders } from './helpers/dashboard.ts';
 
 const session = Session.parse({
   id: 'ses_1', runId: 'run_1', weekStart: '2026-11-30', status: 'ready', needs: [], adjustments: [],
@@ -153,7 +154,8 @@ test('pick and approve work on an older mid-week session with an encoded id', as
   db.saveSession(session);
   const server = await startDashboard({ db, bus: new Bus(db), port: 0, publicDir: 'public', actions: fakeActions(calls) });
   t.after(async () => { await server.close(); db.close(); });
-  const post = async (path: string, body: string) => (await fetch(`http://127.0.0.1:${server.port}/api/session/${path}`, { method: 'POST', body })).status;
+  const headers = await pageHeaders(`http://127.0.0.1:${server.port}`);
+  const post = async (path: string, body: string) => (await fetch(`http://127.0.0.1:${server.port}/api/session/${path}`, { method: 'POST', headers, body })).status;
   assert.equal(await post(`${encodeURIComponent(id)}/pick`, choice), 200);
   assert.equal(await post(`${encodeURIComponent(id)}/approve`, JSON.stringify({ comboHash: 'combo_1' })), 200);
   assert.deepEqual(calls, [`pick ${id} dec_1 P1`, `approveAll ${id}`, `submit ${id}`]);
@@ -168,7 +170,8 @@ test('the dashboard serves the session routes and passes its checkout actions th
   t.after(async () => { await server.close(); db.close(); });
   const base = `http://127.0.0.1:${server.port}/api/session`;
   assert.deepEqual(await (await fetch(base)).json(), { session, midweek: [] });
-  assert.equal((await fetch(`${base}/ses_1/approve`, { method: 'POST', body: JSON.stringify({ comboHash: 'combo_1' }) })).status, 200);
+  const headers = await pageHeaders(`http://127.0.0.1:${server.port}`);
+  assert.equal((await fetch(`${base}/ses_1/approve`, { method: 'POST', headers, body: JSON.stringify({ comboHash: 'combo_1' }) })).status, 200);
   assert.deepEqual(calls, ['approveAll ses_1', 'submit ses_1']);
 });
 

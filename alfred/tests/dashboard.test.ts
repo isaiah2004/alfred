@@ -1,4 +1,6 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
+import { request } from 'node:http';
+import { pageHeaders } from './helpers/dashboard.ts';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { Db } from '../src/core/db.ts';
@@ -11,11 +13,90 @@ test('dashboard serves routes and streams events', async (t) => {
  const base=`http://127.0.0.1:${server.port}`;
  const status=await(await fetch(`${base}/api/status`)).json() as {runs: unknown[];killAll:boolean};assert.deepEqual(status.runs,[]);assert.equal(status.killAll,false);
  assert.equal((await fetch(base)).status,200);assert.equal((await fetch(`${base}/../package.json`)).status,404);assert.equal((await fetch(`${base}/bad`)).status,404);
- const response=await fetch(`${base}/api/kill`,{method:'POST'});assert.equal(response.status,202);assert.equal(db.getControl('kill_all'),'on');assert.equal(bus.recent().at(-1)?.type,'kill_requested');
+ const response=await fetch(`${base}/api/kill`,{method:'POST',headers:{origin:base}});assert.equal(response.status,202);assert.equal(db.getControl('kill_all'),'on');assert.equal(bus.recent().at(-1)?.type,'kill_requested');
  const abort=new AbortController();t.after(()=>abort.abort());
  const reader=(await fetch(`${base}/api/stream`,{signal:abort.signal})).body!.getReader();
  bus.publish('example',{message:'live'});
  let text='';while(!/example/.test(text)){const {value,done}=await reader.read();if(done)break;text+=new TextDecoder().decode(value);}
  assert.match(text,/example/);
- assert.equal((await fetch(`${base}/api/kill`,{method:'POST',body:'x'.repeat(65537)})).status,413);
+ assert.equal((await fetch(`${base}/api/kill`,{method:'POST',headers:{origin:base},body:'x'.repeat(65537)})).status,413);
+});
+
+async function guarded(t: TestContext) {
+  const db = new Db(':memory:'), bus = new Bus(db);
+  const server = await startDashboard({ db, bus, port: 0, publicDir: resolve('public') });
+  t.after(async () => { await server.close(); db.close(); });
+  db.setControl('kill_all', 'on');
+  const base = `http://127.0.0.1:${server.port}`;
+  // node:http, because fetch does not let a caller choose the Host header.
+  const send = (method: string, path: string, headers: Record<string, string> = {}) => new Promise<number>((done, fail) => {
+    request(base + path, { method, headers, agent: false }, (res) => { done(res.statusCode!); res.destroy(); }).on('error', fail).end();
+  });
+  const refusals = () => bus.recent().filter((e) => e.type === 'request_refused').map((e) => e.data);
+  return { db, base, port: server.port, send, refusals };
+}
+
+test('a cross-site POST cannot clear the kill switch, even with the token', async (t) => {
+  const { db, base, send, refusals } = await guarded(t);
+  const token = (await pageHeaders(base))['x-alfred-token'];
+  const foreign: Record<string, string>[] = [
+    { origin: 'http://evil.example' }, { origin: 'null' }, { origin: 'http://127.0.0.1:1' },
+    { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }, {},
+    { origin: 'http://evil.example', 'sec-fetch-site': 'same-origin' },
+  ];
+  for (const headers of foreign) {
+    assert.equal(await send('POST', '/api/kill/clear', { ...headers, 'x-alfred-token': token }), 403, JSON.stringify(headers));
+  }
+  assert.equal(db.getControl('kill_all'), 'on');
+  assert.deepEqual(refusals()[0], { rule: 'cross_origin', method: 'POST', path: '/api/kill/clear' });
+  assert.equal(refusals().length, foreign.length);
+});
+
+test('a request naming another host is refused, reads and the page included', async (t) => {
+  const { db, base, port, send, refusals } = await guarded(t);
+  const headers = await pageHeaders(base);
+  for (const host of [`evil.example:${port}`, 'evil.example', '127.0.0.1', `localhost:${port + 1}`]) {
+    for (const path of ['/', '/api/status', '/api/session', '/api/stream']) assert.equal(await send('GET', path, { host }), 421, host + path);
+    assert.equal(await send('POST', '/api/kill/clear', { ...headers, host, origin: `http://${host}` }), 421);
+  }
+  assert.equal(db.getControl('kill_all'), 'on');
+  assert.equal(refusals()[0]?.rule, 'wrong_host');
+});
+
+test('changes other than kill need the token of this dashboard start', async (t) => {
+  const { db, base, send, refusals } = await guarded(t);
+  const stale = (await pageHeaders((await guarded(t)).base))['x-alfred-token'];
+  for (const path of ['/api/kill/clear', '/api/session/ses_1/pick', '/api/session/ses_1/approve', '/api/session/ses_1/submit']) {
+    assert.equal(await send('POST', path, { origin: base }), 403, path);
+    assert.equal(await send('POST', path, { origin: base, 'x-alfred-token': stale }), 403, path);
+  }
+  assert.equal(db.getControl('kill_all'), 'on');
+  assert.ok(refusals().every((r) => r.rule === 'bad_token'));
+});
+
+test('a same-origin POST with the token works from either dashboard address', async (t) => {
+  const { db, base, port, send } = await guarded(t);
+  const token = (await pageHeaders(base))['x-alfred-token'];
+  const local = `localhost:${port}`;
+  assert.equal(await send('POST', '/api/kill/clear', { host: local, origin: `http://${local}`, 'x-alfred-token': token }), 200);
+  assert.equal(db.getControl('kill_all'), 'off');
+  db.setControl('kill_all', 'on');
+  assert.equal(await send('POST', '/api/kill/clear', { 'sec-fetch-site': 'same-origin', 'x-alfred-token': token }), 200);
+  assert.equal(db.getControl('kill_all'), 'off');
+});
+
+test('kill needs the same origin but no token', async (t) => {
+  const { db, base, send } = await guarded(t);
+  db.setControl('kill_all', 'off');
+  assert.equal(await send('POST', '/api/kill', { origin: 'http://evil.example' }), 403);
+  assert.equal(db.getControl('kill_all'), 'off');
+  assert.equal(await send('POST', '/api/kill', { origin: base }), 202);
+  assert.equal(db.getControl('kill_all'), 'on');
+});
+
+test('the page cannot be cached with its token or framed by another page', async (t) => {
+  const { base } = await guarded(t);
+  const page = await fetch(base);
+  assert.equal(page.headers.get('cache-control'), 'no-store');
+  assert.equal(page.headers.get('content-security-policy'), "frame-ancestors 'none'");
 });

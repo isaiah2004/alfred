@@ -8,6 +8,7 @@ import { loadConfig, ROOT } from '../src/config.ts';
 import type { Clock } from '../src/core/clock.ts';
 import { sleep } from '../src/core/util.ts';
 import { timelineRuns } from '../src/server/timeline.ts';
+import { pageHeaders } from './helpers/dashboard.ts';
 
 /** Monday 30 November 2026, 07:59 IST. */
 const START = '2026-11-30T02:29:00.000Z';
@@ -55,7 +56,9 @@ test('scheduled jobs run through the real supervisor, and a kill pauses the sche
   const events = () => supervisor.bus.recent(1000).map((e) => e.type);
   const count = (type: string) => events().filter((e) => e === type).length;
   const at = async (minutes: number) => { clock.t = Date.parse(START) + minutes * MINUTE; await scheduler.tick(); };
-  const post = (path: string) => fetch(`http://127.0.0.1:${alfred.port}${path}`, { method: 'POST' });
+  const base = `http://127.0.0.1:${alfred.port}`;
+  const headers = await pageHeaders(base);
+  const post = (path: string) => fetch(`${base}${path}`, { method: 'POST', headers });
 
   // 07:59: starting the scheduler runs its first tick, and only sync is due.
   await until('the first sync', () => runs().length === 1);

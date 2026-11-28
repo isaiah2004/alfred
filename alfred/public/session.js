@@ -1,5 +1,6 @@
 // The Sunday session page. Store, product and reason text is untrusted: it only ever becomes text.
 const root = document.querySelector('#session');
+const TOKEN = document.querySelector('meta[name="alfred-token"]').content;
 const STORES = { instamart: 'Mock Instamart', dealsmart: 'Mock DealsMart' };
 const BADGES = {
   submitted: '✓ Submitted', failed: '✕ Failed', needs_reapproval: '! Needs re-approval',
@@ -182,7 +183,7 @@ async function act(action, body) {
   render();
   try {
     session = await request(`/api/session/${encodeURIComponent(session.id)}/${action}`,
-      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      { method: 'POST', headers: { 'content-type': 'application/json', 'x-alfred-token': TOKEN }, body: JSON.stringify(body) });
     version++;
     busy = false;
   } catch (e) {
