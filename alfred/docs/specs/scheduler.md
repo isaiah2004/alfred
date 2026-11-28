@@ -87,7 +87,7 @@ Table `signals(id TEXT PRIMARY KEY, at TEXT, kind TEXT, source TEXT, key TEXT UN
 6. Budget inside the job: 120 s deadline and 30 tool calls (both injectable). Past either: step `budget_exhausted`,
    the rest stay unhandled. An abort (`rt.signal`) stops before the next call. Last step `checkin_done { usedModel, handled }`.
 
-Interfaces owned by (c), in `domain/checkin.ts` until `domain/signals.ts` (b) merges:
+Interfaces owned by (c), in `domain/checkin.ts` (signal types and data shapes come from `domain/signals.ts`):
 - `interface SignalStore { unhandled(): Signal[]; queued(): Signal[]; mark(id, handledBy: 'queued' | 'midweek' | 'noted' | 'weekly') }`.
   (b)'s `Db` needs `queuedSignals()` (rows with `handled_by = 'queued'`) behind `queued()`.
 - `deal_hit` may also carry `wishId` and `query` (from `dealWatch`): search needs a query, and the wish id keeps a
