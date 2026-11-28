@@ -90,9 +90,9 @@ One JSONL file per run; each record includes the previous record's hash (`src/co
 ## Known gaps
 
 **Dashboard** (`src/server/`)
-- No authentication and no `Host` check. Any local program can read sessions and approve them, and so could a DNS-rebinding web page.
-- `/api/kill` and `/api/kill/clear` accept cross-site requests: a web page you visit could **clear the kill switch**, if the browser lets it reach `127.0.0.1`.
-- Cross-site approvals are refused only when the browser sends `Sec-Fetch-Site`.
+- Requests with a `Host` other than `127.0.0.1` or `localhost` on the dashboard port are refused (DNS rebinding). Every state-changing request must be same-origin, and all but engaging the kill switch also need a random per-start token served in the page (`src/server/guard.ts`). The page cannot be framed.
+- No user authentication: any program on the same machine can load the page, read its token and approve.
+- Refused requests are published as `request_refused` events but are not rate-limited.
 
 **Enforcement**
 - The scrubbed environment is not a sandbox. A worker runs as the same user and can read `.env` or write `var/alfred.db`.
@@ -103,7 +103,7 @@ One JSONL file per run; each record includes the previous record's hash (`src/co
 
 **Failures**
 - A write can be accepted just after a kill commits: 1 in each 500-run kill test above.
-- A run's tokens are revoked when its worker ends. A mid-week session approved before its check-in run has ended fails with `token is revoked`; the demo does exactly that.
+- A run's tokens are revoked when the run is killed or its worker crashes, and a token of a killed run is refused even if minted after the kill.
 - Nothing reconciles an unknown write or order; check the store.
 - A dead gateway is not restarted. Fault-injection results: [docs/CHAOS.md](docs/CHAOS.md).
 

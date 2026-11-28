@@ -25,7 +25,7 @@ The scheduler (`src/proc/scheduler.ts`) starts due jobs once a minute: one live 
 | Check-in, per signal | One of the allowed actions | Choose a disallowed action |
 | Weekly job, after a failed store call | `retry`, `substitute`, `skip_item` or `ask_user` | Stop the run, or take over a safety stop, price approval or perishable diet need |
 
-The call is the read tool `model.choose`, so policy and the trace see it. It sends ids, enums and numbers only. The job waits 5 s; no answer, a refusal or an invalid one means the rules decide (`src/agent/jobs.ts`, `src/proc/modelport.ts`).
+The call is the read tool `model.choose`, so policy and the trace see it. It sends ids, enums and numbers only. The job waits 5 s; no answer, a refusal or an invalid one means the rules decide (`src/agent/jobs/checkin.ts`, `src/agent/planner.ts`, `src/proc/modelport.ts`).
 
 ## Signals
 
@@ -88,7 +88,7 @@ Each searched need gets one decision (`src/domain/decide.ts`), with its rule and
 | `gift_needs_you` | **taste** | Up to 3 gifts within budget, none preselected: you must pick |
 | `no_option_found` | rule | At approval, an open question with no options is closed |
 
-On the sample data, a run on 28 November 2026 produced 16 decisions: 3 by rule, 13 for the user.
+On the sample data, a run on 28 November 2026 produced 16 needs: 13 for the user, 3 settled by rule.
 
 ## Failures
 
