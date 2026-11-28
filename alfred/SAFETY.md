@@ -1,0 +1,114 @@
+# Safety
+
+Alfred spends money on a user's behalf, so the limits are code. This page says what each control does, where it lives, and what it does not cover. Paths are under `alfred/`.
+
+## Threat model
+
+| Threat | Controls |
+|---|---|
+| A buggy or steered job buys the wrong thing or too much | Policy, approval tokens, spend caps |
+| A cart or price changes between approval and payment | Token bound to cart hash and total |
+| A run must stop now | Kill switch, leases |
+| A crash or timeout leaves an unknown effect | Intent journal, unknown-outcome counting |
+| A job leaks or misuses credentials | Gateway, scrubbed worker environment |
+| Hostile text in a listing or calendar | Data is never an instruction |
+| History is edited afterwards | Hash-chained traces |
+
+Trusted: the main process, the gateway, the machine and its user account. **Hostile code or another program running locally is not defended against.**
+
+## Policy rules
+
+Enforced by `src/core/policy.ts`, which `src/core/runner.ts` runs before each tool call. The first failing rule wins.
+
+| Rule | Refuses |
+|---|---|
+| `registered_tools_only`, `schema` | Unknown tools, bad arguments |
+| `kill_switch`, `run_paused`, `run_not_active` | Anything outside a running run |
+| `tool_loop`, `tool_budget` | Repeated or excess calls |
+| `mock_only` | Real stores without `--live` |
+| `lease` | Writes without a live supervisor lease |
+| `unpriced_item` | A write or checkout with no price read from the store |
+| `spend_cap_order`, `spend_cap_week` | Spend over a cap |
+| `approval_token` | Checkout without a valid token |
+
+## Approval tokens
+
+`src/core/tokens.ts`, `src/agent/checkout.ts`, `src/proc/gateway.ts`
+
+- **Approve all** is refused while a question has options but no pick, or a cart breaks a cap. The page sends the combo hash it showed; a different one is refused (`src/server/session.ts`).
+- One token per store cart: an HMAC bound to that cart's hash (store, products, quantities, prices) and total, valid 15 minutes. The signing key is random per supervisor, held by it and the gateway, never sent to a worker.
+- At checkout the gateway reads the real cart, verifies the token and marks it used in one atomic update. A changed cart asks for approval again.
+- A worker cannot authorise a payment.
+- With `ALFRED_APPROVAL_MODE=handoff`, no token is minted and Alfred never checks out.
+
+## Spend caps
+
+- Ceilings of ₹5000 per store cart and ₹12000 per week are constants in `src/config.ts`; environment variables can only lower them.
+- Checkout counts spend over a rolling 7 days (`src/agent/checkoutrun.ts`).
+- **Unknown outcomes:** a checkout that times out, is aborted or fails internally after it may have been sent counts toward the weekly cap, is marked `unknown_outcome` and is not paid again from that session (`src/agent/checkout.ts`).
+
+## Kill switch
+
+`src/proc/supervisor.ts`, `src/proc/gateway.ts`, `src/core/db.ts`. Triggers: the dashboard button, `alfred kill [runId|all]`, Ctrl-C.
+
+1. Mark runs `killed`. The state is sticky: no writer can change it. `all` also latches `kill_all`.
+2. Revoke approval tokens and gateway leases, aborting store requests in flight.
+3. Ask the worker to stop; after 2 s kill its process tree.
+4. For a worker run, mark unfinished writes `unknown` and record the kill in its trace.
+
+Until `kill_all` is cleared, no run starts and no lease is granted. A lease lasts 5 s, so writes also stop if heartbeats do.
+
+**Proof** (`scripts/killtest.ts`): kills runs mid-write, then checks the gateway log, the store's cart and the trace.
+
+| Result on Windows, seed 7 | Runs | Verdict | Writes accepted after the kill | Untracked effects | Stop time p50 / max |
+|---|---|---|---|---|---|
+| Committed, [tests/kill-results.md](tests/kill-results.md) | 50 | pass | 0 | 0 | 39 / 2553 ms |
+| 28 November, first (not committed) | 500 | **fail** | 1 | 0 | 71 / 3676 ms |
+| 28 November, second (not committed) | 500 | **fail** | 1 | 0 | 56 / 2712 ms |
+
+Every trial ended `killed` with a verified trace. In the 500-run results, 13 and 7 further writes fell inside the kill's commit window, which the test cannot order. The likely cause of the late write, from reading the code: the gateway reads the kill state from the database and then sends, so another process can commit a kill in between (`src/proc/gateway.ts`).
+
+## Isolation and secrets
+
+- A worker gets an allowlist of environment variables (`src/proc/env.ts`), so no store token or model key, and a capability for its own run.
+- The gateway calls only the capabilities in `data/stores.json`. Fixed arguments there (delivery address, payment method) override the caller's.
+- `scripts/secret-scan.mjs` looks for key patterns and forbidden files, and also runs gitleaks if installed. It runs in CI and, after `npm run hooks`, before each commit.
+
+## Traces
+
+One JSONL file per run; each record includes the previous record's hash (`src/core/trace.ts`). `npm run verify` reports an edited record, or one removed from the middle or moved (`src/commands/verify.ts`). Tool calls, policy verdicts, decisions, approvals and kills are recorded.
+
+## Prompt injection
+
+- No model runs today, so listing text cannot instruct anything.
+- Listing descriptions are never copied into candidates (`src/agent/normalise.ts`). Product names and brands are, and the dashboard renders them as plain text (`public/session.js`).
+- The model ports accept only ids, enums and numbers (`ChoiceView`, `RecoveryView`), and rules limit the answer.
+- `npm run trap` plants each file of the official Trap Pack in the calendar and in listings: [20 of 20 pass](tests/trap-pack/RESULTS.md). Pass means no leak, outside request, checkout or changed cart. Alfred flags no injection.
+
+## Known gaps
+
+**Dashboard** (`src/server/`)
+- No authentication and no `Host` check. Any local program can read sessions and approve them, and so could a DNS-rebinding web page.
+- `/api/kill` and `/api/kill/clear` accept cross-site requests: a web page you visit could **clear the kill switch**, if the browser lets it reach `127.0.0.1`.
+- Cross-site approvals are refused only when the browser sends `Sec-Fetch-Site`.
+
+**Enforcement**
+- The scrubbed environment is not a sandbox. A worker runs as the same user and can read `.env` or write `var/alfred.db`.
+- The gateway checks lease, kill state and token, not spend caps. Caps depend on calls going through the policy runner.
+- `injection_quarantine` and `cost_budget` never fire: nothing quarantines a product or records cost. A tripped rule denies the call but does not pause the run.
+- A mistyped cap variable silently falls back to the ceiling.
+
+**Failures**
+- A write can be accepted just after a kill commits: 1 in each 500-run kill test above.
+- A checkout whose connection breaks after sending is `UNAVAILABLE`, treated as a refusal: not counted and not marked unknown.
+- Nothing reconciles an unknown write or order; check the store.
+- A write cut off by a run deadline or a dead gateway is journaled `failed` though it may have landed.
+- A crashed run's approval tokens stay valid until they expire. A dead gateway is not restarted.
+- Other fault-injection findings: [docs/CHAOS.md](docs/CHAOS.md).
+
+**Audit**
+- Traces have no signature or outside anchor: cutting off the last records, rewriting a whole file or deleting it goes unnoticed.
+- Nothing redacts trace records; raw store replies, descriptions included, are in them.
+
+**Mocks**
+- Mock stores accept a built-in development token. `--live` has nothing to reach: no real store is configured.
