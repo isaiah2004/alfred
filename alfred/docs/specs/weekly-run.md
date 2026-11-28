@@ -8,7 +8,7 @@ decision is a trace step with a reason. It never checks out (that waits for Appr
 ## Interfaces
 - `domain/week.ts` (pure): `buildNeeds(inputs, ingredients, stages)` returns `{ diet, needs, adjustments }`.
   Order: `fitnessTargets` → `pantryNeeds` → `dietNeeds` → `calendarAdjust` → `stages.extraNeeds`
-  (wishlist and gift needs from features 11 and 12; default none). `Stages<I>` has the exact
+  (`wishlistNeeds`, and `giftNeeds` over `upcomingOccasions`, each returning needs and adjustments). `Stages<I>` has the exact
   signatures of `fitness.ts`, `pantry.ts`, `nutrition.ts` (`isPerishable`), `diet.ts` and
   `calendar.ts`; `WEEK_STAGES` is the real set.
 - `domain/schedule.ts` (pure): `nextRun(nowIso, slot = { weekday: 0, hour: 9 })` is the first slot in

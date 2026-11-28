@@ -33,9 +33,11 @@ test('buildNeeds runs fitness, pantry, diet and calendar in order and keeps ever
   assert.deepEqual(out.adjustments.map((a) => a.rule), ['fit', 'diet', 'cal']);
 });
 
-test('buildNeeds appends wishlist and gift needs after the calendar stage', () => {
-  const stages = { ...fakeStages([]), extraNeeds: [() => [need('shoes', 'wishlist')], () => [need('book', 'gift')]] };
-  assert.deepEqual(buildNeeds(week, [], stages).needs.map((n) => n.id), ['milk', 'paneer', 'shoes', 'book']);
+test('buildNeeds appends wishlist and gift needs and their adjustments after the calendar stage', () => {
+  const gift = { needs: [need('book', 'gift')], adjustments: [{ rule: 'gift', reason: 'r4' }] };
+  const out = buildNeeds(week, [], { ...fakeStages([]), extraNeeds: [() => ({ needs: [need('shoes', 'wishlist')], adjustments: [] }), () => gift] });
+  assert.deepEqual(out.needs.map((n) => n.id), ['milk', 'paneer', 'shoes', 'book']);
+  assert.deepEqual(out.adjustments.map((a) => a.rule), ['fit', 'diet', 'cal', 'gift']);
 });
 
 test('nextRun is the next Sunday 09:00 IST and never the current instant', () => {
