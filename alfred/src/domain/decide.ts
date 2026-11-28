@@ -14,7 +14,7 @@ export function decide(need: Need, candidates: Candidate[], memory: TasteMemory)
   const stock = candidates.filter((c) => c.inStock).sort((a, b) =>
     unitPrice(a) - unitPrice(b) || a.storeId.localeCompare(b.storeId) || a.productId.localeCompare(b.productId));
   const option = (c: Candidate): Option => ({ id: c.productId, productId: c.productId,
-    storeId: c.storeId, label: c.name, price: round2(packsFor(need, c) * c.price) });
+    storeId: c.storeId, label: c.name, qty: packsFor(need, c), price: round2(packsFor(need, c) * c.price) });
   const result = (rule: string, reason: string, chosen?: Candidate, taste = false, choices = stock): Decision => ({
     id: `dec_${need.id}`, needId: need.id, topic: need.item, rule, reason,
     kind: taste ? 'taste' : 'rule', status: taste ? 'pending' : 'auto',

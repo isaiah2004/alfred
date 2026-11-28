@@ -4,12 +4,13 @@ import type { Db } from '../core/db.ts';
 import type { ApprovalTokens } from '../core/tokens.ts';
 import type { ToolOutcome } from '../core/runner.ts';
 import { comboHash, storeCart } from '../domain/cart.ts';
-import { applyPick, checkCaps, staleStores } from '../domain/combo.ts';
+import { applyPick, checkCaps, settleUnanswerable, staleStores } from '../domain/combo.ts';
+import { cartArgs } from './normalise.ts';
 import { CartLine, Session, type StoreCart, type StoreResult } from '../domain/schemas.ts';
 
 /** What the Session page calls. Each method saves the session and returns it. */
 export interface SessionActions {
-  pick(sessionId: string, decisionId: string, optionId: string): Session;
+  pick(sessionId: string, decisionId: string, optionId: string): Promise<Session>;
   approveAll(sessionId: string): Session;
   submit(sessionId: string): Promise<Session>;
 }
@@ -37,9 +38,9 @@ export function createSessionActions(deps: {
   // Token strings stay in memory: the saved session (and the dashboard) only sees token ids.
   const held = new Map<string, string>();
   const key = (s: Session, storeId: string) => `${s.id}:${storeId}`;
-  // A session being submitted is locked: a double click or a pick mid-submit cannot race it.
+  // A session being picked or submitted is locked: a double click or a pick mid-submit cannot race it.
   const submitting = new Set<string>();
-  const unlocked = (id: string) => { if (submitting.has(id)) throw new ToolError('POLICY_DENIED', `session ${id} is being submitted`); };
+  const unlocked = (id: string) => { if (submitting.has(id)) throw new ToolError('POLICY_DENIED', `session ${id} is busy`); };
 
   const load = (id: string): Session => {
     const raw = db.getSession(id);
@@ -56,15 +57,21 @@ export function createSessionActions(deps: {
     if (r) held.delete(key(s, r.storeId));
   };
 
-  /** One store: re-read its cart, and check out only if it still matches what was approved. */
-  const checkout = async (s: Session, cart: StoreCart, r: StoreResult | undefined): Promise<StoreResult> => {
+  /**
+   * One store: re-read its cart, and check out only if it still matches what was approved.
+   * A store-side change replaces the session cart with the live one, so the next Approve all
+   * approves what the store really holds instead of asking again forever.
+   */
+  const checkout = async (s: Session, cart: StoreCart, r: StoreResult | undefined): Promise<StoreResult & { live?: StoreCart }> => {
     const base = { storeId: cart.storeId, tokenId: r?.tokenId, approvedHash: r?.approvedHash };
     const token = held.get(key(s, cart.storeId));
     if (!token || r?.approvedHash !== cart.hash) return { ...base, status: 'needs_reapproval', detail: 'not approved at this cart' };
-    const live = storeCart(cart.storeId, ReadCart.parse(resultOf(await deps.call(`${cart.storeId}.get_cart`, {}, {}))).lines);
+    const lines = ReadCart.parse(resultOf(await deps.call(`${cart.storeId}.get_cart`, {}, {}))).lines;
+    const needOf = (productId: string) => cart.lines.find((l) => l.productId === productId)?.needId;
+    const live = storeCart(cart.storeId, lines.map((l) => ({ ...l, needId: l.needId ?? needOf(l.productId) })));
     if (live.hash !== cart.hash) {
       revoke(s, r);
-      return { ...base, status: 'needs_reapproval', detail: `cart_changed_since_approval: store cart is now ₹${live.total}` };
+      return { ...base, live, status: 'needs_reapproval', detail: `cart_changed_since_approval: store cart is now ₹${live.total}` };
     }
     held.delete(key(s, cart.storeId));   // single use: spent or refused, never offered again
     const order = Order.parse(resultOf(await deps.call(`${cart.storeId}.checkout`, {}, { approvalToken: token })));
@@ -72,21 +79,30 @@ export function createSessionActions(deps: {
   };
 
   return {
-    pick(sessionId, decisionId, optionId) {
+    async pick(sessionId, decisionId, optionId) {
       unlocked(sessionId);
-      const s = load(sessionId);
-      const decision = s.decisions.find((d) => d.id === decisionId);
-      if (!decision?.options.some((o) => o.id === optionId)) throw new ToolError('NOT_FOUND', `no option ${optionId} on decision ${decisionId}`);
-      const next = applyPick(s, decisionId, optionId);
-      const stale = staleStores(next);
-      for (const id of stale) revoke(s, s.results.find((r) => r.storeId === id));
-      step('taste_pick', { sessionId, decisionId, optionId, reapprove: stale });
-      return save(next);
+      submitting.add(sessionId);
+      try {
+        const s = load(sessionId);
+        const decision = s.decisions.find((d) => d.id === decisionId);
+        if (!decision?.options.some((o) => o.id === optionId)) throw new ToolError('NOT_FOUND', `no option ${optionId} on decision ${decisionId}`);
+        const next = applyPick(s, decisionId, optionId);
+        // Write each changed cart to its store first, so the store holds what will be approved.
+        // A failed write throws and leaves the saved session as it was.
+        const changed = next.carts.filter((c) => s.carts.find((o) => o.storeId === c.storeId)?.hash !== c.hash);
+        for (const c of changed) resultOf(await deps.call(`${c.storeId}.update_cart`, cartArgs(c, s.skus ?? {}), {}));
+        const stale = staleStores(next);
+        for (const id of stale) revoke(s, s.results.find((r) => r.storeId === id));
+        step('taste_pick', { sessionId, decisionId, optionId, written: changed.map((c) => c.storeId), reapprove: stale });
+        return save(next);
+      } finally {
+        submitting.delete(sessionId);
+      }
     },
 
     approveAll(sessionId) {
       unlocked(sessionId);
-      const s = load(sessionId);
+      const s = settleUnanswerable(load(sessionId));
       const pending = s.decisions.find((d) => d.kind === 'taste' && d.status === 'pending' && d.chosenId === undefined);
       if (pending) refuse(s, 'taste_decision_pending', `decision ${pending.id} (${pending.topic}) still needs your pick`);
       const caps = checkCaps(s.carts, deps.caps);
@@ -123,14 +139,16 @@ export function createSessionActions(deps: {
     for (const cart of carts) {
       const r = s.results.find((x) => x.storeId === cart.storeId);
       if (r?.status === 'submitted') continue;
-      const out = await checkout(s, cart, r).catch((e): StoreResult => {
+      const out = await checkout(s, cart, r).catch((e): StoreResult & { live?: StoreCart } => {
         // The token may already be spent by policy: drop it so Approve all re-asks this store.
         revoke(s, r);
         const err = asToolError(e);
         return { storeId: cart.storeId, tokenId: r?.tokenId, approvedHash: r?.approvedHash, status: 'failed', detail: `${err.code}: ${err.message}` };
       });
-      s = save({ ...s, results: [...s.results.filter((x) => x.storeId !== out.storeId), out] });
-      step('store_result', { sessionId, storeId: out.storeId, status: out.status, orderId: out.orderId, detail: out.detail });
+      const { live, ...result } = out;
+      const next = live ? s.carts.map((c) => (c.storeId === live.storeId ? live : c)) : s.carts;
+      s = save({ ...s, carts: next, comboHash: comboHash(next), results: [...s.results.filter((x) => x.storeId !== result.storeId), result] });
+      step('store_result', { sessionId, storeId: result.storeId, status: result.status, orderId: result.orderId, detail: result.detail, ...(live && { newTotal: live.total }) });
     }
     const ok = carts.filter((c) => s.results.find((r) => r.storeId === c.storeId)?.status === 'submitted').length;
     const status = ok === carts.length ? 'submitted' : ok === 0 ? 'failed' : 'partial';

@@ -16,7 +16,7 @@ import { ApprovalTokens } from '../src/core/tokens.ts';
 import { ToolError } from '../src/core/errors.ts';
 import { createSessionActions } from '../src/agent/checkout.ts';
 import { comboHash, storeCart } from '../src/domain/cart.ts';
-import { applyPick, checkCaps, staleStores } from '../src/domain/combo.ts';
+import { applyPick, checkCaps, settleUnanswerable, staleStores } from '../src/domain/combo.ts';
 import type { CartLine, Session } from '../src/domain/schemas.ts';
 
 const line = (storeId: string, productId: string, unitPrice: number, needId: string, qty = 1): CartLine =>
@@ -35,8 +35,15 @@ function session(): Session {
         { id: 'o2', label: 'tofu', productId: 'tofu', storeId: 'instamart', price: 120 },
         { id: 'o3', label: 'soy chunks', productId: 'soy', storeId: 'dealsmart', price: 70 },
       ],
+    }, {
+      // Option prices are for the whole 2-pack line.
+      id: 'd2', kind: 'taste', topic: 'milk', needId: 'n_milk', status: 'pending', chosenId: 'm1', reason: 'which milk',
+      options: [
+        { id: 'm1', label: 'milk', productId: 'milk', storeId: 'instamart', price: 120, qty: 2 },
+        { id: 'm2', label: 'oat milk', productId: 'oatmilk', storeId: 'instamart', price: 150, qty: 2 },
+      ],
     }],
-    comboHash: comboHash(carts), results: [], minutesSaved: 0,
+    comboHash: comboHash(carts), results: [], minutesSaved: 0, skus: { milk: 'K1', paneer: 'K2', tofu: 'K3', oatmilk: 'K4' },
   };
 }
 const result = (s: Session, id: string) => s.results.find((r) => r.storeId === id);
@@ -68,6 +75,25 @@ test('after approval a pick marks only the store whose cart changed for reapprov
   assert.equal(next.carts[1].hash, s.carts[1].hash);
 });
 
+test('re-picking the current option changes no cart and a new pick prices the line from its pack count', () => {
+  const s = session();
+  const again = applyPick(s, 'd2', 'm1');
+  assert.deepEqual(again.carts, s.carts);
+  assert.equal(again.decisions[1].status, 'answered');
+  const oat = applyPick(s, 'd2', 'm2').carts[0].lines.find((l) => l.needId === 'n_milk');
+  assert.deepEqual([oat?.qty, oat?.unitPrice], [2, 75]);
+});
+
+test('a pending decision with no options is settled as could not find an option', () => {
+  const s = session();
+  s.decisions.push({ id: 'd3', kind: 'taste', topic: 'gift', needId: 'n_gift', options: [], reason: 'nothing in budget', status: 'pending' });
+  const d3 = settleUnanswerable(s).decisions[2];
+  assert.equal(d3.status, 'auto');
+  assert.equal(d3.rule, 'no_option_found');
+  assert.match(d3.reason, /^Alfred could not find an option/);
+  assert.equal(settleUnanswerable(s).decisions[0].status, 'pending');
+});
+
 /** Two fake stores behind a real ToolRunner, PolicyEngine and ApprovalTokens. */
 function world(opts: { mode?: 'token' | 'handoff'; caps?: { perStore: number; combo: number } } = {}) {
   const db = new Db(':memory:');
@@ -79,8 +105,17 @@ function world(opts: { mode?: 'token' | 'handoff'; caps?: { perStore: number; co
     instamart: { lines: [...IM], orders: 0, down: false },
     dealsmart: { lines: [...DM], orders: 0, down: false },
   };
+  const prices: Record<string, number> = { milk: 60, oatmilk: 75, paneer: 90, tofu: 120, soy: 70, oats: 199, rice: 350 };
+  const Items = z.object({ items: z.array(z.object({ productId: z.string().optional(), spinId: z.string().optional(), quantity: z.number() })) });
+  const toLines = (id: string, a: z.infer<typeof Items>) => a.items.map((i) => ({ storeId: id, productId: (i.productId ?? i.spinId)!, name: 'x', qty: i.quantity, unitPrice: prices[(i.productId ?? i.spinId)!] }));
   const reg = new ToolRegistry();
   for (const id of Object.keys(stores)) {
+    reg.register({
+      name: `${id}.update_cart`, kind: 'write', description: 'replace cart', args: Items,
+      hints: (a) => ({ productIds: toLines(id, a).map((l) => l.productId), projectedCartTotal: storeCart(id, toLines(id, a)).total }),
+      execute: async (a) => { stores[id].lines = toLines(id, a); return { ok: true }; },
+      readBack: async (a) => storeCart(id, stores[id].lines).hash === storeCart(id, toLines(id, a)).hash,
+    });
     reg.register({ name: `${id}.get_cart`, kind: 'read', description: 'cart', args: z.object({}), execute: async () => ({ lines: stores[id].lines }) });
     reg.register({
       name: `${id}.checkout`, kind: 'irreversible', description: 'pay', args: z.object({}),
@@ -145,10 +180,23 @@ test('approve all is refused while a taste decision has no pick and no default',
   assert.throws(() => w.actions.approveAll('ses1'), (e: ToolError) => e.details.rule === 'taste_decision_pending');
 });
 
+test('approve all is not blocked by a pending decision that has no options', () => {
+  const w = world();
+  const s = session();
+  s.decisions.push({ id: 'd3', kind: 'taste', topic: 'gift', needId: 'n_gift', options: [], reason: 'nothing in budget', status: 'pending' });
+  w.db.saveSession(s);
+  const approved = w.actions.approveAll('ses1');
+  assert.equal(approved.status, 'approved');
+  assert.equal(approved.decisions[2].rule, 'no_option_found');
+  assert.ok(!approved.carts.some((c) => c.lines.some((l) => l.needId === 'n_gift')));
+});
+
 test('a taste pick that changes instamart invalidates only its token and dealsmart still submits', async () => {
   const w = world();
   const approved = w.actions.approveAll('ses1');
-  const picked = w.actions.pick('ses1', 'd1', 'o2');
+  const picked = await w.actions.pick('ses1', 'd1', 'o2');
+  assert.deepEqual(w.calls.splice(0), ['instamart.update_cart']);
+  assert.deepEqual(w.stores.instamart.lines.map((l) => l.productId), ['milk', 'tofu']);
   assert.deepEqual(staleStores(picked), ['instamart']);
   assert.equal(result(picked, 'instamart')?.status, 'needs_reapproval');
   const status = (id: string) => w.tokenRows().find((t) => t.id === result(approved, id)?.tokenId)?.status;
@@ -159,6 +207,10 @@ test('a taste pick that changes instamart invalidates only its token and dealsma
   assert.equal(result(s, 'dealsmart')?.status, 'submitted');
   assert.equal(result(s, 'instamart')?.status, 'needs_reapproval');
   assert.equal(s.status, 'partial');
+  // Re-approving the picked cart submits it: the store holds exactly what was approved.
+  w.actions.approveAll('ses1');
+  assert.equal((await w.actions.submit('ses1')).status, 'submitted');
+  assert.deepEqual([w.stores.instamart.orders, w.stores.dealsmart.orders], [1, 1]);
 });
 
 test('one store failing while the other succeeds ends partial with both outcomes recorded', async () => {
@@ -189,6 +241,12 @@ test('a cart changed at the store since approval needs reapproval and is never c
   assert.ok(!w.calls.includes('dealsmart.checkout'));
   assert.equal(w.tokenRows().find((t) => t.id === result(approved, 'dealsmart')?.tokenId)?.status, 'revoked');
   assert.equal(result(s, 'instamart')?.status, 'submitted');
+  // The session now shows the live cart and its new total, so one re-approval submits it.
+  assert.match(result(s, 'dealsmart')?.detail ?? '', /₹569/);
+  assert.equal(s.carts.find((c) => c.storeId === 'dealsmart')?.total, 569);
+  w.actions.approveAll('ses1');
+  assert.equal((await w.actions.submit('ses1')).status, 'submitted');
+  assert.equal(w.stores.dealsmart.orders, 1);
 });
 
 test('submitting twice does not order twice and a replayed token is rejected by policy', async () => {

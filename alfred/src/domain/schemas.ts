@@ -144,7 +144,10 @@ export const Option = z.object({
   label: z.string(),
   productId: z.string().optional(),
   storeId: z.string().optional(),
+  /** Price of the whole line (all `qty` packs), not of one pack. */
   price: inr.optional(),
+  /** Packs on the line this option would buy. */
+  qty: z.number().int().positive().optional(),
 });
 export type Option = z.infer<typeof Option>;
 
@@ -192,6 +195,8 @@ export const Session = z.object({
   comboHash: z.string(),
   results: z.array(StoreResult),
   minutesSaved: z.number().nonnegative(),
+  /** Store product id -> the store's own sku id, needed to write a cart back after a pick. */
+  skus: z.record(z.string(), z.string()).optional(),
 });
 export type Session = z.infer<typeof Session>;
 

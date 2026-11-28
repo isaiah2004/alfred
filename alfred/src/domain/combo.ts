@@ -35,6 +35,16 @@ export function staleStores(session: Session): string[] {
 }
 
 /**
+ * A pending decision with no options (nothing in budget, or a failed search) can never be
+ * answered, so it is settled as "could not find an option" instead of blocking Approve all.
+ * Its need has no cart line: with no option there was nothing to choose.
+ */
+export function settleUnanswerable(session: Session): Session {
+  return { ...session, decisions: session.decisions.map((d) => (d.status === 'pending' && d.options.length === 0
+    ? { ...d, status: 'auto' as const, rule: 'no_option_found', reason: `Alfred could not find an option. ${d.reason}` } : d)) };
+}
+
+/**
  * Answers a decision and swaps the need's line for the picked option's product (an option
  * without a product drops it). Only the stores that lost or gained a line are rebuilt, so
  * only their hashes change.
@@ -43,10 +53,14 @@ export function applyPick(session: Session, decisionId: string, optionId: string
   const decision = session.decisions.find((d) => d.id === decisionId);
   const option = decision?.options.find((o) => o.id === optionId);
   if (!decision || !option) throw new Error(`unknown decision ${decisionId} or option ${optionId}`);
+  const decisions = session.decisions.map((d) => (d.id === decisionId ? { ...d, chosenId: optionId, status: 'answered' as const } : d));
+  // Re-picking the current option only confirms it: the cart already holds that line.
+  if (decision.chosenId === optionId) return { ...session, decisions };
   const ofNeed = (l: CartLine) => decision.needId !== undefined && l.needId === decision.needId;
-  const qty = session.carts.flatMap((c) => c.lines).find(ofNeed)?.qty ?? 1;
+  const qty = option.qty ?? session.carts.flatMap((c) => c.lines).find(ofNeed)?.qty ?? 1;
+  // Option.price is for the whole line, so one pack costs price / qty.
   const candidateLine: CartLine | null = option.productId && option.storeId && option.price !== undefined
-    ? { storeId: option.storeId, productId: option.productId, name: option.label, qty, unitPrice: option.price, needId: decision.needId }
+    ? { storeId: option.storeId, productId: option.productId, name: option.label, qty, unitPrice: round2(option.price / qty), needId: decision.needId }
     : null;
   const touched = new Set<string>(candidateLine ? [candidateLine.storeId] : []);
   for (const c of session.carts) if (c.lines.some(ofNeed)) touched.add(c.storeId);
@@ -62,7 +76,7 @@ export function applyPick(session: Session, decisionId: string, optionId: string
     ...session,
     carts,
     comboHash: comboHash(carts),
-    decisions: session.decisions.map((d) => (d.id === decisionId ? { ...d, chosenId: optionId, status: 'answered' } : d)),
+    decisions,
   };
   const stale = staleStores(next);
   const results = next.results.map((r) => (stale.includes(r.storeId) ? { ...r, status: 'needs_reapproval' as const, detail: 'cart changed since approval' } : r));

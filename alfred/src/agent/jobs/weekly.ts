@@ -158,7 +158,7 @@ export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<J
   const session: Session = {
     id: newId('ses'), runId: rt.runId, weekStart: deps.weekStart, status: 'ready', needs,
     adjustments: [...built.adjustments, ...plan.adjustments], carts, decisions,
-    comboHash: comboHash(carts), results: [],
+    comboHash: comboHash(carts), results: [], skus,
     minutesSaved: counts.auto * AUTO_DECISION_MINUTES + counts.taste * TASTE_DECISION_MINUTES,
   };
   deps.sink.save(session);
