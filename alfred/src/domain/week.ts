@@ -1,0 +1,32 @@
+// Composes the pure week stages into one need list. Stages are passed in so each feature's module
+// can be wired by the caller and faked in tests.
+import type { Adjustment, CalendarEvent, DietGoals, FitnessDay, Need, PantryItem, WeekInputs } from './schemas.ts';
+
+type Adjusted = { needs: Need[]; adjustments: Adjustment[] };
+
+/** The stage signatures of fitness.ts, pantry.ts, nutrition.ts, diet.ts and calendar.ts. */
+export interface Stages<I> {
+  fitnessTargets: (diet: DietGoals, days: FitnessDay[]) => { diet: DietGoals; adjustments: Adjustment[] };
+  isPerishable: (ingredients: I[]) => (ingredientId: string) => boolean;
+  pantryNeeds: (pantry: PantryItem[], isPerishable: (ingredientId: string) => boolean) => Need[];
+  dietNeeds: (diet: DietGoals, ingredients: I[], existing: Need[]) => Adjusted;
+  calendarAdjust: (needs: Need[], events: CalendarEvent[], weekStart: string, householdSize: number) => Adjusted;
+  /** Wishlist and gift needs; none until those features supply them. */
+  extraNeeds?: Array<(inputs: WeekInputs) => Need[]>;
+}
+
+/** Runs fitness, pantry, diet and calendar in that order, then appends wishlist and gift needs. */
+export function buildNeeds<I>(inputs: WeekInputs, ingredients: I[], stages: Stages<I>): {
+  diet: DietGoals; needs: Need[]; adjustments: Adjustment[];
+} {
+  const fit = stages.fitnessTargets(inputs.diet, inputs.fitness);
+  const pantry = stages.pantryNeeds(inputs.pantry, stages.isPerishable(ingredients));
+  const diet = stages.dietNeeds(fit.diet, ingredients, pantry);
+  const week = stages.calendarAdjust(diet.needs, inputs.calendar, inputs.weekStart, fit.diet.householdSize);
+  const extras = (stages.extraNeeds ?? []).flatMap((f) => f(inputs));
+  return {
+    diet: fit.diet,
+    needs: [...week.needs, ...extras],
+    adjustments: [...fit.adjustments, ...diet.adjustments, ...week.adjustments],
+  };
+}

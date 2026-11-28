@@ -1,0 +1,48 @@
+// Reads and validates one week of inputs from the data folder. A bad file stops the run with an
+// error that names it; it is never patched over.
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { z } from 'zod';
+import { ToolError } from '../core/errors.ts';
+import { CalendarEvent, DietGoals, FitnessDay, PantryItem, Person, WeekInputs, WishItem } from '../domain/schemas.ts';
+
+/** Format parsers owned by other features: `parseIcs` (calendar.ts) and `parseNutrition` (nutrition.ts). */
+export interface Parsers<I> {
+  ics: (text: string) => { events: CalendarEvent[]; skipped: string[] };
+  nutrition: (json: unknown) => I[];
+}
+
+function problem(e: unknown): string {
+  if (e instanceof z.ZodError) return e.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');
+  return e instanceof Error ? e.message : String(e);
+}
+
+function load<T>(dataDir: string, file: string, parse: (text: string) => T, ifMissing?: T): T {
+  const path = join(dataDir, file);
+  if (ifMissing !== undefined && !existsSync(path)) return ifMissing;
+  try {
+    return parse(readFileSync(path, 'utf8'));
+  } catch (e) {
+    throw new ToolError('INVALID_ARGS', `${file}: ${problem(e)}`, { file });
+  }
+}
+
+const json = <T>(schema: z.ZodType<T>) => (text: string): T => schema.parse(JSON.parse(text));
+
+/** Loads data/week/* and data/nutrition.json. Wishlist and people are optional (empty when missing). */
+export function loadWeekInputs<I>(dataDir: string, weekStart: string, parsers: Parsers<I>): {
+  inputs: WeekInputs; ingredients: I[]; skipped: string[];
+} {
+  const calendar = load(dataDir, 'week/calendar.ics', parsers.ics);
+  const inputs = WeekInputs.parse({
+    weekStart,
+    calendar: calendar.events,
+    fitness: load(dataDir, 'week/fitness.json', json(z.array(FitnessDay))),
+    pantry: load(dataDir, 'week/pantry.json', json(z.array(PantryItem))),
+    diet: load(dataDir, 'week/diet.json', json(DietGoals)),
+    wishlist: load(dataDir, 'week/wishlist.json', json(z.array(WishItem)), []),
+    people: load(dataDir, 'week/people.json', json(z.array(Person)), []),
+  });
+  const ingredients = load(dataDir, 'nutrition.json', (text) => parsers.nutrition(JSON.parse(text)));
+  return { inputs, ingredients, skipped: calendar.skipped };
+}
