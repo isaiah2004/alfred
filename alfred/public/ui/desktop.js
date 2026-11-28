@@ -3,9 +3,11 @@ import { api, live, el } from './api.js';
 import { day } from './format.js';
 import { renderCost, renderTrace, pushTrace } from './desktop-rail.js';
 import { renderCentre } from './desktop-session.js';
+import { renderLeft } from './desktop-left.js';
 
 const $ = (id) => document.getElementById(id);
-const state = { status: null, sessions: null, armed: false, busy: false };
+const MAX_EVENTS = 300;
+const state = { status: null, sessions: null, timeline: null, events: [], armed: false, busy: false };
 
 function statusPill(status) {
   if (!status) return el('span', { className: 'chip' }, 'Connecting…');
@@ -61,12 +63,14 @@ function render() {
   renderHeader();
   renderCost(state.status);
   renderCentre($('centre'), state.sessions, refresh);
+  renderLeft($('left'), state);
 }
 
 async function refresh() {
-  const [status, sessions] = await Promise.allSettled([api.status(), api.sessions()]);
+  const [status, sessions, timeline] = await Promise.allSettled([api.status(), api.sessions(), api.timeline()]);
   if (status.status === 'fulfilled') state.status = status.value;
   if (sessions.status === 'fulfilled') state.sessions = sessions.value;
+  if (timeline.status === 'fulfilled') state.timeline = timeline.value;
   render();
 }
 
@@ -74,12 +78,14 @@ async function refresh() {
 let pending = null;
 function onEvent(ev) {
   pushTrace(ev);
+  state.events = [...state.events, ev].slice(-MAX_EVENTS);
   if (!pending) pending = setTimeout(() => { pending = null; refresh(); }, 500);
 }
 
 renderTrace($('right'));
 const recent = await api.events().catch(() => []);
 recent.slice(-120).forEach(pushTrace);
+state.events = recent.slice(-MAX_EVENTS);
 await refresh();
 live(onEvent);
 setInterval(refresh, 10_000);

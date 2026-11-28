@@ -82,3 +82,15 @@ body { overflow: hidden; }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .row-end { display: flex; align-items: center; gap: 12px; }
 .grand { padding-top: 10px; border-top: 1px solid var(--line); font: 700 18px var(--f-head); }
+
+/* Left: signals and the job timeline */
+.card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.signals, .jobs { list-style: none; margin: 0; padding: 0; display: grid; }
+.signals li { display: grid; gap: 3px; padding: 10px 0; }
+.signals li + li, .jobs li + li { border-top: 1px solid var(--line); }
+.jobs li { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 10px; padding: 8px 0; }
+.job { display: grid; }
+.job-end { display: grid; justify-items: end; gap: 2px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); } .dot.pick { background: var(--violet); }
+.small.ok { color: var(--ok); } .small.warn { color: var(--warn); } .small.bad { color: var(--bad); } .small.pick { color: var(--violet); }
