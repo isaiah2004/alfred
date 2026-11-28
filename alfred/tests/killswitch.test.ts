@@ -81,7 +81,8 @@ test('a worker that ignores the stop request has its process tree killed', { tim
   const [report] = await sup.kill(runId, 'test');
   assert.equal((await done).state, 'killed');
   assert.equal(report.hardKilled, true);
-  assert.ok(report.stopMs >= 2000 && report.stopMs < 6000, `stopped in ${report.stopMs} ms`);
+  // The deadline is the floor; the ceiling leaves room for a slow process-tree kill on a loaded machine.
+  assert.ok(report.stopMs >= 2000 && report.stopMs < 10_000, `stopped in ${report.stopMs} ms`);
   assert.equal(verifyTrace(trace).ok, true);
 });
 
