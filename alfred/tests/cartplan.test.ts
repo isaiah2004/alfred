@@ -43,9 +43,9 @@ test('Store and combo caps hold while trimming follows the global priority.', ()
   assert.deepEqual(result.carts, []);
   assert.equal(plan(needs, candidates, 100, 100, 30).adjustments[0]?.needId, 'y');
 });
-test('The summary counts automatic and taste decisions.', () => {
+test('The summary counts only rule decisions that chose something as automatic.', () => {
   assert.deepEqual(summary(plan([need('x'), need('y')], { x: [c('x'), c('other', 11)] }).decisions),
-    { auto: 1, taste: 1, total: 2 });
+    { auto: 0, taste: 1, total: 2 });
 });
 test('Empty needs produce empty outputs.', () => {
   assert.deepEqual(plan([], {}), { carts: [], decisions: [], adjustments: [] });

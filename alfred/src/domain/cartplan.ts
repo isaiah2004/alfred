@@ -47,6 +47,6 @@ export function planCarts(input: {
 }
 
 export function summary(decisions: Decision[]): { auto: number; taste: number; total: number } {
-  return { auto: decisions.filter((d) => d.status === 'auto').length,
+  return { auto: decisions.filter((d) => d.status === 'auto' && d.chosenId !== undefined).length,
     taste: decisions.filter((d) => d.kind === 'taste').length, total: decisions.length };
 }
