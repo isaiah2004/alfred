@@ -4,13 +4,17 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { ToolError } from '../core/errors.ts';
+import { parseIcs } from '../domain/calendar.ts';
+import { parseNutrition, type Ingredient } from '../domain/nutrition.ts';
 import { CalendarEvent, DietGoals, FitnessDay, PantryItem, Person, WeekInputs, WishItem } from '../domain/schemas.ts';
 
-/** Format parsers owned by other features: `parseIcs` (calendar.ts) and `parseNutrition` (nutrition.ts). */
+/** Format parsers; tests pass fakes, WEEK_PARSERS is the real pair. */
 export interface Parsers<I> {
   ics: (text: string) => { events: CalendarEvent[]; skipped: string[] };
   nutrition: (json: unknown) => I[];
 }
+
+export const WEEK_PARSERS: Parsers<Ingredient> = { ics: parseIcs, nutrition: parseNutrition };
 
 function problem(e: unknown): string {
   if (e instanceof z.ZodError) return e.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');

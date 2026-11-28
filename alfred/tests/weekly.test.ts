@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildNeeds, type Stages } from '../src/domain/week.ts';
+import { WEEK_STAGES, buildNeeds, type Stages } from '../src/domain/week.ts';
 import { isDue, nextRun, weekStartAfter } from '../src/domain/schedule.ts';
-import { loadWeekInputs, type Parsers } from '../src/agent/inputs.ts';
+import { WEEK_PARSERS, loadWeekInputs, type Parsers } from '../src/agent/inputs.ts';
 import type { Need, WeekInputs } from '../src/domain/schemas.ts';
 
 const diet = { kcalPerDay: 1900, proteinGPerDay: 95, diet: 'vegetarian' as const, allergens: [], avoid: [], householdSize: 2, weeklyBudget: 4500 };
@@ -91,6 +91,14 @@ test('loadWeekInputs fails naming the broken file', (t) => {
   assert.throws(() => loadWeekInputs(broken, '2026-11-30', parsers), { code: 'INVALID_ARGS', message: /^week\/pantry\.json: 0\.qty/ });
   const garbled = dataDir(t, { 'week/wishlist.json': '{not json' });
   assert.throws(() => loadWeekInputs(garbled, '2026-11-30', parsers), { message: /^week\/wishlist\.json: / });
+});
+
+test('the shipped data folder loads and the real stages turn it into needs with reasons', () => {
+  const { inputs, ingredients } = loadWeekInputs(join(import.meta.dirname, '..', 'data'), '2026-11-30', WEEK_PARSERS);
+  const out = buildNeeds(inputs, ingredients, WEEK_STAGES);
+  assert.ok(out.needs.length > 0);
+  assert.ok(out.needs.every((n) => n.reason !== ''));
+  assert.ok(out.adjustments.some((a) => a.rule === 'away_pause_perishables'));
 });
 
 test('loadWeekInputs fails naming a missing required file', (t) => {

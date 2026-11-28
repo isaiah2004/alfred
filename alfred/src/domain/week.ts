@@ -1,5 +1,10 @@
-// Composes the pure week stages into one need list. Stages are passed in so each feature's module
-// can be wired by the caller and faked in tests.
+// Composes the pure week stages into one need list. Stages are passed in so tests can fake them;
+// WEEK_STAGES is the real set.
+import { calendarAdjust } from './calendar.ts';
+import { dietNeeds } from './diet.ts';
+import { fitnessTargets } from './fitness.ts';
+import { isPerishable, type Ingredient } from './nutrition.ts';
+import { pantryNeeds } from './pantry.ts';
 import type { Adjustment, CalendarEvent, DietGoals, FitnessDay, Need, PantryItem, WeekInputs } from './schemas.ts';
 
 type Adjusted = { needs: Need[]; adjustments: Adjustment[] };
@@ -14,6 +19,8 @@ export interface Stages<I> {
   /** Wishlist and gift needs; none until those features supply them. */
   extraNeeds?: Array<(inputs: WeekInputs) => Need[]>;
 }
+
+export const WEEK_STAGES: Stages<Ingredient> = { fitnessTargets, isPerishable, pantryNeeds, dietNeeds, calendarAdjust };
 
 /** Runs fitness, pantry, diet and calendar in that order, then appends wishlist and gift needs. */
 export function buildNeeds<I>(inputs: WeekInputs, ingredients: I[], stages: Stages<I>): {

@@ -10,13 +10,13 @@ decision is a trace step with a reason. It never checks out (that waits for Appr
   Order: `fitnessTargets` → `pantryNeeds` → `dietNeeds` → `calendarAdjust` → `stages.extraNeeds`
   (wishlist and gift needs from features 11 and 12; default none). `Stages<I>` has the exact
   signatures of `fitness.ts`, `pantry.ts`, `nutrition.ts` (`isPerishable`), `diet.ts` and
-  `calendar.ts` on their branches; once they merge, callers pass the real modules.
+  `calendar.ts`; `WEEK_STAGES` is the real set.
 - `domain/schedule.ts` (pure): `nextRun(nowIso, slot = { weekday: 0, hour: 9 })` is the first slot in
   IST (UTC+05:30, no DST) strictly after `now`; `isDue(lastRunIso, nowIso)` is true when no run has
   happened or the slot after the last run has passed; `weekStartAfter(nowIso)` is the next Monday (IST).
 - `agent/inputs.ts`: `loadWeekInputs(dataDir, weekStart, parsers)` reads `week/calendar.ics`,
   `fitness.json`, `pantry.json`, `diet.json`, `wishlist.json`, `people.json` and `nutrition.json`.
-  `parsers` = `{ ics, nutrition }` (`parseIcs`, `parseNutrition` once merged). Missing wishlist or
+  `parsers` = `{ ics, nutrition }`; `WEEK_PARSERS` is `parseIcs` + `parseNutrition`. Missing wishlist or
   people is an empty list. Any other missing or broken file throws `ToolError('INVALID_ARGS')`
   whose message starts with the file name.
 - `agent/normalise.ts`: `toCandidates(storeId, result)` maps one store's search result to
