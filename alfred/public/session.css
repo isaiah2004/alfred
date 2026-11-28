@@ -1,0 +1,35 @@
+#session { background: none; border: 0; padding: 0; overflow-wrap: anywhere; }
+#session h2 { margin: 1.5rem 0 .5rem; font-size: 1.1rem; }
+#session h3 { margin: 0; font-size: 1.05rem; text-transform: capitalize; }
+#session ul { list-style: none; margin: .5rem 0; padding: 0; }
+#session small { display: block; opacity: .75; }
+
+#session .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; margin: .75rem 0; }
+#session .summary { text-align: center; padding: .5rem 0; }
+#session .summary h2 { margin-top: 0; }
+.headline { font-size: clamp(1.6rem, 6vw, 2.4rem); font-weight: 700; line-height: 1.2; margin: .25rem 0; }
+.combo { font-size: 1.4rem; }
+.row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; margin: 0; }
+#session li { display: flex; justify-content: space-between; gap: 1rem; }
+#session details li { display: block; }
+.price { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.note { margin: .25rem 0; }
+
+.options { display: grid; gap: .5rem; }
+.option { display: grid; grid-template-columns: auto 1fr; column-gap: .75rem; align-items: center; text-align: left; background: var(--bg); color: var(--fg); border: 1px solid var(--line); }
+.option::before { content: ''; grid-row: span 2; width: 1.1rem; height: 1.1rem; border: 2px solid currentcolor; border-radius: 50%; }
+.option[aria-pressed='true'] { border: 2px solid var(--fg); }
+.option[aria-pressed='true']::before { background: currentcolor; box-shadow: inset 0 0 0 3px var(--bg); }
+#session button:disabled { cursor: default; opacity: .6; }
+
+.badge, .rule { border: 1px solid var(--line); border-radius: 999px; padding: .1rem .65rem; font-size: .8rem; }
+.badge.submitted { border-color: var(--fg); font-weight: 700; }
+.badge.failed, .badge.needs_reapproval { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.rule { margin-right: .5rem; }
+summary { cursor: pointer; font-weight: 700; }
+summary:focus-visible { outline: 3px solid #648bd1; outline-offset: 3px; }
+
+#session .approval { position: sticky; bottom: .5rem; box-shadow: 0 4px 24px rgb(0 0 0 / .18); }
+.approval .note:empty { display: none; }
+.primary { width: 100%; background: var(--fg); color: var(--bg); font-weight: 700; font-size: 1.1rem; }
+.error { color: var(--accent); font-weight: 700; }
