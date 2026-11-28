@@ -11,9 +11,9 @@ export function kill(args: string[]): number {
       console.log(`no run ${target}`);
       return 1;
     }
-    const revoked = requestKill(db, target, 'cli');
+    const { effectiveMs, tokensRevoked } = requestKill(db, target, 'cli');
     db.setControl('scheduler', 'paused');
-    console.log(`kill requested: ${target}  (${revoked} approval token(s) revoked)`);
+    console.log(`kill requested: ${target}  (${tokensRevoked} approval token(s) revoked)  effective_ms=${effectiveMs}`);
     return 0;
   } finally {
     db.close();

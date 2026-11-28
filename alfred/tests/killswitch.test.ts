@@ -7,6 +7,7 @@ import { loadConfig } from '../src/config.ts';
 import { Db } from '../src/core/db.ts';
 import { readTrace, verifyTrace } from '../src/core/trace.ts';
 import { sleep } from '../src/core/util.ts';
+import { monotonicMs } from '../src/proc/clock.ts';
 import { requestKill, Supervisor } from '../src/proc/supervisor.ts';
 import { writeStores } from './helpers/fakestore.ts';
 
@@ -19,7 +20,7 @@ async function churning(t: TestContext, params: Record<string, unknown> = {}) {
   await sup.start();
   const run = await sup.startRun('cartchurn', { pauseMs: 40, ...params });
   while (sup.writes.length < 2) await sleep(20);
-  const writesAfter = (ms: number) => sup.writes.filter((w) => w.acceptedAt > ms).length;
+  const writesAfter = (ms: number) => sup.writes.filter((w) => w.acceptedMs > ms).length;
   return { sup, cfg, ...run, writesAfter, trace: join(dir, `${run.runId}.jsonl`) };
 }
 
@@ -28,7 +29,10 @@ test('a kill mid-run stops the worker within 3 s and no write is accepted after 
   const token = sup.tokens.mint(runId, 'cart', 100);
   const events: string[] = [];
   sup.bus.on('event', (e: { type: string }) => events.push(e.type));
-  const [report] = await sup.kill(runId, 'test');
+  const killing = sup.kill(runId, 'test');
+  // `kill` marks the run killed before it returns its promise.
+  const killedMs = monotonicMs();
+  const [report] = await killing;
   assert.equal((await done).state, 'killed');
   assert.ok(report.stopMs < 3000, `stopped in ${report.stopMs} ms`);
   assert.equal(report.hardKilled, false);
@@ -36,7 +40,7 @@ test('a kill mid-run stops the worker within 3 s and no write is accepted after 
   assert.match(sup.tokens.verify(token, { cartHash: 'cart', total: 100 }).reason, /revoked/);
   assert.equal(sup.db.getControl('scheduler'), 'paused');
   await sleep(100);
-  assert.equal(writesAfter(report.startedAt), 0);
+  assert.equal(writesAfter(killedMs), 0);
   assert.ok(events.includes('run_killed'));
   assert.equal(readTrace(trace).at(-1)?.type, 'kill');
   assert.equal(verifyTrace(trace).ok, true);
@@ -57,10 +61,10 @@ test('setting the kill_all control stops a running run and blocks new ones', { t
   const dashboard = new Db(cfg.dbPath);
   t.after(() => dashboard.close());
   dashboard.setControl('kill_all', 'on');
-  const setAt = Date.now();
+  const setMs = monotonicMs();
   assert.equal((await done).state, 'killed');
-  assert.ok(Date.now() - setAt < 3000);
-  assert.equal(writesAfter(setAt), 0);
+  assert.ok(monotonicMs() - setMs < 3000);
+  assert.equal(writesAfter(setMs), 0);
   assert.equal(readTrace(trace).at(-1)?.data.trigger, 'kill_all_flag');
   await assert.rejects(sup.startRun('cartchurn'), { code: 'POLICY_DENIED' });
 });
@@ -69,10 +73,9 @@ test('a kill requested through the database, as `alfred kill` does, stops that r
   const { cfg, runId, done, writesAfter, trace } = await churning(t);
   const cli = new Db(cfg.dbPath);
   t.after(() => cli.close());
-  requestKill(cli, runId, 'cli');
-  const requestedAt = Date.now();
+  const { effectiveMs } = requestKill(cli, runId, 'cli');
   assert.deepEqual(await done, { runId, state: 'killed', reason: 'killed: cli' });
-  assert.equal(writesAfter(requestedAt), 0);
+  assert.equal(writesAfter(effectiveMs), 0);
   assert.equal(readTrace(trace).at(-1)?.type, 'kill');
 });
 

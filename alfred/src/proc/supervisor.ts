@@ -18,6 +18,7 @@ import { ApprovalTokens } from '../core/tokens.ts';
 import { TraceWriter } from '../core/trace.ts';
 import { newId } from '../core/util.ts';
 import { parseStores, type StoreConfig } from '../domain/stores.ts';
+import { monotonicMs } from './clock.ts';
 import { scrubbedEnv } from './env.ts';
 import type { GatewayCommand, GatewayEvent, WriteRecord } from './gateway.ts';
 import type { WorkerEvent } from './worker.ts';
@@ -53,16 +54,18 @@ function post(child: ChildProcess, message: GatewayCommand | WorkerCommand): voi
 
 /**
  * The kill steps that need only the database: mark runs `killed` (sticky), latch `kill_all` for
- * 'all', and revoke approval tokens. The gateway refuses writes from this moment on.
+ * 'all', and revoke approval tokens. The gateway refuses writes from `effectiveMs` on.
  */
-export function requestKill(db: Db, target: string, trigger: string, runIds: string[] = [target]): number {
+export function requestKill(db: Db, target: string, trigger: string, runIds: string[] = [target]): { effectiveMs: number; tokensRevoked: number } {
   if (target === 'all') db.setControl('kill_all', 'on');
   for (const id of runIds) {
     const state = db.getRun(id)?.state;
     if (state === 'running' || state === 'paused') db.setRunState(id, 'killed', `killed: ${trigger}`);
   }
+  // Read after the commits above, so any write accepted later than this saw the kill.
+  const effectiveMs = monotonicMs();
   // Revoking needs no signing key, so any key will do.
-  return new ApprovalTokens(db, randomBytes(32)).revokeAll(target === 'all' ? undefined : target);
+  return { effectiveMs, tokensRevoked: new ApprovalTokens(db, randomBytes(32)).revokeAll(target === 'all' ? undefined : target) };
 }
 
 export class Supervisor {
@@ -154,7 +157,7 @@ export class Supervisor {
     const startedAt = Date.now();
     const ids = target === 'all' ? [...this.workers.keys()] : [target].filter((id) => this.workers.has(id));
     const fresh = ids.filter((id) => !this.killing.has(id));
-    const tokensRevoked = requestKill(this.db, target, trigger, target === 'all' ? fresh : [target]);
+    const { tokensRevoked } = requestKill(this.db, target, trigger, target === 'all' ? fresh : [target]);
     const revoked = this.ask({ type: 'revoke', reqId: newId('req'), target })
       .catch(() => { /* no reply: the gateway also refuses writes from the database state */ })
       .then(() => this.db.setControl('scheduler', 'paused'));

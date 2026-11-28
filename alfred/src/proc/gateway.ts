@@ -20,6 +20,7 @@ import type { StoreCart } from '../domain/schemas.ts';
 import { parseStores, type Capability, type StoreConfig } from '../domain/stores.ts';
 import { start as startDealsmart } from '../stores/dealsmart/server.ts';
 import { start as startInstamart } from '../stores/instamart/server.ts';
+import { monotonicMs } from './clock.ts';
 import { toStoreCart, unwrap, upstreamError } from './storereply.ts';
 
 const MOCK_DEV_TOKEN = 'mock-local-dev-token';
@@ -51,8 +52,8 @@ export type GatewayEvent =
   | { kind: 'ack'; reqId: string }
   | { kind: 'write'; record: WriteRecord };
 
-/** One write or checkout the gateway let through. */
-export interface WriteRecord { id: number; runId: string; tool: string; acceptedAt: number; finishedAt?: number; ok?: boolean }
+/** One write or checkout the gateway let through. Times are `monotonicMs()`. */
+export interface WriteRecord { id: number; runId: string; tool: string; acceptedMs: number; finishedMs?: number; ok?: boolean }
 
 interface Lease { capability: string; expiresAt: number; abort: AbortController; clients: Map<string, Promise<Client>> }
 interface Upstream { config: StoreConfig; url?: string; token?: string }
@@ -203,7 +204,7 @@ export class Gateway {
       const check = this.tokens.verify(approvalToken, { cartHash: cart.hash, total: cart.total });
       if (!check.ok || !this.tokens.consume(check.id!)) throw new ToolError('TOKEN_INVALID', check.ok ? 'token already used' : check.reason);
     }
-    const record: WriteRecord = { id: this.writes.length + 1, runId, tool, acceptedAt: (this.o.now ?? Date.now)() };
+    const record: WriteRecord = { id: this.writes.length + 1, runId, tool, acceptedMs: monotonicMs() };
     this.writes.push(record);
     this.o.onWrite?.(record);
     try {
@@ -214,7 +215,7 @@ export class Gateway {
       record.ok = false;
       throw e;
     } finally {
-      record.finishedAt = (this.o.now ?? Date.now)();
+      record.finishedMs = monotonicMs();
       this.o.onWrite?.(record);
     }
   }
