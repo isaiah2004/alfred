@@ -145,3 +145,15 @@ test('the dashboard serves the session routes and passes its checkout actions th
   assert.equal((await fetch(`${base}/ses_1/approve`, { method: 'POST', body: JSON.stringify({ comboHash: 'combo_1' }) })).status, 200);
   assert.deepEqual(calls, ['approveAll ses_1', 'submit ses_1']);
 });
+
+test('the dashboard serves the session page assets and links them from the shell', async (t) => {
+  const db = new Db(':memory:');
+  const server = await startDashboard({ db, bus: new Bus(db), port: 0, publicDir: 'public' });
+  t.after(async () => { await server.close(); db.close(); });
+  const get = (path: string) => fetch(`http://127.0.0.1:${server.port}${path}`);
+  const page = await (await get('/')).text();
+  for (const [path, type] of [['/session.js', /javascript/], ['/session.css', /css/]] as const) {
+    assert.ok(page.includes(`"${path}"`));
+    assert.match((await get(path)).headers.get('content-type')!, type);
+  }
+});

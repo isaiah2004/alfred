@@ -6,7 +6,7 @@ import { handleSession } from './session.ts';
 
 /** Starts the bounded local monitoring server. */
 export async function startDashboard(o: { db: Db; bus: Bus; port: number; publicDir: string; actions?: Parameters<typeof handleSession>[3]['actions'] }): Promise<{ port: number; close(): Promise<void> }> {
-  const files: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/style.css': 'style.css' };
+  const files: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/style.css': 'style.css', '/session.js': 'session.js', '/session.css': 'session.css' };
   const server = createServer(async (req, res) => {
     const json = (status: number, value: unknown) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(value)); };
     try {
