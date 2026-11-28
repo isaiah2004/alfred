@@ -188,3 +188,13 @@ export const Session = z.object({
   minutesSaved: z.number().nonnegative(),
 });
 export type Session = z.infer<typeof Session>;
+
+export const Candidate = z.object({
+  storeId: z.string(), productId: z.string(), name: z.string(), brand: z.string(),
+  packQty: z.number().positive(), unit: Unit, price: inr, mrp: inr,
+  inStock: z.boolean(), maxQty: z.number().int().positive(),
+});
+export type Candidate = z.infer<typeof Candidate>;
+
+export const TasteMemory = z.record(z.string(), z.string());
+export type TasteMemory = z.infer<typeof TasteMemory>;
