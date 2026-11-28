@@ -82,7 +82,7 @@ export class AgentRuntime {
   }
 
   /** The only way a job touches a store: policy, trace, journal and read-back apply. */
-  call(name: string, args: Record<string, unknown>, why: string): Promise<ToolOutcome> {
+  call(name: string, args: unknown, why: string): Promise<ToolOutcome> {
     return this.runner.call(name, args, { signal: this.signal, why });
   }
 
