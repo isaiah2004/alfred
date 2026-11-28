@@ -60,7 +60,11 @@ export class IntentJournal {
   }
   acted(id: string, result: unknown): void { this.set(id, 'acted', result); }
   commit(id: string): void { this.set(id, 'committed'); }
-  fail(id: string, err: unknown): void { this.set(id, 'failed', err); }
+  /** An `unknown` intent may have reached the store: only reconcile settles it, never a later failure. */
+  fail(id: string, err: unknown): void {
+    this.db.run("UPDATE intents SET status='failed', result=?, updated_at=? WHERE id=? AND status<>'unknown'",
+      JSON.stringify(err ?? null), new Date().toISOString(), id);
+  }
   reconciled(id: string, note: unknown): void { this.set(id, 'reconciled', note); }
 
   get(id: string): Intent | undefined {

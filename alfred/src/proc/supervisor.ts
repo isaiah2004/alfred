@@ -244,8 +244,9 @@ export class Supervisor {
     if (state === 'running' || state === 'paused') {
       this.db.setRunState(runId, 'failed_safe', 'the worker exited unexpectedly');
       new IntentJournal(this.db).markInFlightUnknown(runId);
-      this.tokens.revokeAll(runId);
     }
+    // Whatever state the run reached, a finished run's approvals are dead.
+    this.tokens.revokeAll(runId);
     await this.ask({ type: 'revoke', reqId: newId('req'), target: runId }).catch(() => { /* a dead gateway holds no lease */ });
     const run = this.db.getRun(runId)!;
     this.bus.publish('run_finished', runFinished(this.workers.get(runId)!, run.state), runId);
