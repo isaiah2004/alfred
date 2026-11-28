@@ -88,7 +88,7 @@ This fixes judge findings 3 and 4.
   - **Activity:** the live trace as a steps list, newest first.
   - **Bottom nav:** Today, Session, Kill (centre), Activity, Rules.
 - **Desktop `/d`:** three columns, each scrolling on its own, under one header bar. The header has the week, the run status pill and **Kill**, which is always visible.
-  - Left (300 px): the week's signals and the job timeline. Each run shows its job, time, state and whether it used the model.
+  - Left (300 px): recent signals (the newest 100 kept) and the job timeline. Each run shows its job, time, state and whether it used the model.
   - Centre (fluid): the Sunday session review with **Approve all**, its finished state, and mid-week cards above it.
   - Right (360 px): **cost so far** at the top, as a large number. It is the sum of `cost_usd` over the recent runs `/api/status` returns (the last 20), and is labelled that way, with the per-run model spend and the cost budget. Below it, the live trace stream.
 - **Both:** follow `prefers-color-scheme` and keep working in dark mode. They use the existing APIs: `/api/status`, `/api/events`, `/api/stream`, `/api/timeline`, `/api/session/:id/pick|approve` (with the token header from the `alfred-token` meta), and `/api/session` for `week` and `recentMidweek`. Untrusted text only ever becomes `textContent`.
