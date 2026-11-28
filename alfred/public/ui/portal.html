@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="alfred-token" content="__ALFRED_TOKEN__">
-<title>Alfred · for judges</title>
+<meta name="description" content="Alfred, the judge portal: open the phone view or the live desktop monitor.">
+<title>Alfred · judge portal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap">
@@ -12,7 +13,47 @@
 <link rel="stylesheet" href="/ui/portal.css">
 </head>
 <body>
-<main id="app"><p class="muted">Loading…</p></main>
-<script type="module" src="/ui/portal.js"></script>
+<main class="wrap">
+  <header class="intro">
+    <p class="eyebrow muted">Alfred · judge portal</p>
+    <h1>Alfred plans your week's shopping.</h1>
+    <p class="lede">Alfred plans the week's shopping and settles the rule decisions itself. It asks you only about taste. Every action is policy-checked, traced and killable.</p>
+  </header>
+
+  <section class="cards">
+    <article class="card view main">
+      <span class="chip hero">Main experience</span>
+      <h2>Phone view</h2>
+      <p class="muted">Alfred's phone screens: today's status, the session to review and approve, and the activity trace.</p>
+      <ol class="steps">
+        <li>Open Chrome DevTools with <kbd>F12</kbd>.</li>
+        <li>Turn on the device toolbar with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>, or <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> on a Mac.</li>
+        <li>Choose a phone, such as iPhone 14 Pro.</li>
+        <li>Open <a href="/m">/m</a>.</li>
+      </ol>
+      <a class="btn btn-primary" href="/m">Open the phone view</a>
+    </article>
+
+    <article class="card view">
+      <span class="chip">Live monitoring</span>
+      <h2>Desktop view</h2>
+      <p class="muted">The live monitoring view: session review, live trace, cost so far and the kill switch.</p>
+      <ul class="facts">
+        <li>Session review and approval</li>
+        <li>Live trace of every run</li>
+        <li>Cost so far</li>
+        <li>Kill switch, always in the header</li>
+      </ul>
+      <a class="btn btn-secondary" href="/d">Open the desktop view</a>
+      <p class="fine">Needs a window 1100 px wide or more. Narrower screens are sent to <a href="/m">/m</a>.</p>
+    </article>
+  </section>
+
+  <nav class="links" aria-label="More">
+    <a href="/classic">Classic page</a>
+    <a href="https://github.com/isaiah2004/xerxes-agent#readme">README: replay a trace and the kill proof</a>
+  </nav>
+  <p class="fine">The README covers <code>npm run alfred -- replay</code> for trace replay, and the kill proof under Testing.</p>
+</main>
 </body>
 </html>

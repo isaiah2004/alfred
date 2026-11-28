@@ -19,6 +19,9 @@ test('the redesigned pages carry the guard token and their assets are served, no
     assert.equal(res.headers.get('cache-control'), 'no-store', path);
     assert.ok(!html.includes('__ALFRED_TOKEN__') && /name="alfred-token" content="[0-9a-f]{64}"/.test(html), path);
   }
+  // `/` is the judge portal: it links the phone view and the desktop view.
+  const portal = await (await fetch(base + '/')).text();
+  assert.ok(portal.includes('href="/m"') && portal.includes('href="/d"'));
   const css = await fetch(`${base}/ui/tokens.css`);
   assert.deepEqual([css.status, css.headers.get('content-type')], [200, 'text/css; charset=utf-8']);
   assert.equal((await fetch(`${base}/ui/api.js`)).headers.get('content-type'), 'text/javascript; charset=utf-8');
