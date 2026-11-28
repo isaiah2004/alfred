@@ -3,13 +3,22 @@ const WHOLE = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
 const TWO = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** ₹3,000 · ₹2,593 · ₹1,164.50 only when there are paise. */
-export const money = (n) => `₹${Number.isInteger(Math.round(n * 100) / 100) ? WHOLE.format(n) : TWO.format(n)}`;
+export const money = (n) => {
+  const r = Math.round(n * 100) / 100;
+  return `₹${Number.isInteger(r) ? WHOLE.format(r) : TWO.format(r)}`;
+};
 
-/** ₹7.58/pc under ₹100, ₹245/kg above. */
-export const perUnit = (n, unit) => `₹${n < 100 ? TWO.format(n) : WHOLE.format(n)}/${unit}`;
+/** To the paisa, like the server's reason text: ₹7.58/pc, ₹245/kg, ₹1,245.50/kg. */
+export const perUnit = (n, unit) => `${money(n)}/${unit}`;
 
-/** Model spend in USD: $0.000082 stays readable, $1.20 looks like money. */
-export const usd = (n) => n === 0 ? '$0' : n < 0.01 ? `$${n.toPrecision(2)}` : `$${n.toFixed(2)}`;
+/** Model spend in USD: two significant digits under a cent ($0.000082), cents above ($1.20). */
+export const usd = (n) => {
+  if (n === 0) return '$0';
+  if (n < 0.000001) return '<$0.000001';
+  if (n >= 0.01) return `$${n.toFixed(2)}`;
+  const digits = Math.max(2, 1 - Math.floor(Math.log10(n)));
+  return `$${n.toFixed(digits)}`;
+};
 
 export const minutes = (n) => `about ${Math.round(n)} min saved`;
 

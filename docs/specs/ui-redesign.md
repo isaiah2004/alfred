@@ -2,7 +2,7 @@
 
 Goal: a judge opens one URL and sees Alfred working in a UI that matches the reference phone design. They get a phone view (the main experience) and a desktop view built for watching runs live.
 
-Scope is the UI only. Agent behaviour, policy, the gateway and the tests stay unchanged, with three exceptions listed in Foundation: two reason strings, one read-only API route, and the static routes.
+Scope is the UI only. Agent behaviour, policy, the gateway and the tests stay unchanged, with three exceptions from the foundation PRs (#72, #73): price formatting in reason text, two read-only fields on `/api/session`, and the static routes.
 
 ## Visual language (mobile and desktop)
 
@@ -44,7 +44,7 @@ Tokens, all in `public/ui/tokens.css`:
 
 ## Number formatting
 
-This fixes judge findings 1 and 2. The helpers live in `public/ui/format.js`; the server strings are fixed in Foundation.
+This fixes judge findings 1 and 2. The helpers live in `public/ui/format.js`; the server strings were fixed in #72.
 
 - **Money:** `₹3,000`, `₹2,593`, with en-IN grouping and no decimals for whole rupees.
 - **Unit prices:** 2 decimals below ₹100, for example `₹7.58/pc` and `₹2.21/g`; 0 decimals at ₹100 and above.
@@ -61,9 +61,11 @@ This fixes judge findings 3 and 4.
   - the time saved;
   - no decision list (it moves behind a "See what Alfred decided" disclosure).
 - Mid-week top-ups are separate cards: "Mid-week top-up · ₹207 · Approve". They never replace the Sunday view.
-- The data comes from the new `GET /api/sessions`, which returns `{ week: Session | null, midweek: Session[] }`:
-  - `week` is the latest non-mid-week session;
-  - `midweek` holds the 5 most recent mid-week sessions.
+- The data comes from `GET /api/session`, which #72 extended with two fields:
+  - `week`: the newest Sunday session, never a mid-week one;
+  - `recentMidweek`: up to 5 mid-week sessions in any state.
+
+  `midweek` still holds the pending ones.
 
 ## Pages
 
@@ -89,16 +91,13 @@ This fixes judge findings 3 and 4.
   - Left (300 px): the week's signals and the job timeline. Each run shows its job, time, state and whether it used the model.
   - Centre (fluid): the Sunday session review with **Approve all**, its finished state, and mid-week cards above it.
   - Right (360 px): **cost so far** at the top, as a large number. It is the sum of `cost_usd` over today's runs from `/api/status`, with the per-run model spend and the cost budget. Below it, the live trace stream.
-- **Both:** follow `prefers-color-scheme` and keep working in dark mode. They use the existing APIs: `/api/status`, `/api/events`, `/api/stream`, `/api/timeline`, `/api/session/:id/pick|approve` (with the token header from the `alfred-token` meta), plus the new `/api/sessions`. Untrusted text only ever becomes `textContent`.
+- **Both:** follow `prefers-color-scheme` and keep working in dark mode. They use the existing APIs: `/api/status`, `/api/events`, `/api/stream`, `/api/timeline`, `/api/session/:id/pick|approve` (with the token header from the `alfred-token` meta), and `/api/session` for `week` and `recentMidweek`. Untrusted text only ever becomes `textContent`.
 
 ## PR plan
 
 1. **Foundation** (lead):
-   - `tokens.css`, `format.js` and `api.js` in `public/ui/`;
-   - static routes for `/m`, `/d`, `/classic` and `public/ui/*`;
-   - `/api/sessions`;
-   - the unit-price and budget strings fixed in `src/domain/decide.ts`;
-   - a stub page for each new path.
+   - #72: price formatting in reason text, and `week` and `recentMidweek` on `/api/session`;
+   - #73: `tokens.css`, `format.js` and `api.js` in `public/ui/`, static routes for `/m`, `/d`, `/portal`, `/classic` and `public/ui/*`, and a stub page for each new path.
 2. **Mobile** (Sonnet): `public/ui/mobile.*`.
 3. **Desktop** (Opus): `public/ui/desktop.*`.
 4. **Portal** (Haiku): `public/ui/portal.*`, then `/` switches to the portal.

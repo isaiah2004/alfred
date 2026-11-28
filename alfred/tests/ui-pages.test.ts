@@ -29,6 +29,6 @@ test('the redesigned pages carry the guard token and their assets are served, no
 
 test('the pages format money as grouped rupees and model spend in dollars', () => {
   assert.deepEqual([money(3000), money(207), money(1164.5)], ['₹3,000', '₹207', '₹1,164.50']);
-  assert.equal(perUnit(7.583333, 'pc'), '₹7.58/pc');
-  assert.deepEqual([usd(0), usd(0.000082), usd(1.2)], ['$0', '$0.000082', '$1.20']);
+  assert.deepEqual([perUnit(7.583333, 'pc'), perUnit(99.996, 'pc'), perUnit(245, 'kg')], ['₹7.58/pc', '₹100/pc', '₹245/kg']);
+  assert.deepEqual([usd(0), usd(0.000082), usd(0.000846), usd(1e-7), usd(1.2)], ['$0', '$0.000082', '$0.00085', '<$0.000001', '$1.20']);
 });

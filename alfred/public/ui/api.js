@@ -37,7 +37,10 @@ export function live(onEvent) {
   return () => source.close();
 }
 
-/** Builds an element. Strings become text nodes: untrusted store text never becomes markup. */
+/**
+ * Builds an element. String children become text nodes, so untrusted store text never becomes markup.
+ * Props are for trusted constants only (className, type, onclick): never innerHTML, nor an href built from data.
+ */
 export function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
