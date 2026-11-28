@@ -90,6 +90,8 @@ export function createSessionActions(deps: {
         // Write each changed cart to its store first, so the store holds what will be approved.
         // A failed write throws and leaves the saved session as it was.
         const changed = next.carts.filter((c) => s.carts.find((o) => o.storeId === c.storeId)?.hash !== c.hash);
+        const ordered = changed.find((c) => s.results.some((r) => r.storeId === c.storeId && r.status === 'submitted'));
+        if (ordered) throw new ToolError('POLICY_DENIED', `${ordered.storeId} is already ordered; its cart can no longer change`);
         for (const c of changed) resultOf(await deps.call(`${c.storeId}.update_cart`, cartArgs(c, s.skus ?? {}), {}));
         const stale = staleStores(next);
         for (const id of stale) revoke(s, s.results.find((r) => r.storeId === id));
@@ -102,7 +104,11 @@ export function createSessionActions(deps: {
 
     approveAll(sessionId) {
       unlocked(sessionId);
-      const s = settleUnanswerable(load(sessionId));
+      const before = load(sessionId);
+      const s = settleUnanswerable(before);
+      for (const d of s.decisions) {
+        if (before.decisions.find((b) => b.id === d.id)?.status !== d.status) step('decision_settled', { sessionId, decisionId: d.id, rule: d.rule, reason: d.reason });
+      }
       const pending = s.decisions.find((d) => d.kind === 'taste' && d.status === 'pending' && d.chosenId === undefined);
       if (pending) refuse(s, 'taste_decision_pending', `decision ${pending.id} (${pending.topic}) still needs your pick`);
       const caps = checkCaps(s.carts, deps.caps);

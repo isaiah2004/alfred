@@ -191,6 +191,16 @@ test('approve all is not blocked by a pending decision that has no options', () 
   assert.ok(!approved.carts.some((c) => c.lines.some((l) => l.needId === 'n_gift')));
 });
 
+test('a pick after a store was ordered is refused and never rewrites that store cart', async () => {
+  const w = world();
+  w.actions.approveAll('ses1');
+  await w.actions.submit('ses1');
+  w.calls.splice(0);
+  await assert.rejects(w.actions.pick('ses1', 'd1', 'o2'), { code: 'POLICY_DENIED' });
+  assert.deepEqual(w.calls, []);
+  assert.deepEqual(w.stores.instamart.lines.map((l) => l.productId), ['milk', 'paneer']);
+});
+
 test('a taste pick that changes instamart invalidates only its token and dealsmart still submits', async () => {
   const w = world();
   const approved = w.actions.approveAll('ses1');
