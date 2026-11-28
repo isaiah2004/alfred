@@ -72,6 +72,11 @@ export function detectProvider(): Provider {
   return 'offline';
 }
 
+/** A model provider's API key. Read here so that only config.ts touches the environment for it. */
+export function apiKeyFor(provider: 'anthropic' | 'openai' | 'google'): string | undefined {
+  return process.env[{ anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY', google: 'GOOGLE_GENERATIVE_AI_API_KEY' }[provider]];
+}
+
 export function loadConfig(overrides: Partial<Config> = {}): Config {
   loadEnv();
   const varDir = process.env.ALFRED_VAR_DIR ? resolve(process.env.ALFRED_VAR_DIR) : join(ROOT, 'var');

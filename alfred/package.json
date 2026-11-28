@@ -22,7 +22,7 @@
     "killtest": "node --disable-warning=ExperimentalWarning scripts/killtest.ts",
     "test": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 \"tests/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
-    "secrets": "node scripts/secret-scan.mjs",
+    "secrets": "node scripts/secret-scan.mjs --all",
     "hooks": "git config core.hooksPath .githooks"
   },
   "dependencies": {
