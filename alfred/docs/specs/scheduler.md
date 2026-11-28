@@ -1,0 +1,88 @@
+# Scheduler: jobs on cadences, signals, check-ins
+
+## Goal
+Alfred runs all week as a set of jobs on different cadences. Cheap deterministic scripts run often and
+write **signals**. A model-backed **check-in** runs twice a day for at most 2 minutes, and only does real
+work when there are unhandled signals. The Sunday session and order follow-up stay as they are. Every
+run goes through the same supervisor → worker → policy → trace path, and the kill switch pauses all of it.
+
+## Job tiers
+| Job | Tier | Cadence (IST) | Model | Budget (deadline / tool calls / tokens) |
+|---|---|---|---|---|
+| `sync` (runs `fitness.sync`, `calendar.sync`, `deals.watch` as steps) | script | every 30 min | never | 20 s / 20 / 0 |
+| `pantry.tick` | script | daily 06:00 | never | 10 s / 0 / 0 |
+| `checkin` | agent | daily 08:00 and 20:00, plus escalations | optional, keyless fallback | 120 s / 30 / 4000 |
+| `weekly` | weekly | Sunday 09:00 | optional | 300 s / 120 / 8000 |
+| `followup` | event | after a submit with at least one `submitted` store | never | 600 s / 60 / 0 |
+
+`sync` batches three scripts into one run (one worker fork per tick) so a simulated week stays fast. Each
+script is its own `rt.step('script', { name, ms, signals })`, so the timeline still shows each one.
+Scripts only read: a script-tier run that calls a `write` or `irreversible` tool is refused by policy
+rule `script_read_only`.
+
+## Interfaces
+- `domain/schedule.ts` (extend, pure): `type Cadence = { every: number } | { daily: Array<[number, number]> } | { weekly: [number, number] }`
+  (minutes; `[hour, minute]`; `[weekday, hour]`, all IST); `nextDue(cadence, lastIso | undefined, nowIso): string`;
+  `due(cadence, lastIso, nowIso): boolean`. Keep `nextRun`, `isDue` and `weekStartAfter`.
+- `agent/registry.ts`: `export interface JobDef { name: string; tier: 'script' | 'agent' | 'weekly' | 'event'; cadence?: Cadence; budget: { deadlineMs: number; toolCalls: number; tokens: number } }`
+  and `export const JOB_DEFS: JobDef[]` (the table above). Job functions stay in `agent/jobs.ts`
+  (`jobs: Record<string, Job>`, from the supervisor PR); a test checks every `JobDef` has a job.
+- `core/clock.ts`: `interface Clock { now(): number; sleep(ms: number, signal?: AbortSignal): Promise<void> }`,
+  `realClock`, and `SimClock(startIso, speed)` where one real ms is `speed` simulated ms and `sleep`
+  waits in simulated time. Jobs get the time through run `params.now` (ISO), never from `Date.now()`,
+  so a simulated week is reproducible.
+- `proc/scheduler.ts`: `class Scheduler { constructor({ supervisor, db, clock, defs }); start(); stop(); requestCheckin(reason) }`.
+  Every simulated minute it starts each due job with `supervisor.startRun(name, { now, budget }, 'schedule')`,
+  at most one run per job at a time. While `kill_all` is on it starts nothing and publishes one
+  `scheduler_paused` event; it resumes when the flag clears. Last-run times live in `control` as `last_run:<job>`.
+- **Escalation:** a new signal with `urgent: true` calls `requestCheckin`. Debounce: at most one extra
+  check-in per 2 simulated hours (`control` key `last_escalation`). Rules `escalate_checkin`, `escalation_debounced`.
+- **Budgets:** the worker gets the JobDef budget in `params.budget`; the runtime enforces it (deadline:
+  abort with `BUDGET_DEADLINE`; tool calls: policy rule `tool_budget`) and writes it as the first trace step `budget`.
+- **Run summary:** every run ends with bus event `run_finished { job, tier, startedAt, ms, usedModel, outcome, signalsIn, signalsOut }`
+  in simulated time. The timeline reads these.
+
+## Signals
+Table `signals(id TEXT PRIMARY KEY, at TEXT, kind TEXT, source TEXT, key TEXT UNIQUE, data TEXT, urgent INTEGER, handled_at TEXT, handled_by TEXT)`.
+`key` dedupes (for example `deal_hit:<productId>:<endsAt>`). `domain/signals.ts` holds the zod schema with
+`kind` one of `deal_hit`, `calendar_changed`, `workload_spike`, `runs_out_before_sunday`.
+`Db` gains `addSignal` (ignores a duplicate key, returns whether it was new), `unhandledSignals()`, `markSignal(id, handledBy)`.
+- `fitness.sync`: reads the mock feed `data/feed/fitness.json` (records with `date` up to now) and stores new days;
+  `workload_spike` when a day's `exerciseMinutes` is over 1.5 times the 7-day mean (needs at least 3 days).
+- `calendar.sync`: parses `data/week/calendar.ics` plus overlays `data/feed/calendar-*.ics` whose file date is up to now,
+  diffs event ids and dates against the last snapshot (`control` key `calendar_snapshot`): `calendar_changed { added, removed, changed }`.
+- `deals.watch`: wraps the existing `dealWatch`: `deal_hit { productId, storeId, price, endsAt }`, `urgent` when `endsAt` is before the next Sunday 09:00.
+- `pantry.tick`: `runs_out_before_sunday { ingredientId, daysLeft }`, `urgent` when it runs out at least 2 days before Sunday.
+
+## Check-in (`agent/jobs/checkin.ts`)
+1. Read unhandled signals. None: one step `nothing_new` and finish. **No model call.**
+2. For each signal a deterministic rule lists the allowed actions; the model (if any) only chooses among
+   them, seeing ids, enums and numbers:
+   - `midweek` only if waiting loses something: a `deal_hit` ending before next Sunday, or
+     `runs_out_before_sunday` with `daysLeft` under the days to Sunday. Rule `wait_loses_value`.
+   - `queue` (add to Sunday: `handled_by = 'queued'`; `weekly` folds queued signals into its needs) is always allowed.
+   - `note` (trace only) is always allowed.
+3. `midweek` builds a small `Session` (id `mid_<date>`, status `ready`) with the existing `searchQuery`,
+   `decide` and `planCarts`, writes its store cart with `update_cart`, and stops. Approval and submit use
+   the same per-store token flow (`SessionActions`) as the Sunday page. **The check-in never checks out.**
+4. Keyless fallback: `midweek` when allowed; else `queue` for `calendar_changed` and `workload_spike`; else `note`.
+
+## Simulated week (`alfred demo`)
+`SimClock` from Sunday 09:00 IST, at a speed where 7 days take about 90 s of real time. The demo data guarantees:
+a deal ending Wednesday (urgent signal, escalated check-in, mid-week approval, auto-approved in demo mode),
+a calendar change on Thursday (queued), most check-ins `nothing_new`, then the next Sunday session.
+`npm run demo` prints a compact timeline, and the dashboard shows it live.
+
+## Timeline panel
+`GET /api/timeline?since=` returns `run_finished` events. The dashboard draws one row per job: a bar per run
+(start and duration), coloured by outcome, with a dot when `usedModel`. Text through `textContent` only.
+
+## Work split (one PR each, at most 300 lines)
+- (a) cadences, `registry.ts`, `core/clock.ts`, `proc/scheduler.ts`, escalation, budgets.
+- (b) signals table and schema, `fitness.sync`, `calendar.sync`, `pantry.tick`, the `deals.watch` wrapper, the `sync` job, feed data.
+- (c) the `checkin` job, and `weekly` folding in queued signals.
+- (d) the timeline route and panel.
+- (e) `alfred demo` fast-forward and demo data (after the gateway and supervisor land).
+
+## Out of scope
+Real Health Connect or calendar APIs, push notifications, more than one household.
