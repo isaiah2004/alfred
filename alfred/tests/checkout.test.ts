@@ -95,13 +95,13 @@ test('a pending decision with no options is settled as could not find an option'
 });
 
 /** Two fake stores behind a real ToolRunner, PolicyEngine and ApprovalTokens. */
-function world(opts: { mode?: 'token' | 'handoff'; caps?: { perStore: number; combo: number } } = {}) {
+function world(opts: { mode?: 'token' | 'handoff'; caps?: { perStore: number; combo: number }; unknown?: (key: string, amount: number) => void } = {}) {
   const db = new Db(':memory:');
   const bus = new Bus(db);
   db.createRun({ id: 'run1', kind: 'session', trigger: 'test' });
   const trace = new TraceWriter(mkdtempSync(join(tmpdir(), 'alfred-test-')), 'run1', bus);
   const tokens = new ApprovalTokens(db, randomBytes(32));
-  const stores: Record<string, { lines: CartLine[]; orders: number; down: boolean }> = {
+  const stores: Record<string, { lines: CartLine[]; orders: number; down: boolean | 'TIMEOUT' }> = {
     instamart: { lines: [...IM], orders: 0, down: false },
     dealsmart: { lines: [...DM], orders: 0, down: false },
   };
@@ -120,7 +120,7 @@ function world(opts: { mode?: 'token' | 'handoff'; caps?: { perStore: number; co
     reg.register({
       name: `${id}.checkout`, kind: 'irreversible', description: 'pay', args: z.object({}),
       hints: () => { const c = storeCart(id, stores[id].lines); return { cartHash: c.hash, spendAmount: c.total }; },
-      execute: async () => { if (stores[id].down) throw new ToolError('UNAVAILABLE', `${id} is down`); return { orderId: `${id}_order_${++stores[id].orders}` }; },
+      execute: async () => { if (stores[id].down) throw new ToolError(stores[id].down === true ? 'UNAVAILABLE' : 'TIMEOUT', `${id} is down`); return { orderId: `${id}_order_${++stores[id].orders}` }; },
     });
   }
   const runner = new ToolRunner({
@@ -145,6 +145,7 @@ function world(opts: { mode?: 'token' | 'handoff'; caps?: { perStore: number; co
       return runner.call(name, args, { signal, approvalToken: ctx.approvalToken, why: 'test' });
     },
     step: (type, data) => trace.write(type, data),
+    unknown: opts.unknown,
   });
   db.saveSession(session());
   const tokenRows = () => db.all<{ id: string; status: string }>('SELECT id,status FROM tokens');
@@ -297,4 +298,17 @@ test('handoff mode mints nothing, makes no checkout calls and hands every store 
   await w.actions.submit('ses1');
   assert.deepEqual(w.calls, []);
   assert.equal(w.tokenRows().length, 0);
+});
+
+test('a checkout that times out still counts its amount toward the weekly cap', async () => {
+  const unknown: Array<[string, number]> = [];
+  const w = world({ unknown: (key, amount) => unknown.push([key, amount]) });
+  w.stores.instamart.down = 'TIMEOUT';
+  w.actions.approveAll('ses1');
+  await w.actions.submit('ses1');
+  const saved = w.db.getSession('ses1') as Session;
+  assert.equal(result(saved, 'instamart')?.status, 'failed');
+  assert.equal(unknown.length, 1);
+  assert.match(unknown[0][0], /^unknown:/);
+  assert.equal(unknown[0][1], saved.carts.find((c) => c.storeId === 'instamart')!.total);
 });
