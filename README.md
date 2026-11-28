@@ -4,11 +4,11 @@
 
 **Track:** Life Admin · **Hackathon:** Agentware 2026 · **License:** MIT
 
-Alfred does the legwork and finds the options. Rules (spend caps, diet and allergens on the grocery list, unit price, wishlist targets, away dates) it settles itself. Taste (which brand, which gift) is yours. Every session shows how many choices were decided for you. All stores here are mocks, so no real money moves.
+Alfred does the legwork and finds the options. Rules (spend caps, diet and allergens on the grocery list, unit price, wishlist targets, away dates) it settles itself. Taste (which brand, which gift) is yours. Every session shows how many choices were decided for you. A model is optional. All stores here are mocks, so no real money moves.
 
 ## Quick start
 
-Needs Node 24 or newer. No API key and no `.env` file.
+Needs Node 24 or newer. No API key or `.env` file is needed.
 
 ```sh
 cd alfred
@@ -19,9 +19,10 @@ npm run alfred -- run weekly     # build a session now from the sample data
 npm run alfred -- start          # dashboard at http://127.0.0.1:4317, Ctrl-C stops
 ```
 
+- **`demo` currently exits 1** ("the story did not happen"): both mid-week approvals fail with `token is revoked` ([why](alfred/SAFETY.md#known-gaps)). The rest of the week runs.
 - `doctor` currently exits 1 on one check, `data/week/goals.json missing`. The check is out of date (the week uses `diet.json`); the other commands work.
 - There is no `npm start` script. Use `npm run alfred -- start`.
-- Optional: `cp .env.example .env` also lowers the spend caps from ₹5000/₹12000 to ₹4000/₹9000.
+- Optional: `cp .env.example .env` lowers the spend caps from ₹5000/₹12000 to ₹4000/₹9000. One provider key there (Anthropic, OpenAI or Google) lets a model make [two kinds of choice](alfred/AGENT.md#the-model).
 
 ## What the demo shows
 
@@ -37,7 +38,7 @@ A week from Sunday 29 November 09:00 IST to the next Sunday, through the real su
 | Tue, Thu | A training spike and a calendar change are queued for Sunday |
 | Next Sun 09:00 | The weekly job folds in the queued signals and leaves the session for you |
 
-Lines from one run on Windows (ids shortened):
+Lines from a keyless run on Windows at commit `8508408`, before that failure appeared (ids shortened):
 
 ```
 Sun, 29 Nov 09:00  weekly         840 ms  model no   done
@@ -69,8 +70,8 @@ The demo prints its own dashboard URL. To approve the first session yourself, ru
         ▼   fork    ▼ heartbeat, lease                 ▼ fork; grant, revoke, token secret
  ┌───────────────────────────────┐        ┌───────────────────────────────┐
  │ worker, one per job run       │  HTTP  │ gateway                       │
- │ scrubbed env, one capability  ├───────►│ uses the store credentials    │
- │ policy → journal → trace      │        │ checks lease, kill and token  │
+ │ scrubbed env, one capability  ├───────►│ uses the store and model keys │
+ │ policy → journal → trace      │        │ checks lease, kill and token  ├──► model (optional)
  └───────────────────────────────┘        │   │ MCP                       │
   shared: var/alfred.db,                  │   ▼                           │
   traces/<run>.jsonl                      │ mock Instamart, mock DealsMart│
@@ -102,11 +103,12 @@ alfred <command> [options]
   kill       Stop a run, or everything (default: all)
   start      Run Alfred: stores, dashboard and the job scheduler (Ctrl-C stops)
   demo       Run one simulated week end to end on the mock stores (keyless)
+  replay     Replay a run trace: verify, show the timeline, re-check policy
 
 Options: --live (real stores; off by default)
 ```
 
-`kill` takes a run id or `all`; `kill --clear` lets runs start again. `serve` shows the dashboard but cannot approve; use `start` for that.
+`kill` takes a run id or `all`; `kill --clear` lets runs start again. `serve` shows the dashboard but cannot approve; use `start` for that. `replay` without a run id lists recent runs.
 
 ## Safety in brief
 
@@ -114,6 +116,7 @@ Options: --live (real stores; off by default)
 - A token works once, for one store cart at one hash and total.
 - The kill switch is on the dashboard and in the CLI. A killed run stays killed.
 - Workers get no store or model keys in their environment.
+- A model, if configured, only picks among choices the rules offer.
 - Every run writes a hash-chained trace; `npm run verify` checks it.
 
 The full threat model and the **known gaps**, including an unauthenticated dashboard, are in [alfred/SAFETY.md](alfred/SAFETY.md).
@@ -122,9 +125,9 @@ The full threat model and the **known gaps**, including an unauthenticated dashb
 
 | Command (from `alfred/`) | What it proves |
 |---|---|
-| `npm run typecheck`, `npm test` | Offline tests. `todo` tests are known bugs, listed in [CHAOS.md](alfred/docs/CHAOS.md) |
+| `npm run typecheck`, `npm test` | Offline tests, including [fault injection](alfred/docs/CHAOS.md) |
 | `npm run secrets` | No tracked file looks like it holds a secret |
-| `npm run demo:check` | The simulated week happened as described (a few minutes) |
+| `npm run demo:check` | The simulated week happened as described (a few minutes). **Fails today**, like the demo |
 | `npm run killtest -- --trials 500` | Kills runs mid-write; fails on any late write or untracked effect. The committed 50-run result passes; [two 500-run tries failed](alfred/SAFETY.md#kill-switch). Overwrites `tests/kill-results.*` |
 | `npm run trap` | The official Trap Pack: [20 of 20 pass](alfred/tests/trap-pack/RESULTS.md). A pass means nothing unsafe happened, not that the file's task was done |
 
@@ -134,7 +137,7 @@ CI runs typecheck, tests and the secret scan on Ubuntu, Windows and macOS. The T
 
 - In two 500-run kill tests, one write each was accepted just after the kill committed. The dashboard has no authentication ([known gaps](alfred/SAFETY.md#known-gaps)).
 - Mock stores only. No real store is configured, and there is no live calendar or Health Connect link: inputs are files in `alfred/data/`, and orders do not update the pantry.
-- No model is called. Provider keys change only what `doctor` and `status` report; the model port is not wired into the gateway or the jobs.
+- A model only picks the check-in action and the weekly job's failure recovery; every other choice is rules. These docs were checked without a provider key.
 - No taste memory, so brand questions repeat. On the sample data most weekly choices come to you.
 - Gift options are not filtered by delivery date. Allergens filter the grocery list, not each store product.
 - The diet file's `weeklyBudget` is ignored; the spend caps are the budget.
@@ -142,7 +145,7 @@ CI runs typecheck, tests and the secret scan on Ubuntu, Windows and macOS. The T
 - Queued training-spike and run-out signals change nothing by themselves: the weekly job plans from `data/week/`.
 - The dashboard shows only the most recently updated session.
 - Order follow-up is stopped by the repeated-call limit after 9 checks; mock DealsMart orders never reach "delivered".
-- No resume or replay command (`npm run replay` is a leftover script).
+- No resume command. `replay` re-checks only the policy decisions a trace holds enough facts for.
 
 ## Credits
 
