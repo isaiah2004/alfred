@@ -39,6 +39,7 @@ test('Remembered picks take precedence over cheaper alternatives.', () => {
   const d = decide(need, [a, b], { toned_milk: 'b' });
   assert.equal(d.rule, 'remembered_pick');
   assert.equal(d.chosenId, 'b');
+  assert.equal(decide(need, [a, b, candidate('c', 12), candidate('d', 13)], { toned_milk: 'd' }).options[0]?.id, 'd');
 });
 test('A single in-stock option is selected automatically.', () => {
   const d = decide(need, [a], {});

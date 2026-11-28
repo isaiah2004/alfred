@@ -18,7 +18,8 @@ export function decide(need: Need, candidates: Candidate[], memory: TasteMemory)
   const result = (rule: string, reason: string, chosen?: Candidate, taste = false, choices = stock): Decision => ({
     id: `dec_${need.id}`, needId: need.id, topic: need.item, rule, reason,
     kind: taste ? 'taste' : 'rule', status: taste ? 'pending' : 'auto',
-    options: choices.slice(0, 3).map(option), ...(chosen ? { chosenId: chosen.productId } : {}),
+    options: (chosen && !taste ? [chosen, ...choices.filter((c) => c !== chosen)] : choices).slice(0, 3).map(option),
+    ...(chosen ? { chosenId: chosen.productId } : {}),
   });
   if (!stock.length) return result('no_candidates', 'not available at any store this week');
   if (need.source === 'gift') {
