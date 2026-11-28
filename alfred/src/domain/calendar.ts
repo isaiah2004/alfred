@@ -76,18 +76,19 @@ export function calendarAdjust(needs: Need[], events: CalendarEvent[], weekStart
   const guestDays = events.filter(e => e.kind === 'guests' && week.includes(e.start))
     .reduce((total, e) => total + (e.guests ?? 0), 0);
   const adjustments: Adjustment[] = [];
-  const apply = (items: Need[], rule: string, scale: number, reason: string, guestsOnly = false) =>
+  // Scale by num/den with integer math so float error never rounds a quantity up by one.
+  const apply = (items: Need[], rule: string, num: number, den: number, reason: string, guestsOnly = false) =>
     items.flatMap(need => {
       if (!need.perishable || need.source === 'wishlist' || need.source === 'gift'
         || (guestsOnly && need.source !== 'pantry' && need.source !== 'diet')) return [{ ...need }];
-      const qty = Math.ceil(need.qty * scale);
+      const qty = Math.ceil((need.qty * num) / den);
       if (qty !== need.qty) adjustments.push({ rule, needId: need.id, before: need.qty, after: qty, reason });
       return qty === 0 ? [] : [{ ...need, qty }];
     });
   let result = needs.map(need => ({ ...need }));
-  if (awayDays) result = apply(result, 'away_pause_perishables', (7 - awayDays) / 7,
+  if (awayDays) result = apply(result, 'away_pause_perishables', 7 - awayDays, 7,
     trips.map(e => `${e.title} (${e.start} through ${e.end})`).join('; '));
-  if (guestDays) result = apply(result, 'guests_scale_up', 1 + guestDays / (householdSize * 7),
+  if (guestDays) result = apply(result, 'guests_scale_up', householdSize * 7 + guestDays, householdSize * 7,
     `${guestDays} guest person-days for a household of ${householdSize}`, true);
   return { needs: result, adjustments };
 }

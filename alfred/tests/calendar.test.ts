@@ -116,3 +116,10 @@ test('Upcoming occasions respect an inclusive start and exclusive end and sort b
   assert.deepEqual(upcomingOccasions(calendar, weekStart, 7), [first]);
   assert.equal(calendar[0], occasion);
 });
+
+test('guest scaling uses exact integer math and does not overshoot', () => {
+  const need = { id: 'n1', source: 'diet' as const, item: 'curd', qty: 21, unit: 'g' as const, reason: 'r', perishable: true };
+  const guests = { id: 'g', title: 'Dinner', start: '2026-11-30', end: '2026-11-30', kind: 'guests' as const, guests: 2 };
+  const out = calendarAdjust([need], [guests], '2026-11-30', 3);
+  assert.equal(out.needs[0]!.qty, 23);
+});
