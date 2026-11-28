@@ -20,6 +20,7 @@ npm start                        # dashboard at http://127.0.0.1:4317, Ctrl-C st
 ```
 
 - Optional: `cp .env.example .env` lowers the spend caps from ₹5000/₹12000 to ₹4000/₹9000. One provider key there (Anthropic, OpenAI, Google, or OpenRouter for one key across many models) lets a model make [two kinds of choice](alfred/AGENT.md#the-model).
+- No paid key? A free OpenRouter key works with `ALFRED_PROVIDER=openrouter` and `ALFRED_MODEL=particle-ai/particle-1:free`, which costs $0. In our test it returned a valid choice 5 times out of 5, within Alfred's 256-token output cap. Free models are rate-limited and can be slow or unavailable at busy times. When a call fails, the rules decide on their own and the run still completes. Setting `ALFRED_PRICE_IN_PER_MTOK=0.01` and `ALFRED_PRICE_OUT_PER_MTOK=0.01` keeps the cost shown near zero.
 
 ## What the demo shows
 
