@@ -1,0 +1,39 @@
+{
+  "name": "xerxes",
+  "version": "0.1.0",
+  "description": "Xerxes watches your week, then puts every purchase you need into one 5-minute session.",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "xerxes": "bin/xerxes.mjs"
+  },
+  "scripts": {
+    "xerxes": "node --disable-warning=ExperimentalWarning src/cli.ts",
+    "demo": "node --disable-warning=ExperimentalWarning src/cli.ts demo",
+    "serve": "node --disable-warning=ExperimentalWarning src/cli.ts serve",
+    "replay": "node --disable-warning=ExperimentalWarning src/cli.ts replay",
+    "verify": "node --disable-warning=ExperimentalWarning src/cli.ts verify",
+    "doctor": "node --disable-warning=ExperimentalWarning src/cli.ts doctor",
+    "kill": "node --disable-warning=ExperimentalWarning src/cli.ts kill",
+    "test": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 \"tests/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "secrets": "node scripts/secret-scan.mjs",
+    "hooks": "git config core.hooksPath .githooks"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.111",
+    "@ai-sdk/google": "^4.0.128",
+    "@ai-sdk/openai": "^4.0.125",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "ai": "^7.0.184",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "~5.9.3"
+  }
+}
