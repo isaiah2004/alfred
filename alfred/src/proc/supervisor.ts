@@ -136,7 +136,7 @@ export class Supervisor {
     if (leaseExpiresAt) {
       post(child, {
         type: 'start', runId, job, trigger, params, capability, leaseExpiresAt, gatewayUrl: this.gatewayUrl, stores: this.stores,
-        cfg: { dbPath, dataDir: this.cfg.dataDir, tracesDir, live, capPerOrder, capPerWeek, costBudgetUsd },
+        cfg: { dbPath, dataDir: this.cfg.dataDir, tracesDir, live, capPerOrder, capPerWeek, costBudgetUsd, model: provider !== 'offline' && provider !== 'replay' },
       });
       this.bus.publish('run_started', { job, trigger }, runId);
     } else if (this.db.getRun(runId)?.state === 'running' && this.db.getControl('kill_all') !== 'on') {

@@ -9,6 +9,7 @@ import { Session, WishItem } from '../domain/schemas.ts';
 import { Signal } from '../domain/signals.ts';
 import { WEEK_STAGES } from '../domain/week.ts';
 import { WEEK_PARSERS, loadWeekInputs } from './inputs.ts';
+import { RecoveryAction, makeRecover } from './planner.ts';
 import { cartchurn } from './jobs/cartchurn.ts';
 import { checkinJob } from './jobs/checkin.ts';
 import { dealWatch } from './jobs/dealwatch.ts';
@@ -42,21 +43,41 @@ function script(run: (rt: AgentRuntime, deps: ScriptDeps) => Promise<JobResult>)
 
 const sessions = (env: JobEnv) => ({ save: (session: Session) => env.db.saveSession(session) });
 
+/** The run's model through the gateway, if one is configured; `used` turns true only once an answer comes back. */
+function modelOf(rt: AgentRuntime) {
+  const choose = rt.choose;
+  const model = { used: false, ask: choose && (async (...a: Parameters<typeof choose>) => {
+    const answer = await choose(...a);
+    model.used = true;
+    return answer;
+  }) };
+  return model;
+}
+
 async function checkin(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
   const signals = signalStore(env.db);
   const signalsIn = signals.unhandled().length;
+  const model = modelOf(rt);
+  const ask = model.ask;
   // The job's own budget stops it cleanly, with a trace step, before the runtime's hard stop.
   const result = await checkinJob({ now: runNow(rt), signals, sink: sessions(env), caps: env.caps, memory: {},
+    choose: ask && (async (v) => (await ask('checkin', v, v.allowed)).choice),
     deadlineMs: rt.budget?.deadlineMs, maxToolCalls: rt.budget?.toolCalls })(rt);
-  return { ...result, signalsIn, ...(signalsIn ? {} : { outcome: 'nothing_new' as const }) };
+  return { ...result, signalsIn, usedModel: model.used, ...(signalsIn ? {} : { outcome: 'nothing_new' as const }) };
 }
 
 async function weekly(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
   const signals = signalStore(env.db);
   const signalsIn = signals.queued().length;
+  const model = modelOf(rt);
+  const ask = model.ask;
+  const recover = ask && makeRecover({ costLeft: () => rt.costLeft(), generate: async (view) => {
+    const { choice, costUsd } = await ask('recovery', view, RecoveryAction.options);
+    return { action: choice, costUsd };
+  } });
   const result = await weeklyJob(rt, { weekStart: weekStartAfter(runNow(rt)), loadInputs: (ws) => loadWeekInputs(env.dataDir, ws, WEEK_PARSERS, runNow(rt)),
-    stages: WEEK_STAGES, sink: sessions(env), caps: env.caps, memory: {}, signals });
-  return { ...result, signalsIn };
+    stages: WEEK_STAGES, sink: sessions(env), caps: env.caps, memory: {}, signals, recover });
+  return { ...result, signalsIn, usedModel: model.used };
 }
 
 async function followup(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
