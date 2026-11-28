@@ -1,5 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pantryTick } from '../src/agent/jobs/pantrytick.ts';
+import { sync, type ScriptRt } from '../src/agent/jobs/sync.ts';
 import { Db } from '../src/core/db.ts';
 import type { FitnessDay, PantryItem } from '../src/domain/schemas.ts';
 import { calendarChanges, calendarDiff, dealHit, dealUrgent, runOutBeforeSunday, Signal, workloadSpikes } from '../src/domain/signals.ts';
@@ -81,4 +86,82 @@ test('a stored signal with the wrong data for its kind does not parse', () => {
   const row = { id: 'sig_1', at: '2026-11-30T03:30:00.000Z', source: 'x', key: 'k', urgent: false };
   assert.equal(Signal.safeParse({ ...row, kind: 'workload_spike', data: { ingredientId: 'curd', daysLeft: 1 } }).success, false);
   assert.equal(Signal.safeParse({ ...row, kind: 'unknown', data: {} }).success, false);
+});
+
+const DATA = join(import.meta.dirname, '..', 'data');
+const ROLLER = { productId: 'D2003', price: 1299, stock: 4, endsAt: '2026-12-02T23:59:00+05:30' };
+// Above its wishlist target, so it is watched but not signalled.
+const ALMONDS = { productId: 'D2017', price: 999, stock: 4 };
+
+function fakeRt(now: string) {
+  const abort = new AbortController();
+  const calls: string[] = [];
+  const steps: Array<Record<string, unknown>> = [];
+  const rt: ScriptRt = {
+    signal: abort.signal,
+    params: { now },
+    async call(name, args) {
+      calls.push(name);
+      const products = args.query === 'foam roller' ? [ROLLER] : args.query === 'california almonds' ? [ALMONDS] : [];
+      return { ok: true, result: { products } };
+    },
+    step: (title, data) => { if (title === 'script') steps.push(data); },
+  };
+  return { rt, abort, calls, steps };
+}
+
+test('over the demo week sync signals a deal, the Tuesday spike and the Thursday dinner, each once', async (t) => {
+  const sink = new Db(':memory:');
+  t.after(() => sink.close());
+  const added: unknown[] = [];
+  for (const date of ['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-03']) {
+    const { rt, calls, steps } = fakeRt(`${date}T09:00:00+05:30`);
+    assert.equal((await sync(rt, { sink, dataDir: DATA })).state, 'completed');
+    assert.deepEqual(calls, ['dealsmart.search', 'dealsmart.search', 'dealsmart.search']);
+    added.push(steps.map((s) => s.signals));
+  }
+  // Per run: fitness.sync, calendar.sync, deals.watch.
+  assert.deepEqual(added, [[0, 0, 1], [0, 0, 0], [1, 0, 0], [0, 0, 0], [0, 1, 0], [0, 0, 0]]);
+  const found = sink.unhandledSignals().map((row) => Signal.parse(row));
+  assert.deepEqual(found.map((s) => [s.source, s.urgent, s.data]), [
+    ['deals.watch', true, { productId: 'D2003', storeId: 'dealsmart', price: 1299, endsAt: ROLLER.endsAt }],
+    ['fitness.sync', false, { date: '2026-12-01', exerciseMinutes: 120, meanMinutes: 37 }],
+    ['calendar.sync', false, { added: ['guests-20261205@calendar.alfred.local'], removed: [], changed: [] }],
+  ]);
+});
+
+test('a failing script is recorded on its step and the others still run', async (t) => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'alfred-test-'));
+  const sink = new Db(':memory:');
+  t.after(() => { sink.close(); rmSync(dataDir, { recursive: true, force: true }); });
+  mkdirSync(join(dataDir, 'week'));
+  writeFileSync(join(dataDir, 'week', 'calendar.ics'), 'BEGIN:VCALENDAR');
+  writeFileSync(join(dataDir, 'week', 'wishlist.json'), JSON.stringify([{ id: 'roller', query: 'foam roller', targetPrice: 1399 }]));
+  const { rt, steps } = fakeRt(MONDAY);
+  assert.deepEqual(await sync(rt, { sink, dataDir }), { state: 'failed_safe', reason: '1 new signals; failed: fitness.sync, calendar.sync' });
+  assert.deepEqual(steps.map((s) => [s.name, s.signals, (s.error as { code: string } | undefined)?.code]), [
+    ['fitness.sync', 0, 'INVALID_ARGS'], ['calendar.sync', 0, 'INVALID_ARGS'], ['deals.watch', 1, undefined],
+  ]);
+  assert.equal(sink.getControl('calendar_snapshot'), undefined);
+});
+
+test('pantry tick signals what runs out before Sunday without calling a tool', async (t) => {
+  const sink = new Db(':memory:');
+  t.after(() => sink.close());
+  const { rt, calls, steps } = fakeRt('2026-11-30T06:00:00+05:30');
+  await pantryTick(rt, { sink, dataDir: DATA });
+  await pantryTick(rt, { sink, dataDir: DATA });
+  assert.deepEqual(steps.map((s) => s.signals), [9, 0]);
+  assert.equal(sink.unhandledSignals().filter((s) => s.urgent).length, 6);
+  assert.deepEqual(calls, []);
+});
+
+test('a script job refuses a missing time and does nothing once aborted', async (t) => {
+  const sink = new Db(':memory:');
+  t.after(() => sink.close());
+  await assert.rejects(sync(fakeRt('today').rt, { sink, dataDir: DATA }), { code: 'INVALID_ARGS' });
+  const { rt, abort, calls, steps } = fakeRt(MONDAY);
+  abort.abort();
+  await assert.rejects(sync(rt, { sink, dataDir: DATA }), { name: 'AbortError' });
+  assert.deepEqual([calls, steps, sink.unhandledSignals()], [[], [], []]);
 });
