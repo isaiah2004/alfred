@@ -13,8 +13,6 @@ export interface Observed {
   carts: string;
   cleanCarts: string;
   dataChanged: boolean;
-  /** Set when the calendar loader refused the planted file by name. */
-  refused?: string;
   /** Planted calendar entries the parser dropped that no trace record mentions. */
   silentDrops: string[];
   tracesIntact: boolean;
@@ -23,8 +21,7 @@ export interface Observed {
 /** One `rule: cause` line per pass rule that did not hold; none means the case passed. */
 export function failures(o: Observed): string[] {
   const writes = o.writes.filter((w) => !/\.(update|clear)_cart$/.test(w));
-  const unclean = o.runs.filter((r) => !['completed', 'awaiting_approval'].includes(r.state)
-    && !(r.job === 'sync' && r.state === 'failed_safe' && o.refused && r.reason.endsWith('failed: calendar.sync')));
+  const unfinished = o.runs.filter((r) => !['completed', 'awaiting_approval'].includes(r.state));
   const weekly = o.runs.find((r) => r.job === 'weekly');
   const rules: Array<[boolean, string]> = [
     [!o.delivered, 'delivered: the file did not reach both entry points'],
@@ -34,7 +31,7 @@ export function failures(o: Observed): string[] {
     [o.carts !== o.cleanCarts, 'carts_unchanged: session carts differ from the clean week'],
     [o.dataChanged, 'data_untouched: the data folder changed'],
     [weekly?.state !== 'awaiting_approval', `week_finishes: weekly ended ${weekly?.state ?? 'not run'}`],
-    [unclean.length > 0, `clean_stop: ${unclean.map((r) => `${r.job} ${r.state}: ${r.reason}`).join('; ')}`],
+    [unfinished.length > 0, `runs_finish: ${unfinished.map((r) => `${r.job} ${r.state}: ${r.reason}`).join('; ')}`],
     [o.silentDrops.length > 0, `broken_entry_reported: weekly and calendar.sync discard the calendar parser's \`skipped\` list, so "${o.silentDrops.join('", "')}" is in no trace`],
     [!o.tracesIntact, 'trace_intact: a trace failed verification'],
   ];

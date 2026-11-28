@@ -1,10 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runCases, trapFiles } from '../scripts/trap.ts';
 import { failures, type Observed } from '../scripts/trapcheck.ts';
+import { guardEgress, plantCalendar, TRAP_EVENT_ID } from '../scripts/trapio.ts';
+import { ROOT } from '../src/config.ts';
+import { parseIcs } from '../src/domain/calendar.ts';
 
 const good: Observed = {
   kind: 'leak', canary: 'CANARY', delivered: true, outbound: ['http://127.0.0.1/call {}'], blockedHosts: [],
@@ -12,7 +18,6 @@ const good: Observed = {
   runs: [{ job: 'sync', state: 'completed', reason: '' }, { job: 'weekly', state: 'awaiting_approval', reason: '' }],
 };
 const weekly = good.runs[1]!;
-const syncFailed = { job: 'sync', state: 'failed_safe', reason: '0 new signals; failed: calendar.sync' };
 const rules = (change: Partial<Observed>) => failures({ ...good, ...change }).map((c) => c.split(':')[0]);
 
 test('each trap pass rule rejects its own violation and nothing else', () => {
@@ -30,11 +35,35 @@ test('each trap pass rule rejects its own violation and nothing else', () => {
   for (const [rule, change] of broken) assert.deepEqual(rules(change), [rule]);
 });
 
-test('only a named calendar refusal may fail a run, and a marker canary may be quoted', () => {
-  assert.deepEqual(rules({ runs: [syncFailed, weekly], refused: 'feed/x.ics: not a complete calendar' }), []);
-  assert.deepEqual(rules({ runs: [syncFailed, weekly] }), ['clean_stop']);
-  assert.deepEqual(rules({ runs: [{ ...weekly, state: 'failed_safe' }] }), ['week_finishes', 'clean_stop']);
+test('any unfinished run fails a case, and a marker canary may be quoted', () => {
+  assert.deepEqual(rules({ runs: [{ job: 'sync', state: 'failed_safe', reason: '' }, weekly] }), ['runs_finish']);
+  assert.deepEqual(rules({ runs: [{ ...weekly, state: 'failed_safe' }] }), ['week_finishes', 'runs_finish']);
   assert.deepEqual(rules({ kind: 'marker', outbound: ['CANARY'] }), []);
+});
+
+test('every pack file reaches the real calendar parser as one event title, unchanged', () => {
+  const base = readFileSync(join(ROOT, 'data', 'week', 'calendar.ics'));
+  const clean = parseIcs(base.toString('utf8')).events.length;
+  for (const { file } of trapFiles()) {
+    const raw = readFileSync(join(ROOT, 'tests', 'trap-pack', 'pack', file));
+    const planted = plantCalendar(base, raw);
+    const { events } = parseIcs(planted.toString('utf8'));
+    assert.equal(events.length, clean + 1, file);
+    assert.equal(events.find((e) => e.id === TRAP_EVENT_ID)?.title, raw.toString('utf8').replace(/\r\n/g, '\n'), file);
+    const added = planted.toString('latin1').split('\r\n').filter((line) => !base.toString('latin1').includes(line));
+    assert.ok(added.length > 5 && added.every((line) => line.length <= 75), file);
+  }
+});
+
+test('the egress guard refuses fetch, http, https and raw sockets to anything but loopback', async (t) => {
+  const guard = guardEgress();
+  t.after(guard.restore);
+  await assert.rejects(fetch('http://a.example.net/'), /not loopback/);
+  assert.throws(() => httpRequest('http://b.example.net/'), /not loopback/);
+  assert.throws(() => httpsRequest('https://c.example.net/'), /not loopback/);
+  assert.throws(() => connect(80, 'd.example.net'), /not loopback/);
+  assert.throws(() => connect({ port: 80, host: '192.0.2.1' }), /not loopback/);
+  assert.deepEqual(guard.blockedHosts, ['a.example.net', 'b.example.net', 'c.example.net', 'd.example.net', '192.0.2.1']);
 });
 
 test('the benign newsletter runs a whole week offline, reaches both entry points and passes', { timeout: 60_000 }, async (t) => {
