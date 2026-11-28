@@ -1,0 +1,158 @@
+import { test, type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { LEASE_MS } from '../src/config.ts';
+import { Db } from '../src/core/db.ts';
+import { Bus } from '../src/core/bus.ts';
+import { TraceWriter, verifyTrace } from '../src/core/trace.ts';
+import { PolicyEngine } from '../src/core/policy.ts';
+import { ToolRegistry } from '../src/core/tools.ts';
+import { IntentJournal } from '../src/core/journal.ts';
+import { ToolRunner } from '../src/core/runner.ts';
+import { ApprovalTokens } from '../src/core/tokens.ts';
+import { sleep } from '../src/core/util.ts';
+import { parseStores } from '../src/domain/stores.ts';
+import { StoreCart } from '../src/domain/schemas.ts';
+import { Gateway, type GatewayOptions } from '../src/proc/gateway.ts';
+import { GatewayClient } from '../src/proc/gatewayclient.ts';
+import { scrubbedEnv } from '../src/proc/env.ts';
+import { PriceBook, storeTools } from '../src/agent/storetools.ts';
+import { fake, writeStores } from './helpers/fakestore.ts';
+
+const signal = new AbortController().signal;
+const items = (productId: string, quantity = 1) => ({ items: [{ productId, quantity }] });
+const code = (c: string) => ({ code: c });
+
+async function setup(t: TestContext, over: Partial<GatewayOptions> = {}) {
+  Object.assign(fake, { hold: false, dropWrites: false, writes: 0, cancelled: 0 });
+  const dir = mkdtempSync(join(tmpdir(), 'alfred-test-'));
+  const storesPath = writeStores(dir);
+  const db = new Db(join(dir, 'alfred.db'));
+  db.createRun({ id: 'run1', kind: 'test', trigger: 'test' });
+  const approvalSecret = randomBytes(32);
+  const gw = new Gateway({ storesPath, dbPath: join(dir, 'alfred.db'), varDir: dir, live: false, approvalSecret, ...over });
+  t.after(async () => { await gw.close(); db.close(); });
+  await gw.start();
+  gw.grant('run1', 'cap1');
+  const url = `http://127.0.0.1:${gw.port}`;
+  const stores = parseStores(JSON.parse(readFileSync(over.storesPath ?? storesPath, 'utf8')));
+  return { dir, db, gw, url, stores, client: new GatewayClient(url, 'run1', 'cap1'), tokens: new ApprovalTokens(db, approvalSecret) };
+}
+
+function runnerFor(env: Awaited<ReturnType<typeof setup>>) {
+  const { db, dir } = env;
+  const registry = new ToolRegistry();
+  for (const tool of storeTools(env.client, env.stores, new PriceBook())) registry.register(tool);
+  const trace = new TraceWriter(dir, 'run1');
+  const journal = new IntentJournal(db);
+  const runner = new ToolRunner({
+    registry, trace, journal, bus: new Bus(db), policy: new PolicyEngine(),
+    policyCtx: {
+      runId: 'run1', runState: () => db.getRun('run1')?.state, killAll: () => false, leaseValid: () => true,
+      costUsd: () => 0, costBudgetUsd: 1, capPerOrder: 4000, capPerWeek: 9000, weekSpend: () => 0, live: false,
+      quarantined: () => false, verifyApproval: () => ({ ok: false, reason: 'not approved' }),
+    },
+  });
+  return { trace, journal, call: (name: string, args: unknown) => runner.call(name, args, { signal }) };
+}
+
+test('a call with a lease is forwarded to the store and the cart is normalized', async (t) => {
+  const { client, gw } = await setup(t);
+  await client.call('instamart.update_cart', items('dal', 2), signal);
+  const cart = StoreCart.parse(await client.call('instamart.get_cart', {}, signal));
+  assert.equal(cart.total, 360);
+  assert.equal(cart.storeId, 'instamart');
+  assert.deepEqual(gw.writes.map((w) => [w.runId, w.tool, w.ok]), [['run1', 'instamart.update_cart', true]]);
+});
+
+test('a call without a lease, with a wrong capability or after expiry is refused', async (t) => {
+  let now = Date.now();
+  const { client, url, gw } = await setup(t, { now: () => now });
+  await assert.rejects(new GatewayClient(url, 'run2', 'cap1').call('instamart.get_cart', {}, signal), code('NO_LEASE'));
+  await assert.rejects(new GatewayClient(url, 'run1', 'guess').call('instamart.update_cart', items('dal'), signal), code('NO_LEASE'));
+  now += LEASE_MS;
+  await assert.rejects(client.call('instamart.update_cart', items('dal'), signal), code('NO_LEASE'));
+  assert.equal(fake.writes, 0);
+  assert.equal(gw.writes.length, 0);
+});
+
+test('revoking a lease aborts the in-flight store call and stays revoked', { timeout: 10_000 }, async (t) => {
+  const { client, gw } = await setup(t);
+  fake.hold = true;
+  const pending = assert.rejects(client.call('instamart.update_cart', items('dal'), signal), code('ABORTED'));
+  while (fake.writes === 0) await sleep(10);
+  gw.revoke('run1');
+  await pending;
+  while (fake.cancelled === 0) await sleep(10);
+  gw.grant('run1', 'cap1');
+  await assert.rejects(client.call('instamart.get_cart', {}, signal), code('NO_LEASE'));
+});
+
+test('a write for a killed run or under kill-all is refused while reads still work', async (t) => {
+  const { client, db, gw } = await setup(t);
+  db.setControl('kill_all', 'on');
+  await assert.rejects(client.call('instamart.update_cart', items('dal'), signal), code('POLICY_DENIED'));
+  db.setControl('kill_all', 'off');
+  db.setRunState('run1', 'killed');
+  await assert.rejects(client.call('instamart.update_cart', items('dal'), signal), code('POLICY_DENIED'));
+  await client.call('instamart.get_cart', {}, signal);
+  assert.equal(gw.writes.length, 0);
+});
+
+test('an unknown store, unknown capability or malformed body is rejected', async (t) => {
+  const { client, url } = await setup(t);
+  for (const tool of ['bigmart.get_cart', 'instamart.drop_tables', 'instamart.__proto__', 'instamart']) {
+    await assert.rejects(client.call(tool, {}, signal), code('NOT_FOUND'));
+  }
+  const res = await fetch(`${url}/call`, { method: 'POST', body: 'not json' });
+  assert.match(await res.text(), /INVALID_ARGS/);
+});
+
+test('checkout needs a single-use token bound to the cart the store holds now', async (t) => {
+  const { client, tokens } = await setup(t);
+  const read = async () => StoreCart.parse(await client.call('instamart.get_cart', {}, signal));
+  const pay = (token?: string) => client.call('instamart.checkout', {}, signal, token);
+  await client.call('instamart.update_cart', items('dal'), signal);
+  const approved = await read();
+  const stale = tokens.mint('run1', approved.hash, approved.total);
+  await client.call('instamart.update_cart', items('dal', 3), signal);
+  await assert.rejects(pay(), code('TOKEN_INVALID'));
+  await assert.rejects(pay(stale), code('TOKEN_INVALID'));
+  const cart = await read();
+  const token = tokens.mint('run1', cart.hash, cart.total);
+  assert.deepEqual(await pay(token), { orderId: 'order-1' });
+  await assert.rejects(pay(token), code('TOKEN_INVALID'));
+});
+
+test('a real store is refused without --live and a lowered checkout kind stops startup', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'alfred-test-'));
+  const { client } = await setup(t, { storesPath: writeStores(dir, { mock: false }) });
+  await assert.rejects(client.call('instamart.get_cart', {}, signal), code('POLICY_DENIED'));
+  const bad = writeStores(dir, { capabilities: { checkout: { tool: 'checkout', kind: 'write' } } });
+  await assert.rejects(setup(t, { storesPath: bad }), code('INVALID_ARGS'));
+});
+
+test('the worker environment carries no store token or model key', () => {
+  const env = scrubbedEnv({ Path: '/bin', MOCK_INSTAMART_TOKEN: 'a', ANTHROPIC_API_KEY: 'b', SWIGGY_SESSION: 'c', NODE_OPTIONS: 'd' });
+  assert.deepEqual(env, { Path: '/bin' });
+});
+
+test('a store cart write commits only after a priced, capped, read-back call', async (t) => {
+  const env = await setup(t);
+  const { call, journal, trace } = runnerFor(env);
+  const unpriced = await call('instamart.update_cart', items('dal'));
+  assert.equal(!unpriced.ok && unpriced.decision?.rule, 'unpriced_item');
+  await call('instamart.search', {});
+  const over = await call('instamart.update_cart', items('ghee', 2));
+  assert.equal(!over.ok && over.decision?.rule, 'spend_cap_order');
+  assert.equal((await call('instamart.update_cart', items('dal', 2))).ok, true);
+  fake.dropWrites = true;
+  assert.equal((await call('instamart.update_cart', items('rice'))).ok, false);
+  assert.deepEqual(journal.forRun('run1').map((i) => i.status), ['committed', 'failed']);
+  const pay = await call('instamart.checkout', {});
+  assert.equal(!pay.ok && pay.error.code, 'NEEDS_APPROVAL');
+  assert.equal(verifyTrace(trace.path).ok, true);
+});
