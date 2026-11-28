@@ -17,8 +17,9 @@ export async function startDashboard(o: { db: Db; bus: Bus; port: number; public
       const url = new URL(req.url ?? '/', 'http://localhost');
       // A framed page sends same-origin requests, so a hidden frame could collect real clicks.
       res.setHeader('content-security-policy', "frame-ancestors 'none'");
+      res.setHeader('x-frame-options', 'DENY');
       const refused = guard.check(req, url.pathname, port);
-      if (refused) { o.bus.publish('request_refused', { rule: refused.rule, method: req.method, path: url.pathname.slice(0, 200) }); return json(refused.status, { error: refused.error }); }
+      if (refused) { o.bus.publish('request_refused', { rule: refused.rule, method: (req.method ?? '').slice(0, 16), path: url.pathname.slice(0, 200) }); return json(refused.status, { error: refused.error }); }
       if (req.method === 'GET' && url.pathname === '/api/status') return json(200, { runs: o.db.listRuns(20), killAll: o.db.getControl('kill_all') === 'on', session: o.db.latestSession() ?? null });
       if (req.method === 'GET' && url.pathname === '/api/events') { const after = Number(url.searchParams.get('after') ?? 0); return json(200, o.bus.recent(300).filter((e) => (e.id ?? 0) > after)); }
       if (req.method === 'GET' && url.pathname === '/api/timeline') return json(200, timelineRuns(o.bus, url.searchParams.get('since')));
