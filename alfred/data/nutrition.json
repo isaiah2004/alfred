@@ -1,0 +1,3113 @@
+{
+  "version": 1,
+  "note": "Approximate values per 100 g (or 100 ml) edible portion, compiled for this demo from public food-composition references (e.g. IFCT 2017-style values). Not medical or dietary advice.",
+  "ingredients": [
+    {
+      "id": "sona_masoori_rice",
+      "name": "Sona Masoori Rice",
+      "category": "grain",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 350,
+        "protein": 7.2,
+        "carbs": 77.5,
+        "fat": 0.6,
+        "fiber": 1.5
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 75
+    },
+    {
+      "id": "basmati_rice",
+      "name": "Basmati Rice",
+      "category": "grain",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 352,
+        "protein": 7.9,
+        "carbs": 77.2,
+        "fat": 0.6,
+        "fiber": 1.2
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 75
+    },
+    {
+      "id": "brown_rice",
+      "name": "Brown Rice",
+      "category": "grain",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 356,
+        "protein": 7.9,
+        "carbs": 74.8,
+        "fat": 2.7,
+        "fiber": 3.5
+      },
+      "perishable": false,
+      "shelfLifeDays": 240,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 75
+    },
+    {
+      "id": "whole_wheat_atta",
+      "name": "Whole Wheat Atta",
+      "category": "grain",
+      "diet": "vegan",
+      "allergens": [
+        "gluten"
+      ],
+      "per100g": {
+        "kcal": 340,
+        "protein": 12,
+        "carbs": 64,
+        "fat": 1.7,
+        "fiber": 11
+      },
+      "perishable": false,
+      "shelfLifeDays": 120,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 80
+    },
+    {
+      "id": "multigrain_atta",
+      "name": "Multigrain Atta",
+      "category": "grain",
+      "diet": "vegan",
+      "allergens": [
+        "gluten"
+      ],
+      "per100g": {
+        "kcal": 345,
+        "protein": 12.5,
+        "carbs": 63,
+        "fat": 2.5,
+        "fiber": 10
+      },
+      "perishable": false,
+      "shelfLifeDays": 120,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 80
+    },
+    {
+      "id": "maida",
+      "name": "Maida (Refined Wheat Flour)",
+      "category": "grain",
+      "diet": "vegan",
+      "allergens": [
+        "gluten"
+      ],
+      "per100g": {
+        "kcal": 352,
+        "protein": 10.4,
+        "carbs": 74,
+        "fat": 0.9,
+        "fiber": 2.8
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 60
+    },
+    {
+      "id": "ragi_flour",
+      "name": "Ragi Flour",
+      "category": "grain",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 328,
+        "protein": 7.3,
+        "carbs": 66,
+        "fat": 1.9,
+        "fiber": 11
+      },
+      "perishable": false,
+      "shelfLifeDays": 120,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 60
+    },
+    {
+      "id": "jowar_flour",
+      "name": "Jowar Flour",
+      "category": "grain",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 334,
+        "protein": 10,
+        "carbs": 67,
+        "fat": 1.7,
+        "fiber": 9.7
+      },
+      "perishable": false,
+      "shelfLifeDays": 120,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 60
+    },
+    {
+      "id": "bajra_flour",
+      "name": "Bajra Flour",
+      "category": "grain",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 348,
+        "protein": 11,
+        "carbs": 62,
+        "fat": 5,
+        "fiber": 11
+      },
+      "perishable": false,
+      "shelfLifeDays": 60,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 60
+    },
+    {
+      "id": "poha",
+      "name": "Poha (Flattened Rice)",
+      "category": "grain",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 346,
+        "protein": 6.6,
+        "carbs": 77,
+        "fat": 1.2,
+        "fiber": 1.5
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 60
+    },
+    {
+      "id": "rava",
+      "name": "Rava / Suji (Semolina)",
+      "category": "grain",
+      "diet": "vegan",
+      "allergens": [
+        "gluten"
+      ],
+      "per100g": {
+        "kcal": 348,
+        "protein": 10.4,
+        "carbs": 72,
+        "fat": 0.8,
+        "fiber": 3.9
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 50
+    },
+    {
+      "id": "rolled_oats",
+      "name": "Rolled Oats",
+      "category": "grain",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 380,
+        "protein": 13.2,
+        "carbs": 63,
+        "fat": 7,
+        "fiber": 10
+      },
+      "perishable": false,
+      "shelfLifeDays": 270,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 40
+    },
+    {
+      "id": "pasta_penne",
+      "name": "Durum Wheat Penne Pasta",
+      "category": "grain",
+      "diet": "vegan",
+      "allergens": [
+        "gluten"
+      ],
+      "per100g": {
+        "kcal": 355,
+        "protein": 12.5,
+        "carbs": 71,
+        "fat": 1.5,
+        "fiber": 3
+      },
+      "perishable": false,
+      "shelfLifeDays": 540,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 80
+    },
+    {
+      "id": "foxtail_millet",
+      "name": "Foxtail Millet",
+      "category": "grain",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 331,
+        "protein": 12.3,
+        "carbs": 60,
+        "fat": 4.3,
+        "fiber": 8
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 60
+    },
+    {
+      "id": "quinoa",
+      "name": "Quinoa",
+      "category": "grain",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 368,
+        "protein": 14,
+        "carbs": 58,
+        "fat": 6,
+        "fiber": 7
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 50
+    },
+    {
+      "id": "whole_wheat_bread",
+      "name": "Whole Wheat Bread",
+      "category": "bakery",
+      "diet": "vegan",
+      "allergens": [
+        "gluten"
+      ],
+      "per100g": {
+        "kcal": 247,
+        "protein": 10,
+        "carbs": 41,
+        "fat": 3.4,
+        "fiber": 6
+      },
+      "perishable": true,
+      "shelfLifeDays": 4,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 60
+    },
+    {
+      "id": "multigrain_bread",
+      "name": "Multigrain Bread",
+      "category": "bakery",
+      "diet": "vegan",
+      "allergens": [
+        "gluten"
+      ],
+      "per100g": {
+        "kcal": 260,
+        "protein": 10.5,
+        "carbs": 43,
+        "fat": 4,
+        "fiber": 6.5
+      },
+      "perishable": true,
+      "shelfLifeDays": 5,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 60
+    },
+    {
+      "id": "pav",
+      "name": "Pav (Soft Dinner Rolls)",
+      "category": "bakery",
+      "diet": "vegan",
+      "allergens": [
+        "gluten"
+      ],
+      "per100g": {
+        "kcal": 280,
+        "protein": 9,
+        "carbs": 52,
+        "fat": 3.5,
+        "fiber": 2.2
+      },
+      "perishable": true,
+      "shelfLifeDays": 3,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "pc",
+      "gramsPerPiece": 40,
+      "typicalServingG": 80
+    },
+    {
+      "id": "toor_dal",
+      "name": "Toor Dal",
+      "category": "pulse",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 343,
+        "protein": 22,
+        "carbs": 57,
+        "fat": 1.5,
+        "fiber": 9
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 40
+    },
+    {
+      "id": "moong_dal",
+      "name": "Moong Dal (Yellow)",
+      "category": "pulse",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 348,
+        "protein": 24.5,
+        "carbs": 56,
+        "fat": 1.2,
+        "fiber": 8
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 40
+    },
+    {
+      "id": "masoor_dal",
+      "name": "Masoor Dal",
+      "category": "pulse",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 343,
+        "protein": 24.6,
+        "carbs": 55,
+        "fat": 0.7,
+        "fiber": 10
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 40
+    },
+    {
+      "id": "chana_dal",
+      "name": "Chana Dal",
+      "category": "pulse",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 360,
+        "protein": 20.8,
+        "carbs": 58,
+        "fat": 5.6,
+        "fiber": 12
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 40
+    },
+    {
+      "id": "urad_dal",
+      "name": "Urad Dal",
+      "category": "pulse",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 341,
+        "protein": 25,
+        "carbs": 55,
+        "fat": 1.6,
+        "fiber": 11
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 40
+    },
+    {
+      "id": "rajma",
+      "name": "Rajma (Red Kidney Beans)",
+      "category": "pulse",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 333,
+        "protein": 22.5,
+        "carbs": 53,
+        "fat": 1.5,
+        "fiber": 15
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 50
+    },
+    {
+      "id": "kabuli_chana",
+      "name": "Kabuli Chana (Chickpeas)",
+      "category": "pulse",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 364,
+        "protein": 19,
+        "carbs": 56,
+        "fat": 6,
+        "fiber": 12
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 50
+    },
+    {
+      "id": "kala_chana",
+      "name": "Kala Chana (Black Chickpeas)",
+      "category": "pulse",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 360,
+        "protein": 20,
+        "carbs": 56,
+        "fat": 5,
+        "fiber": 15
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 50
+    },
+    {
+      "id": "soya_chunks",
+      "name": "Soya Chunks",
+      "category": "pulse",
+      "diet": "vegan",
+      "allergens": [
+        "soy"
+      ],
+      "per100g": {
+        "kcal": 345,
+        "protein": 52,
+        "carbs": 30,
+        "fat": 0.5,
+        "fiber": 13
+      },
+      "perishable": false,
+      "shelfLifeDays": 270,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 30
+    },
+    {
+      "id": "tofu",
+      "name": "Tofu",
+      "category": "pulse",
+      "diet": "vegan",
+      "allergens": [
+        "soy"
+      ],
+      "per100g": {
+        "kcal": 76,
+        "protein": 8,
+        "carbs": 1.9,
+        "fat": 4.8,
+        "fiber": 0.3
+      },
+      "perishable": true,
+      "shelfLifeDays": 7,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 100
+    },
+    {
+      "id": "besan",
+      "name": "Besan (Gram Flour)",
+      "category": "pulse",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 387,
+        "protein": 22,
+        "carbs": 57,
+        "fat": 6.7,
+        "fiber": 11
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 40
+    },
+    {
+      "id": "moong_sprouts",
+      "name": "Moong Sprouts",
+      "category": "pulse",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 30,
+        "protein": 3,
+        "carbs": 4.1,
+        "fat": 0.2,
+        "fiber": 1.8
+      },
+      "perishable": true,
+      "shelfLifeDays": 2,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 100
+    },
+    {
+      "id": "onion",
+      "name": "Onion",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 40,
+        "protein": 1.1,
+        "carbs": 9.3,
+        "fat": 0.1,
+        "fiber": 1.7
+      },
+      "perishable": false,
+      "shelfLifeDays": 30,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 80
+    },
+    {
+      "id": "tomato",
+      "name": "Tomato",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 20,
+        "protein": 0.9,
+        "carbs": 3.9,
+        "fat": 0.2,
+        "fiber": 1.2
+      },
+      "perishable": true,
+      "shelfLifeDays": 5,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 80
+    },
+    {
+      "id": "potato",
+      "name": "Potato",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 77,
+        "protein": 2,
+        "carbs": 17,
+        "fat": 0.1,
+        "fiber": 2.2
+      },
+      "perishable": false,
+      "shelfLifeDays": 21,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 150
+    },
+    {
+      "id": "cauliflower",
+      "name": "Cauliflower",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 25,
+        "protein": 1.9,
+        "carbs": 4,
+        "fat": 0.3,
+        "fiber": 2
+      },
+      "perishable": true,
+      "shelfLifeDays": 5,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 100
+    },
+    {
+      "id": "cabbage",
+      "name": "Cabbage",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 25,
+        "protein": 1.3,
+        "carbs": 4.6,
+        "fat": 0.1,
+        "fiber": 2.5
+      },
+      "perishable": false,
+      "shelfLifeDays": 10,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 100
+    },
+    {
+      "id": "okra",
+      "name": "Okra (Bhindi)",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 33,
+        "protein": 1.9,
+        "carbs": 5,
+        "fat": 0.2,
+        "fiber": 3.2
+      },
+      "perishable": true,
+      "shelfLifeDays": 3,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 100
+    },
+    {
+      "id": "brinjal",
+      "name": "Brinjal (Baingan)",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 25,
+        "protein": 1.4,
+        "carbs": 4,
+        "fat": 0.2,
+        "fiber": 3
+      },
+      "perishable": true,
+      "shelfLifeDays": 5,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 100
+    },
+    {
+      "id": "carrot",
+      "name": "Carrot",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 41,
+        "protein": 0.9,
+        "carbs": 8.5,
+        "fat": 0.2,
+        "fiber": 2.8
+      },
+      "perishable": false,
+      "shelfLifeDays": 10,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 80
+    },
+    {
+      "id": "french_beans",
+      "name": "French Beans",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 31,
+        "protein": 1.8,
+        "carbs": 5,
+        "fat": 0.2,
+        "fiber": 2.7
+      },
+      "perishable": true,
+      "shelfLifeDays": 4,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 100
+    },
+    {
+      "id": "green_peas",
+      "name": "Green Peas (Fresh)",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 81,
+        "protein": 5.4,
+        "carbs": 13,
+        "fat": 0.4,
+        "fiber": 5
+      },
+      "perishable": true,
+      "shelfLifeDays": 3,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 80
+    },
+    {
+      "id": "capsicum",
+      "name": "Capsicum (Green)",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 20,
+        "protein": 0.9,
+        "carbs": 3.8,
+        "fat": 0.2,
+        "fiber": 1.7
+      },
+      "perishable": true,
+      "shelfLifeDays": 5,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 80
+    },
+    {
+      "id": "bottle_gourd",
+      "name": "Bottle Gourd (Lauki)",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 15,
+        "protein": 0.6,
+        "carbs": 2.9,
+        "fat": 0.1,
+        "fiber": 0.5
+      },
+      "perishable": true,
+      "shelfLifeDays": 6,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 150
+    },
+    {
+      "id": "cucumber",
+      "name": "Cucumber",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 16,
+        "protein": 0.7,
+        "carbs": 3,
+        "fat": 0.1,
+        "fiber": 0.5
+      },
+      "perishable": true,
+      "shelfLifeDays": 5,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 100
+    },
+    {
+      "id": "beetroot",
+      "name": "Beetroot",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 43,
+        "protein": 1.6,
+        "carbs": 8,
+        "fat": 0.2,
+        "fiber": 2.8
+      },
+      "perishable": false,
+      "shelfLifeDays": 10,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 80
+    },
+    {
+      "id": "sweet_potato",
+      "name": "Sweet Potato",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 86,
+        "protein": 1.6,
+        "carbs": 18.5,
+        "fat": 0.1,
+        "fiber": 3
+      },
+      "perishable": false,
+      "shelfLifeDays": 14,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 150
+    },
+    {
+      "id": "mushroom",
+      "name": "Button Mushroom",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 22,
+        "protein": 3.1,
+        "carbs": 2.3,
+        "fat": 0.3,
+        "fiber": 1
+      },
+      "perishable": true,
+      "shelfLifeDays": 3,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 100
+    },
+    {
+      "id": "sweet_corn",
+      "name": "Sweet Corn",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 86,
+        "protein": 3.3,
+        "carbs": 17,
+        "fat": 1.4,
+        "fiber": 2.7
+      },
+      "perishable": true,
+      "shelfLifeDays": 3,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 100
+    },
+    {
+      "id": "ridge_gourd",
+      "name": "Ridge Gourd",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 17,
+        "protein": 0.5,
+        "carbs": 3.4,
+        "fat": 0.1,
+        "fiber": 0.5
+      },
+      "perishable": true,
+      "shelfLifeDays": 4,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 150
+    },
+    {
+      "id": "bitter_gourd",
+      "name": "Bitter Gourd (Karela)",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 17,
+        "protein": 1,
+        "carbs": 3,
+        "fat": 0.2,
+        "fiber": 2.8
+      },
+      "perishable": true,
+      "shelfLifeDays": 5,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 100
+    },
+    {
+      "id": "pumpkin",
+      "name": "Pumpkin (Red)",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 26,
+        "protein": 1,
+        "carbs": 5.5,
+        "fat": 0.1,
+        "fiber": 0.5
+      },
+      "perishable": false,
+      "shelfLifeDays": 14,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 150
+    },
+    {
+      "id": "drumstick",
+      "name": "Drumstick (Moringa Pods)",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 37,
+        "protein": 2.1,
+        "carbs": 6,
+        "fat": 0.2,
+        "fiber": 3.2
+      },
+      "perishable": true,
+      "shelfLifeDays": 4,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 80
+    },
+    {
+      "id": "broccoli",
+      "name": "Broccoli",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 34,
+        "protein": 2.8,
+        "carbs": 4.5,
+        "fat": 0.4,
+        "fiber": 2.6
+      },
+      "perishable": true,
+      "shelfLifeDays": 4,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 100
+    },
+    {
+      "id": "ginger",
+      "name": "Ginger",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 80,
+        "protein": 1.8,
+        "carbs": 15.8,
+        "fat": 0.8,
+        "fiber": 2
+      },
+      "perishable": false,
+      "shelfLifeDays": 21,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 5
+    },
+    {
+      "id": "garlic",
+      "name": "Garlic",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 145,
+        "protein": 6.3,
+        "carbs": 29.8,
+        "fat": 0.1,
+        "fiber": 1.8
+      },
+      "perishable": false,
+      "shelfLifeDays": 60,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 5
+    },
+    {
+      "id": "green_chilli",
+      "name": "Green Chilli",
+      "category": "vegetable",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 32,
+        "protein": 2.9,
+        "carbs": 3,
+        "fat": 0.6,
+        "fiber": 6.8
+      },
+      "perishable": true,
+      "shelfLifeDays": 5,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 5
+    },
+    {
+      "id": "spinach",
+      "name": "Spinach (Palak)",
+      "category": "leafy_green",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 26,
+        "protein": 2,
+        "carbs": 2.5,
+        "fat": 0.7,
+        "fiber": 2.2
+      },
+      "perishable": true,
+      "shelfLifeDays": 2,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 100
+    },
+    {
+      "id": "methi_leaves",
+      "name": "Methi (Fenugreek Leaves)",
+      "category": "leafy_green",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 49,
+        "protein": 4.4,
+        "carbs": 6,
+        "fat": 0.9,
+        "fiber": 4.9
+      },
+      "perishable": true,
+      "shelfLifeDays": 2,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 50
+    },
+    {
+      "id": "coriander_leaves",
+      "name": "Coriander Leaves",
+      "category": "leafy_green",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 44,
+        "protein": 3.3,
+        "carbs": 6.3,
+        "fat": 0.6,
+        "fiber": 4
+      },
+      "perishable": true,
+      "shelfLifeDays": 3,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 10
+    },
+    {
+      "id": "curry_leaves",
+      "name": "Curry Leaves",
+      "category": "leafy_green",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 108,
+        "protein": 6.1,
+        "carbs": 18.7,
+        "fat": 1,
+        "fiber": 6.4
+      },
+      "perishable": true,
+      "shelfLifeDays": 5,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 3
+    },
+    {
+      "id": "mint_leaves",
+      "name": "Mint Leaves (Pudina)",
+      "category": "leafy_green",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 48,
+        "protein": 4.8,
+        "carbs": 5.8,
+        "fat": 0.6,
+        "fiber": 6.8
+      },
+      "perishable": true,
+      "shelfLifeDays": 3,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 10
+    },
+    {
+      "id": "spring_onion",
+      "name": "Spring Onion",
+      "category": "leafy_green",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 32,
+        "protein": 1.8,
+        "carbs": 5.5,
+        "fat": 0.2,
+        "fiber": 2.6
+      },
+      "perishable": true,
+      "shelfLifeDays": 4,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 30
+    },
+    {
+      "id": "banana",
+      "name": "Banana (Robusta)",
+      "category": "fruit",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 116,
+        "protein": 1.2,
+        "carbs": 27,
+        "fat": 0.3,
+        "fiber": 1.8
+      },
+      "perishable": true,
+      "shelfLifeDays": 4,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "pc",
+      "gramsPerPiece": 118,
+      "typicalServingG": 118
+    },
+    {
+      "id": "apple",
+      "name": "Apple (Shimla)",
+      "category": "fruit",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 59,
+        "protein": 0.3,
+        "carbs": 13.5,
+        "fat": 0.2,
+        "fiber": 2.4
+      },
+      "perishable": false,
+      "shelfLifeDays": 21,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 150
+    },
+    {
+      "id": "orange",
+      "name": "Orange (Nagpur)",
+      "category": "fruit",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 48,
+        "protein": 0.8,
+        "carbs": 10.5,
+        "fat": 0.2,
+        "fiber": 1.8
+      },
+      "perishable": false,
+      "shelfLifeDays": 10,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 150
+    },
+    {
+      "id": "papaya",
+      "name": "Papaya",
+      "category": "fruit",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 32,
+        "protein": 0.5,
+        "carbs": 7,
+        "fat": 0.1,
+        "fiber": 1.7
+      },
+      "perishable": true,
+      "shelfLifeDays": 3,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 150
+    },
+    {
+      "id": "guava",
+      "name": "Guava",
+      "category": "fruit",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 52,
+        "protein": 1.4,
+        "carbs": 10,
+        "fat": 0.4,
+        "fiber": 5.4
+      },
+      "perishable": true,
+      "shelfLifeDays": 4,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 120
+    },
+    {
+      "id": "pomegranate",
+      "name": "Pomegranate",
+      "category": "fruit",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 72,
+        "protein": 1.6,
+        "carbs": 14.5,
+        "fat": 0.6,
+        "fiber": 4
+      },
+      "perishable": false,
+      "shelfLifeDays": 14,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 100
+    },
+    {
+      "id": "mango",
+      "name": "Mango (Totapuri)",
+      "category": "fruit",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 70,
+        "protein": 0.7,
+        "carbs": 16,
+        "fat": 0.4,
+        "fiber": 1.6
+      },
+      "perishable": true,
+      "shelfLifeDays": 4,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 150
+    },
+    {
+      "id": "grapes",
+      "name": "Grapes (Green Seedless)",
+      "category": "fruit",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 70,
+        "protein": 0.7,
+        "carbs": 16.5,
+        "fat": 0.2,
+        "fiber": 0.9
+      },
+      "perishable": true,
+      "shelfLifeDays": 4,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 100
+    },
+    {
+      "id": "watermelon",
+      "name": "Watermelon",
+      "category": "fruit",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 17,
+        "protein": 0.3,
+        "carbs": 3.8,
+        "fat": 0.1,
+        "fiber": 0.4
+      },
+      "perishable": true,
+      "shelfLifeDays": 5,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 250
+    },
+    {
+      "id": "lemon",
+      "name": "Lemon",
+      "category": "fruit",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 29,
+        "protein": 1,
+        "carbs": 5.5,
+        "fat": 0.3,
+        "fiber": 2.8
+      },
+      "perishable": false,
+      "shelfLifeDays": 14,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "pc",
+      "gramsPerPiece": 50,
+      "typicalServingG": 25
+    },
+    {
+      "id": "pineapple",
+      "name": "Pineapple",
+      "category": "fruit",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 50,
+        "protein": 0.5,
+        "carbs": 11.5,
+        "fat": 0.1,
+        "fiber": 1.4
+      },
+      "perishable": true,
+      "shelfLifeDays": 4,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 150
+    },
+    {
+      "id": "chikoo",
+      "name": "Chikoo (Sapota)",
+      "category": "fruit",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 94,
+        "protein": 0.7,
+        "carbs": 21.5,
+        "fat": 1.1,
+        "fiber": 5
+      },
+      "perishable": true,
+      "shelfLifeDays": 4,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 100
+    },
+    {
+      "id": "dates",
+      "name": "Dates (Seedless)",
+      "category": "fruit",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 282,
+        "protein": 2.5,
+        "carbs": 68,
+        "fat": 0.4,
+        "fiber": 8
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 30
+    },
+    {
+      "id": "raisins",
+      "name": "Raisins",
+      "category": "fruit",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 308,
+        "protein": 2.5,
+        "carbs": 74,
+        "fat": 0.4,
+        "fiber": 3.5
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 20
+    },
+    {
+      "id": "toned_milk",
+      "name": "Toned Milk",
+      "category": "dairy",
+      "diet": "vegetarian",
+      "allergens": [
+        "milk"
+      ],
+      "per100g": {
+        "kcal": 58,
+        "protein": 3.1,
+        "carbs": 4.6,
+        "fat": 3,
+        "fiber": 0
+      },
+      "perishable": true,
+      "shelfLifeDays": 2,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "ml",
+      "typicalServingG": 200
+    },
+    {
+      "id": "full_cream_milk",
+      "name": "Full Cream Milk",
+      "category": "dairy",
+      "diet": "vegetarian",
+      "allergens": [
+        "milk"
+      ],
+      "per100g": {
+        "kcal": 87,
+        "protein": 3.2,
+        "carbs": 4.8,
+        "fat": 6,
+        "fiber": 0
+      },
+      "perishable": true,
+      "shelfLifeDays": 2,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "ml",
+      "typicalServingG": 200
+    },
+    {
+      "id": "curd",
+      "name": "Curd (Dahi)",
+      "category": "dairy",
+      "diet": "vegetarian",
+      "allergens": [
+        "milk"
+      ],
+      "per100g": {
+        "kcal": 62,
+        "protein": 3.2,
+        "carbs": 4.5,
+        "fat": 3.5,
+        "fiber": 0
+      },
+      "perishable": true,
+      "shelfLifeDays": 5,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 150
+    },
+    {
+      "id": "greek_yogurt",
+      "name": "Greek Yogurt (Plain)",
+      "category": "dairy",
+      "diet": "vegetarian",
+      "allergens": [
+        "milk"
+      ],
+      "per100g": {
+        "kcal": 70,
+        "protein": 9,
+        "carbs": 4,
+        "fat": 2,
+        "fiber": 0
+      },
+      "perishable": true,
+      "shelfLifeDays": 10,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 100
+    },
+    {
+      "id": "paneer",
+      "name": "Paneer",
+      "category": "dairy",
+      "diet": "vegetarian",
+      "allergens": [
+        "milk"
+      ],
+      "per100g": {
+        "kcal": 265,
+        "protein": 18.3,
+        "carbs": 3.6,
+        "fat": 20,
+        "fiber": 0
+      },
+      "perishable": true,
+      "shelfLifeDays": 5,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 100
+    },
+    {
+      "id": "ghee",
+      "name": "Ghee",
+      "category": "dairy",
+      "diet": "vegetarian",
+      "allergens": [
+        "milk"
+      ],
+      "per100g": {
+        "kcal": 897,
+        "protein": 0,
+        "carbs": 0,
+        "fat": 99.7,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 270,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 10
+    },
+    {
+      "id": "butter",
+      "name": "Butter (Salted)",
+      "category": "dairy",
+      "diet": "vegetarian",
+      "allergens": [
+        "milk"
+      ],
+      "per100g": {
+        "kcal": 722,
+        "protein": 0.5,
+        "carbs": 0.1,
+        "fat": 80,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 90,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 10
+    },
+    {
+      "id": "cheese_slices",
+      "name": "Cheese Slices",
+      "category": "dairy",
+      "diet": "vegetarian",
+      "allergens": [
+        "milk"
+      ],
+      "per100g": {
+        "kcal": 310,
+        "protein": 19,
+        "carbs": 5,
+        "fat": 24,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 120,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 20
+    },
+    {
+      "id": "buttermilk",
+      "name": "Buttermilk (Chaas)",
+      "category": "dairy",
+      "diet": "vegetarian",
+      "allergens": [
+        "milk"
+      ],
+      "per100g": {
+        "kcal": 18,
+        "protein": 1.1,
+        "carbs": 1.6,
+        "fat": 0.8,
+        "fiber": 0
+      },
+      "perishable": true,
+      "shelfLifeDays": 3,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "ml",
+      "typicalServingG": 200
+    },
+    {
+      "id": "fresh_cream",
+      "name": "Fresh Cream",
+      "category": "dairy",
+      "diet": "vegetarian",
+      "allergens": [
+        "milk"
+      ],
+      "per100g": {
+        "kcal": 210,
+        "protein": 2,
+        "carbs": 3,
+        "fat": 21,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 60,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "ml",
+      "typicalServingG": 30
+    },
+    {
+      "id": "eggs",
+      "name": "Eggs (White)",
+      "category": "egg",
+      "diet": "eggetarian",
+      "allergens": [
+        "egg"
+      ],
+      "per100g": {
+        "kcal": 143,
+        "protein": 12.6,
+        "carbs": 0.8,
+        "fat": 9.9,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 14,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "pc",
+      "gramsPerPiece": 50,
+      "typicalServingG": 100
+    },
+    {
+      "id": "chicken_breast",
+      "name": "Chicken Breast (Boneless)",
+      "category": "meat",
+      "diet": "omnivore",
+      "allergens": [],
+      "per100g": {
+        "kcal": 120,
+        "protein": 23,
+        "carbs": 0,
+        "fat": 2.6,
+        "fiber": 0
+      },
+      "perishable": true,
+      "shelfLifeDays": 2,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 150
+    },
+    {
+      "id": "chicken_curry_cut",
+      "name": "Chicken Curry Cut (With Bone)",
+      "category": "meat",
+      "diet": "omnivore",
+      "allergens": [],
+      "per100g": {
+        "kcal": 180,
+        "protein": 18,
+        "carbs": 0,
+        "fat": 12,
+        "fiber": 0
+      },
+      "perishable": true,
+      "shelfLifeDays": 2,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 150
+    },
+    {
+      "id": "chicken_mince",
+      "name": "Chicken Mince (Keema)",
+      "category": "meat",
+      "diet": "omnivore",
+      "allergens": [],
+      "per100g": {
+        "kcal": 145,
+        "protein": 19,
+        "carbs": 0,
+        "fat": 7.5,
+        "fiber": 0
+      },
+      "perishable": true,
+      "shelfLifeDays": 2,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 125
+    },
+    {
+      "id": "mutton_curry_cut",
+      "name": "Mutton Curry Cut",
+      "category": "meat",
+      "diet": "omnivore",
+      "allergens": [],
+      "per100g": {
+        "kcal": 194,
+        "protein": 18.5,
+        "carbs": 0,
+        "fat": 13.3,
+        "fiber": 0
+      },
+      "perishable": true,
+      "shelfLifeDays": 2,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 125
+    },
+    {
+      "id": "rohu",
+      "name": "Rohu Fish (Steaks)",
+      "category": "seafood",
+      "diet": "omnivore",
+      "allergens": [
+        "fish"
+      ],
+      "per100g": {
+        "kcal": 97,
+        "protein": 16.6,
+        "carbs": 0,
+        "fat": 3.3,
+        "fiber": 0
+      },
+      "perishable": true,
+      "shelfLifeDays": 2,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 150
+    },
+    {
+      "id": "pomfret",
+      "name": "Pomfret (Whole, Cleaned)",
+      "category": "seafood",
+      "diet": "omnivore",
+      "allergens": [
+        "fish"
+      ],
+      "per100g": {
+        "kcal": 96,
+        "protein": 17,
+        "carbs": 0,
+        "fat": 3,
+        "fiber": 0
+      },
+      "perishable": true,
+      "shelfLifeDays": 2,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 150
+    },
+    {
+      "id": "seer_fish",
+      "name": "Seer Fish / Surmai (Steaks)",
+      "category": "seafood",
+      "diet": "omnivore",
+      "allergens": [
+        "fish"
+      ],
+      "per100g": {
+        "kcal": 112,
+        "protein": 19,
+        "carbs": 0,
+        "fat": 4,
+        "fiber": 0
+      },
+      "perishable": true,
+      "shelfLifeDays": 2,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 150
+    },
+    {
+      "id": "mackerel",
+      "name": "Indian Mackerel (Bangda)",
+      "category": "seafood",
+      "diet": "omnivore",
+      "allergens": [
+        "fish"
+      ],
+      "per100g": {
+        "kcal": 158,
+        "protein": 19,
+        "carbs": 0,
+        "fat": 9,
+        "fiber": 0
+      },
+      "perishable": true,
+      "shelfLifeDays": 2,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 150
+    },
+    {
+      "id": "prawns",
+      "name": "Prawns (Cleaned, Deveined)",
+      "category": "seafood",
+      "diet": "omnivore",
+      "allergens": [
+        "shellfish"
+      ],
+      "per100g": {
+        "kcal": 99,
+        "protein": 20,
+        "carbs": 0.9,
+        "fat": 1.5,
+        "fiber": 0
+      },
+      "perishable": true,
+      "shelfLifeDays": 2,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 125
+    },
+    {
+      "id": "almonds",
+      "name": "Almonds",
+      "category": "nut_seed",
+      "diet": "vegan",
+      "allergens": [
+        "tree_nut"
+      ],
+      "per100g": {
+        "kcal": 610,
+        "protein": 21,
+        "carbs": 10.5,
+        "fat": 52,
+        "fiber": 12
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 25
+    },
+    {
+      "id": "cashews",
+      "name": "Cashews",
+      "category": "nut_seed",
+      "diet": "vegan",
+      "allergens": [
+        "tree_nut"
+      ],
+      "per100g": {
+        "kcal": 580,
+        "protein": 18.5,
+        "carbs": 26,
+        "fat": 46,
+        "fiber": 3.3
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 25
+    },
+    {
+      "id": "peanuts",
+      "name": "Peanuts (Raw)",
+      "category": "nut_seed",
+      "diet": "vegan",
+      "allergens": [
+        "peanut"
+      ],
+      "per100g": {
+        "kcal": 567,
+        "protein": 25.8,
+        "carbs": 16,
+        "fat": 49,
+        "fiber": 8.5
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 30
+    },
+    {
+      "id": "walnuts",
+      "name": "Walnut Kernels",
+      "category": "nut_seed",
+      "diet": "vegan",
+      "allergens": [
+        "tree_nut"
+      ],
+      "per100g": {
+        "kcal": 687,
+        "protein": 15,
+        "carbs": 7,
+        "fat": 65,
+        "fiber": 6.7
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 20
+    },
+    {
+      "id": "pistachios",
+      "name": "Pistachios (Roasted, Salted)",
+      "category": "nut_seed",
+      "diet": "vegan",
+      "allergens": [
+        "tree_nut"
+      ],
+      "per100g": {
+        "kcal": 560,
+        "protein": 20,
+        "carbs": 17,
+        "fat": 45,
+        "fiber": 10
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 25
+    },
+    {
+      "id": "chia_seeds",
+      "name": "Chia Seeds",
+      "category": "nut_seed",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 425,
+        "protein": 16.5,
+        "carbs": 8,
+        "fat": 31,
+        "fiber": 34
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 15
+    },
+    {
+      "id": "flax_seeds",
+      "name": "Flax Seeds",
+      "category": "nut_seed",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 515,
+        "protein": 18,
+        "carbs": 2,
+        "fat": 42,
+        "fiber": 27
+      },
+      "perishable": false,
+      "shelfLifeDays": 270,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 15
+    },
+    {
+      "id": "sesame_seeds",
+      "name": "Sesame Seeds (White)",
+      "category": "nut_seed",
+      "diet": "vegan",
+      "allergens": [
+        "sesame"
+      ],
+      "per100g": {
+        "kcal": 573,
+        "protein": 18,
+        "carbs": 12,
+        "fat": 50,
+        "fiber": 11.8
+      },
+      "perishable": false,
+      "shelfLifeDays": 270,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 10
+    },
+    {
+      "id": "pumpkin_seeds",
+      "name": "Pumpkin Seeds",
+      "category": "nut_seed",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 559,
+        "protein": 30,
+        "carbs": 10.7,
+        "fat": 49,
+        "fiber": 6
+      },
+      "perishable": false,
+      "shelfLifeDays": 270,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 20
+    },
+    {
+      "id": "sunflower_oil",
+      "name": "Sunflower Oil (Refined)",
+      "category": "oil_fat",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 900,
+        "protein": 0,
+        "carbs": 0,
+        "fat": 100,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "ml",
+      "typicalServingG": 10
+    },
+    {
+      "id": "mustard_oil",
+      "name": "Mustard Oil (Kachi Ghani)",
+      "category": "oil_fat",
+      "diet": "vegan",
+      "allergens": [
+        "mustard"
+      ],
+      "per100g": {
+        "kcal": 900,
+        "protein": 0,
+        "carbs": 0,
+        "fat": 100,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "ml",
+      "typicalServingG": 10
+    },
+    {
+      "id": "groundnut_oil",
+      "name": "Groundnut Oil (Cold Pressed)",
+      "category": "oil_fat",
+      "diet": "vegan",
+      "allergens": [
+        "peanut"
+      ],
+      "per100g": {
+        "kcal": 900,
+        "protein": 0,
+        "carbs": 0,
+        "fat": 100,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 270,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "ml",
+      "typicalServingG": 10
+    },
+    {
+      "id": "coconut_oil",
+      "name": "Coconut Oil",
+      "category": "oil_fat",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 900,
+        "protein": 0,
+        "carbs": 0,
+        "fat": 100,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 540,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "ml",
+      "typicalServingG": 10
+    },
+    {
+      "id": "olive_oil",
+      "name": "Extra Virgin Olive Oil",
+      "category": "oil_fat",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 900,
+        "protein": 0,
+        "carbs": 0,
+        "fat": 100,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 540,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "ml",
+      "typicalServingG": 10
+    },
+    {
+      "id": "rice_bran_oil",
+      "name": "Rice Bran Oil",
+      "category": "oil_fat",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 900,
+        "protein": 0,
+        "carbs": 0,
+        "fat": 100,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "ml",
+      "typicalServingG": 10
+    },
+    {
+      "id": "turmeric_powder",
+      "name": "Turmeric Powder",
+      "category": "spice",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 312,
+        "protein": 7.8,
+        "carbs": 58,
+        "fat": 5,
+        "fiber": 21
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 2
+    },
+    {
+      "id": "red_chilli_powder",
+      "name": "Red Chilli Powder",
+      "category": "spice",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 282,
+        "protein": 13,
+        "carbs": 32,
+        "fat": 14,
+        "fiber": 30
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 2
+    },
+    {
+      "id": "garam_masala",
+      "name": "Garam Masala",
+      "category": "spice",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 379,
+        "protein": 13,
+        "carbs": 45,
+        "fat": 15,
+        "fiber": 25
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 2
+    },
+    {
+      "id": "cumin_seeds",
+      "name": "Cumin Seeds (Jeera)",
+      "category": "spice",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 420,
+        "protein": 17.8,
+        "carbs": 44,
+        "fat": 22,
+        "fiber": 10.5
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 3
+    },
+    {
+      "id": "coriander_powder",
+      "name": "Coriander Powder",
+      "category": "spice",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 298,
+        "protein": 12.4,
+        "carbs": 22,
+        "fat": 17.8,
+        "fiber": 41
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 3
+    },
+    {
+      "id": "mustard_seeds",
+      "name": "Mustard Seeds",
+      "category": "spice",
+      "diet": "vegan",
+      "allergens": [
+        "mustard"
+      ],
+      "per100g": {
+        "kcal": 508,
+        "protein": 26,
+        "carbs": 18,
+        "fat": 36,
+        "fiber": 12
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 3
+    },
+    {
+      "id": "black_pepper",
+      "name": "Black Pepper (Whole)",
+      "category": "spice",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 245,
+        "protein": 10.4,
+        "carbs": 38.7,
+        "fat": 2.6,
+        "fiber": 25
+      },
+      "perishable": false,
+      "shelfLifeDays": 540,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 1
+    },
+    {
+      "id": "salt",
+      "name": "Iodised Salt",
+      "category": "spice",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 0,
+        "protein": 0,
+        "carbs": 0,
+        "fat": 0,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 1095,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 5
+    },
+    {
+      "id": "hing",
+      "name": "Hing (Compounded Asafoetida)",
+      "category": "spice",
+      "diet": "vegan",
+      "allergens": [
+        "gluten"
+      ],
+      "per100g": {
+        "kcal": 297,
+        "protein": 4,
+        "carbs": 68,
+        "fat": 1.1,
+        "fiber": 4
+      },
+      "perishable": false,
+      "shelfLifeDays": 540,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 0.5
+    },
+    {
+      "id": "sambar_powder",
+      "name": "Sambar Powder",
+      "category": "spice",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 325,
+        "protein": 13,
+        "carbs": 45,
+        "fat": 10,
+        "fiber": 20
+      },
+      "perishable": false,
+      "shelfLifeDays": 270,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 5
+    },
+    {
+      "id": "tomato_ketchup",
+      "name": "Tomato Ketchup",
+      "category": "condiment",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 112,
+        "protein": 1.2,
+        "carbs": 26,
+        "fat": 0.2,
+        "fiber": 0.5
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 15
+    },
+    {
+      "id": "mango_pickle",
+      "name": "Mango Pickle",
+      "category": "condiment",
+      "diet": "vegan",
+      "allergens": [
+        "mustard"
+      ],
+      "per100g": {
+        "kcal": 180,
+        "protein": 1.2,
+        "carbs": 7,
+        "fat": 16,
+        "fiber": 2
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 10
+    },
+    {
+      "id": "peanut_butter",
+      "name": "Peanut Butter (Unsweetened)",
+      "category": "condiment",
+      "diet": "vegan",
+      "allergens": [
+        "peanut"
+      ],
+      "per100g": {
+        "kcal": 600,
+        "protein": 25,
+        "carbs": 18,
+        "fat": 49,
+        "fiber": 6
+      },
+      "perishable": false,
+      "shelfLifeDays": 270,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 32
+    },
+    {
+      "id": "soy_sauce",
+      "name": "Soy Sauce",
+      "category": "condiment",
+      "diet": "vegan",
+      "allergens": [
+        "soy",
+        "gluten"
+      ],
+      "per100g": {
+        "kcal": 60,
+        "protein": 8,
+        "carbs": 6,
+        "fat": 0.1,
+        "fiber": 0.8
+      },
+      "perishable": false,
+      "shelfLifeDays": 540,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "ml",
+      "typicalServingG": 10
+    },
+    {
+      "id": "tamarind",
+      "name": "Tamarind (Seedless)",
+      "category": "condiment",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 283,
+        "protein": 3,
+        "carbs": 67,
+        "fat": 0.6,
+        "fiber": 5
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 10
+    },
+    {
+      "id": "mayonnaise_eggless",
+      "name": "Eggless Mayonnaise",
+      "category": "condiment",
+      "diet": "vegetarian",
+      "allergens": [
+        "milk",
+        "soy"
+      ],
+      "per100g": {
+        "kcal": 520,
+        "protein": 1,
+        "carbs": 8,
+        "fat": 54,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 15
+    },
+    {
+      "id": "sugar",
+      "name": "Sugar",
+      "category": "sweetener",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 398,
+        "protein": 0,
+        "carbs": 99.5,
+        "fat": 0,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 730,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 10
+    },
+    {
+      "id": "jaggery",
+      "name": "Jaggery (Organic)",
+      "category": "sweetener",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 383,
+        "protein": 0.4,
+        "carbs": 95,
+        "fat": 0.1,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 10
+    },
+    {
+      "id": "honey",
+      "name": "Honey",
+      "category": "sweetener",
+      "diet": "vegetarian",
+      "allergens": [],
+      "per100g": {
+        "kcal": 319,
+        "protein": 0.3,
+        "carbs": 79.5,
+        "fat": 0,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 730,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 15
+    },
+    {
+      "id": "tea_leaves",
+      "name": "Tea (CTC Leaf)",
+      "category": "beverage",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 280,
+        "protein": 20,
+        "carbs": 45,
+        "fat": 2,
+        "fiber": 15
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": true,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 2.5
+    },
+    {
+      "id": "instant_coffee",
+      "name": "Instant Coffee",
+      "category": "beverage",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 220,
+        "protein": 12,
+        "carbs": 41,
+        "fat": 0.5,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 540,
+      "caffeine": true,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 2
+    },
+    {
+      "id": "filter_coffee",
+      "name": "Filter Coffee Powder (Coffee-Chicory)",
+      "category": "beverage",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 290,
+        "protein": 14,
+        "carbs": 30,
+        "fat": 12,
+        "fiber": 20
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": true,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 10
+    },
+    {
+      "id": "green_tea",
+      "name": "Green Tea",
+      "category": "beverage",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 250,
+        "protein": 24,
+        "carbs": 35,
+        "fat": 2,
+        "fiber": 20
+      },
+      "perishable": false,
+      "shelfLifeDays": 540,
+      "caffeine": true,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 2
+    },
+    {
+      "id": "coconut_water",
+      "name": "Tender Coconut Water (Packaged)",
+      "category": "beverage",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 19,
+        "protein": 0.7,
+        "carbs": 3.7,
+        "fat": 0.2,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "ml",
+      "typicalServingG": 200
+    },
+    {
+      "id": "energy_drink",
+      "name": "Energy Drink",
+      "category": "beverage",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 45,
+        "protein": 0,
+        "carbs": 11,
+        "fat": 0,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": true,
+      "carbDense": false,
+      "unit": "ml",
+      "typicalServingG": 250
+    },
+    {
+      "id": "cold_coffee",
+      "name": "Cold Coffee (Bottled)",
+      "category": "beverage",
+      "diet": "vegetarian",
+      "allergens": [
+        "milk"
+      ],
+      "per100g": {
+        "kcal": 70,
+        "protein": 2.8,
+        "carbs": 10,
+        "fat": 2,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": true,
+      "carbDense": false,
+      "unit": "ml",
+      "typicalServingG": 200
+    },
+    {
+      "id": "cola",
+      "name": "Cola Soft Drink",
+      "category": "beverage",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 42,
+        "protein": 0,
+        "carbs": 10.6,
+        "fat": 0,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 270,
+      "caffeine": true,
+      "carbDense": false,
+      "unit": "ml",
+      "typicalServingG": 300
+    },
+    {
+      "id": "orange_juice",
+      "name": "Orange Juice (No Added Sugar)",
+      "category": "beverage",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 45,
+        "protein": 0.5,
+        "carbs": 10.4,
+        "fat": 0.1,
+        "fiber": 0.2
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "ml",
+      "typicalServingG": 200
+    },
+    {
+      "id": "namkeen_mixture",
+      "name": "Namkeen Mixture",
+      "category": "snack",
+      "diet": "vegan",
+      "allergens": [
+        "peanut"
+      ],
+      "per100g": {
+        "kcal": 540,
+        "protein": 15,
+        "carbs": 45,
+        "fat": 34,
+        "fiber": 6
+      },
+      "perishable": false,
+      "shelfLifeDays": 120,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 30
+    },
+    {
+      "id": "aloo_bhujia",
+      "name": "Aloo Bhujia",
+      "category": "snack",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 560,
+        "protein": 10,
+        "carbs": 48,
+        "fat": 37,
+        "fiber": 5
+      },
+      "perishable": false,
+      "shelfLifeDays": 120,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 30
+    },
+    {
+      "id": "potato_chips",
+      "name": "Potato Chips (Salted)",
+      "category": "snack",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 536,
+        "protein": 6.5,
+        "carbs": 52,
+        "fat": 34,
+        "fiber": 4
+      },
+      "perishable": false,
+      "shelfLifeDays": 120,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 30
+    },
+    {
+      "id": "marie_biscuits",
+      "name": "Marie Biscuits",
+      "category": "snack",
+      "diet": "vegetarian",
+      "allergens": [
+        "gluten",
+        "milk"
+      ],
+      "per100g": {
+        "kcal": 440,
+        "protein": 7.5,
+        "carbs": 75,
+        "fat": 12,
+        "fiber": 2.5
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": true,
+      "unit": "g",
+      "typicalServingG": 25
+    },
+    {
+      "id": "digestive_biscuits",
+      "name": "Digestive Biscuits",
+      "category": "snack",
+      "diet": "vegetarian",
+      "allergens": [
+        "gluten",
+        "milk"
+      ],
+      "per100g": {
+        "kcal": 480,
+        "protein": 7,
+        "carbs": 65,
+        "fat": 21,
+        "fiber": 5
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 25
+    },
+    {
+      "id": "makhana",
+      "name": "Makhana (Fox Nuts)",
+      "category": "snack",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 347,
+        "protein": 9.7,
+        "carbs": 76.9,
+        "fat": 0.1,
+        "fiber": 14.5
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 25
+    },
+    {
+      "id": "roasted_chana",
+      "name": "Roasted Chana",
+      "category": "snack",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 369,
+        "protein": 22.5,
+        "carbs": 58,
+        "fat": 5.2,
+        "fiber": 16
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 30
+    },
+    {
+      "id": "dark_chocolate",
+      "name": "Dark Chocolate (70%)",
+      "category": "snack",
+      "diet": "vegetarian",
+      "allergens": [
+        "milk",
+        "soy"
+      ],
+      "per100g": {
+        "kcal": 580,
+        "protein": 7.8,
+        "carbs": 36,
+        "fat": 43,
+        "fiber": 11
+      },
+      "perishable": false,
+      "shelfLifeDays": 365,
+      "caffeine": true,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 20
+    },
+    {
+      "id": "frozen_samosa",
+      "name": "Frozen Punjabi Samosa",
+      "category": "snack",
+      "diet": "vegan",
+      "allergens": [
+        "gluten"
+      ],
+      "per100g": {
+        "kcal": 290,
+        "protein": 5,
+        "carbs": 32,
+        "fat": 15.5,
+        "fiber": 3
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 80
+    },
+    {
+      "id": "protein_bar",
+      "name": "Protein Bar",
+      "category": "snack",
+      "diet": "vegetarian",
+      "allergens": [
+        "milk",
+        "soy",
+        "peanut"
+      ],
+      "per100g": {
+        "kcal": 380,
+        "protein": 20,
+        "carbs": 40,
+        "fat": 15,
+        "fiber": 8
+      },
+      "perishable": false,
+      "shelfLifeDays": 180,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 60
+    },
+    {
+      "id": "whey_protein",
+      "name": "Whey Protein Concentrate",
+      "category": "supplement",
+      "diet": "vegetarian",
+      "allergens": [
+        "milk"
+      ],
+      "per100g": {
+        "kcal": 380,
+        "protein": 75,
+        "carbs": 9,
+        "fat": 5,
+        "fiber": 0
+      },
+      "perishable": false,
+      "shelfLifeDays": 540,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 30
+    },
+    {
+      "id": "plant_protein",
+      "name": "Plant Protein (Pea + Brown Rice)",
+      "category": "supplement",
+      "diet": "vegan",
+      "allergens": [],
+      "per100g": {
+        "kcal": 375,
+        "protein": 75,
+        "carbs": 6,
+        "fat": 6,
+        "fiber": 5
+      },
+      "perishable": false,
+      "shelfLifeDays": 540,
+      "caffeine": false,
+      "carbDense": false,
+      "unit": "g",
+      "typicalServingG": 30
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "kcalPerDay": 1900,
+  "proteinGPerDay": 95,
+  "diet": "vegetarian",
+  "allergens": ["peanut"],
+  "avoid": [],
+  "householdSize": 2,
+  "weeklyBudget": 4500
+}
