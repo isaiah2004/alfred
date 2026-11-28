@@ -21,9 +21,9 @@ decision is a trace step with a reason. It never checks out (that waits for Appr
   whose message starts with the file name.
 - `agent/normalise.ts`: `toCandidates(storeId, result)` maps one store's search result to
   `Candidate[]` (Instamart variations; DealsMart products) and counts dropped malformed listings.
-  `cartArgs(storeId, cart)` builds that store's `update_cart` arguments. Instamart product ids are
-  `spinId:skuId`, because its cart needs both. `Candidate` mirrors `domain/schemas.ts` on
-  `feat/decision-split`.
+  Instamart product ids are `spinId`, matching the gateway's cart normalisation (so the planned
+  cart hash equals the store cart hash); `skus` maps spinId to the skuId its `update_cart` needs.
+  `cartArgs(cart, skus)` builds that store's `update_cart` arguments, one entry per product.
 - `agent/jobs/weekly.ts`: `weeklyJob(rt, deps)` with `rt = { runId, signal, call, step }` and deps
   `{ weekStart, loadInputs, stages, planner, sink, caps, memory, recover? }`. `planner` is
   `{ planCarts, searchQuery, summary }` from `domain/cartplan.ts`. Returns `{ state, reason, sessionId? }`.

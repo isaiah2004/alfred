@@ -27,11 +27,12 @@ function pack(text: string): { packQty: number; unit: Unit } | undefined {
   return { packQty: Number(m[1]) * factor, unit };
 }
 
-function build(storeId: string, result: unknown): Array<Candidate | undefined> {
+function build(storeId: string, result: unknown, skus: Record<string, string>): Array<Candidate | undefined> {
   if (storeId === 'instamart') {
     return InstamartSearch.parse(result).products.flatMap((p) => p.variations).map((v) => {
       const size = pack(v.quantityDescription);
-      return size && { storeId, productId: `${v.spinId}:${v.skuId}`, name: v.displayName, brand: v.brandName, ...size,
+      skus[v.spinId] = v.skuId;
+      return size && { storeId, productId: v.spinId, name: v.displayName, brand: v.brandName, ...size,
         price: v.price.offerPrice, mrp: v.price.mrp, inStock: v.isInStockAndAvailable, maxQty: v.maxQuantity ?? DEFAULT_MAX_QTY };
     });
   }
@@ -45,26 +46,28 @@ function build(storeId: string, result: unknown): Array<Candidate | undefined> {
 /**
  * Maps a store search result to candidates. Listings with an unmeasurable pack, a non-positive price
  * or a bad max quantity are dropped and counted, so a broken catalog row never reaches a cart.
+ * Instamart products are keyed by spinId, as the gateway keys carts; `skus` keeps the skuId its cart needs.
  */
-export function toCandidates(storeId: string, result: unknown): { candidates: Candidate[]; dropped: number } {
-  const all = build(storeId, result);
+export function toCandidates(storeId: string, result: unknown): { candidates: Candidate[]; dropped: number; skus: Record<string, string> } {
+  const skus: Record<string, string> = {};
+  const all = build(storeId, result, skus);
   const candidates = all.filter((c): c is Candidate =>
     c !== undefined && c.price > 0 && c.mrp >= 0 && c.packQty > 0 && Number.isInteger(c.maxQty) && c.maxQty > 0);
-  return { candidates, dropped: all.length - candidates.length };
+  return { candidates, dropped: all.length - candidates.length, skus };
 }
 
 /**
  * The store's own `update_cart` arguments for a planned cart (both stores replace the whole cart).
  * Two needs can pick the same product; stores take each product once, so quantities are summed.
  */
-export function cartArgs(cart: StoreCart): unknown {
+export function cartArgs(cart: StoreCart, skus: Record<string, string>): unknown {
   const qty = new Map<string, number>();
   for (const l of cart.lines) qty.set(l.productId, (qty.get(l.productId) ?? 0) + l.qty);
   const items = [...qty];
   if (cart.storeId === 'instamart') {
-    return { items: items.map(([id, quantity]) => {
-      const [spinId, skuId] = id.split(':');
-      return { spinId, skuId, quantity };
+    return { items: items.map(([spinId, quantity]) => {
+      if (!skus[spinId]) throw new ToolError('NOT_FOUND', `no skuId seen for ${spinId}`);
+      return { spinId, skuId: skus[spinId], quantity };
     }) };
   }
   if (cart.storeId === 'dealsmart') return { items: items.map(([productId, quantity]) => ({ productId, quantity })) };

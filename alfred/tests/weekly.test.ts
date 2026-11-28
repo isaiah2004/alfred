@@ -125,14 +125,16 @@ const dealsResult = { asOf: '2026-11-29', products: [{ productId: 'D1', title: '
 test('toCandidates maps each store and drops unmeasurable or non-positive listings', () => {
   const im = toCandidates('instamart', instamartResult);
   assert.equal(im.dropped, 2);
-  assert.deepEqual(im.candidates, [{ storeId: 'instamart', productId: 'S1:KS1', name: 'Milk 1 L', brand: 'Dairy', packQty: 1000, unit: 'ml', price: 60, mrp: 65, inStock: true, maxQty: 4 }]);
+  assert.deepEqual(im.candidates, [{ storeId: 'instamart', productId: 'S1', name: 'Milk 1 L', brand: 'Dairy', packQty: 1000, unit: 'ml', price: 60, mrp: 65, inStock: true, maxQty: 4 }]);
+  assert.deepEqual(im.skus, { S1: 'KS1', S2: 'KS2', S3: 'KS3' });
   assert.deepEqual(toCandidates('dealsmart', dealsResult).candidates.map((c) => [c.productId, c.unit, c.maxQty]), [['D1', 'pc', 2]]);
   assert.throws(() => toCandidates('instamart', { products: 'nope' }));
   assert.throws(() => toCandidates('nostore', {}), { code: 'INVALID_ARGS' });
 });
 
 test('cartArgs builds each store\'s own update_cart arguments, one entry per product', () => {
-  const lines = [{ storeId: 'instamart', productId: 'S1:KS1', name: 'Milk', qty: 2, unitPrice: 60 }];
-  assert.deepEqual(cartArgs(storeCart('instamart', [...lines, { ...lines[0]!, qty: 1 }])), { items: [{ spinId: 'S1', skuId: 'KS1', quantity: 3 }] });
-  assert.deepEqual(cartArgs(storeCart('dealsmart', [{ ...lines[0]!, storeId: 'dealsmart', productId: 'D1' }])), { items: [{ productId: 'D1', quantity: 2 }] });
+  const lines = [{ storeId: 'instamart', productId: 'S1', name: 'Milk', qty: 2, unitPrice: 60 }];
+  assert.deepEqual(cartArgs(storeCart('instamart', [...lines, { ...lines[0]!, qty: 1 }]), { S1: 'KS1' }), { items: [{ spinId: 'S1', skuId: 'KS1', quantity: 3 }] });
+  assert.throws(() => cartArgs(storeCart('instamart', lines), {}), { code: 'NOT_FOUND' });
+  assert.deepEqual(cartArgs(storeCart('dealsmart', [{ ...lines[0]!, storeId: 'dealsmart', productId: 'D1' }]), {}), { items: [{ productId: 'D1', quantity: 2 }] });
 });
