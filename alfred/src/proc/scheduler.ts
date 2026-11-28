@@ -57,7 +57,7 @@ export class Scheduler {
     await this.escalate();
     for (const def of this.deps.defs) {
       const { cadence } = def;
-      if (!cadence || this.live.has(def.name)) continue;
+      if (!cadence || def.tier === 'event' || this.live.has(def.name)) continue;
       const last = this.deps.db.getControl(`last_run:${def.name}`) ?? ('every' in cadence ? undefined : this.since);
       if (due(cadence, last, now)) await this.launch(def, 'schedule', now);
     }
