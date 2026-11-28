@@ -35,7 +35,8 @@ const runsOutOf = (s: Signal) => (s.kind === 'runs_out_before_sunday' ? RunsOut.
 export function allowedActions(signal: Signal, nowIso: string): CheckinAction[] {
   const deal = dealOf(signal);
   const out = runsOutOf(signal);
-  const losesValue = (deal?.endsAt !== undefined && Date.parse(deal.endsAt) < Date.parse(nextRun(nowIso)))
+  // An already-ended deal cannot be bought, so it never justifies a mid-week order.
+  const losesValue = (deal?.endsAt !== undefined && Date.parse(deal.endsAt) > Date.parse(nowIso) && Date.parse(deal.endsAt) < Date.parse(nextRun(nowIso)))
     || (out !== undefined && out.daysLeft < daysToSunday(nowIso));
   return losesValue ? ['midweek', 'queue', 'note'] : ['queue', 'note'];
 }

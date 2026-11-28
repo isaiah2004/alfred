@@ -11,6 +11,7 @@ const signal = (id: string, kind: Signal['kind'], data: unknown = {}): Signal =>
 test('wait_loses_value allows mid-week only for a deal ending before Sunday 09:00 IST', () => {
   assert.deepEqual(allowedActions(deal('a', '2026-12-06T03:29:59Z'), NOW), ['midweek', 'queue', 'note']);
   assert.deepEqual(allowedActions(deal('a', '2026-12-06T03:30:00Z'), NOW), ['queue', 'note']);
+  assert.deepEqual(allowedActions(deal('a', new Date(Date.parse(NOW) - 1000).toISOString()), NOW), ['queue', 'note']);
   assert.deepEqual(allowedActions(signal('a', 'deal_hit', { productId: 'D1', storeId: 'dealsmart', price: 1 }), NOW), ['queue', 'note']);
   assert.deepEqual(allowedActions(signal('a', 'deal_hit', { productId: 'D1' }), NOW), ['queue', 'note']);
 });
