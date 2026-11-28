@@ -25,8 +25,30 @@ Keep credentials away from the agent, and make every store effect stoppable from
 - Prices for cap checks come only from store responses. An item without one is denied
   (`unpriced_item`). Checkout's amount and cart hash come from the cart read from the store.
 
+## Supervisor and worker (`proc/supervisor.ts`, `proc/worker.ts`)
+- The supervisor alone forks: one gateway, and one worker per run with an allowlisted environment.
+- A worker heartbeats; each heartbeat renews its lease while the run is `running`. Silence lets
+  the lease lapse, so writes stop on their own.
+- A worker runs one job from `agent/jobs.ts`. Jobs act only through `rt.call(name, args, why)`,
+  record `rt.step()`, and honour `rt.signal`. A worker cannot authorise a checkout.
+
+## Kill switch
+`kill(runId | 'all', trigger)`, in this order:
+1. set `killed` in SQLite (sticky); `all` also latches `kill_all`;
+2. revoke approval tokens;
+3. revoke gateway leases, aborting in-flight store requests;
+4. set the `scheduler` control to `paused`;
+5. ask the worker to stop, allowing `COOPERATIVE_STOP_MS`;
+6. kill its process tree if it is still alive;
+7. mark in-flight intents `unknown`;
+8. append a `kill` record to the run's trace and publish `run_killed`.
+
+Triggers: `kill_all` set to `on` (the dashboard button) and runs marked `killed` in the database
+(`alfred kill`), both polled every 250 ms; and SIGINT, which kills the supervisor's active runs.
+
 ## Tests
-`tests/gateway.test.ts`, against the fake MCP store in `tests/helpers/fakestore.ts`.
+`tests/gateway.test.ts`, `tests/supervisor.test.ts` and `tests/killswitch.test.ts`, against the fake
+MCP store in `tests/helpers/fakestore.ts`.
 
 ## Out of scope
-Minting approvals, the spend ledger, store-specific logic, the dashboard.
+Minting approvals, the spend ledger, clearing `kill_all`, store-specific logic, the dashboard.
