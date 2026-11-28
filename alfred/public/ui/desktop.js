@@ -2,6 +2,7 @@
 import { api, live, el } from './api.js';
 import { day } from './format.js';
 import { renderCost, renderTrace, pushTrace } from './desktop-rail.js';
+import { renderCentre } from './desktop-session.js';
 
 const $ = (id) => document.getElementById(id);
 const state = { status: null, sessions: null, armed: false, busy: false };
@@ -59,6 +60,7 @@ function renderHeader() {
 function render() {
   renderHeader();
   renderCost(state.status);
+  renderCentre($('centre'), state.sessions, refresh);
 }
 
 async function refresh() {
