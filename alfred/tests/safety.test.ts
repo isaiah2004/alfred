@@ -209,3 +209,16 @@ test('abort during a write marks the intent unknown', async () => {
   const intents = new IntentJournal(db).forRun('run1');
   assert.equal(intents.at(-1)?.status, 'unknown');
 });
+
+test('a later failure never turns an unknown intent back into failed', () => {
+  const db = new Db(':memory:');
+  db.createRun({ id: 'r1', kind: 'session', trigger: 'test' });
+  const journal = new IntentJournal(db);
+  const { intent } = journal.begin('r1', 'instamart.update_cart', {}, 'idem-1');
+  journal.markInFlightUnknown('r1');
+  journal.fail(intent.id, { code: 'POLICY_DENIED' });
+  assert.equal(journal.get(intent.id)?.status, 'unknown');
+  const other = journal.begin('r1', 'instamart.update_cart', { x: 1 }, 'idem-2').intent;
+  journal.fail(other.id, { code: 'POLICY_DENIED' });
+  assert.equal(journal.get(other.id)?.status, 'failed');
+});

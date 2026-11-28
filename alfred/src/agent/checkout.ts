@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ToolError, asToolError } from '../core/errors.ts';
 import type { Db } from '../core/db.ts';
 import type { ApprovalTokens } from '../core/tokens.ts';
-import type { ToolOutcome } from '../core/runner.ts';
+import { maybeSent, type ToolOutcome } from '../core/runner.ts';
 import { comboHash, storeCart } from '../domain/cart.ts';
 import { applyPick, checkCaps, settleUnanswerable, staleStores } from '../domain/combo.ts';
 import { cartArgs } from './normalise.ts';
@@ -17,8 +17,6 @@ export interface SessionActions {
 
 const ReadCart = z.object({ lines: z.array(CartLine) });
 const Order = z.object({ orderId: z.string() });
-/** Errors that can come after the request left: the store may have placed the order. UNAVAILABLE is a refusal. */
-const MAYBE_SENT = new Set<string>(['TIMEOUT', 'ABORTED', 'INTERNAL', 'BUDGET_DEADLINE']);
 const UNKNOWN = 'unknown_outcome';
 /** Done for this session: ordered, or maybe ordered and waiting for someone to check the store. */
 const settled = (r: StoreResult | undefined) => r?.status === 'submitted' || !!r?.detail?.startsWith(UNKNOWN);
@@ -87,7 +85,7 @@ export function createSessionActions(deps: {
     const outcome = await deps.call(`${cart.storeId}.checkout`, {}, { approvalToken: token });
     // Fail closed: an order the store may have placed counts toward the cap, and is never paid for again
     // from here, until someone checks the store.
-    if (!outcome.ok && MAYBE_SENT.has(outcome.error.code) && outcome.error.details?.sent !== false) {
+    if (!outcome.ok && maybeSent(outcome.error)) {
       deps.unknown?.(`unknown:${r?.tokenId ?? cart.hash}`, cart.total);
       return { ...base, status: 'failed', detail: `${UNKNOWN}: ${outcome.error.code}: check ${cart.storeId} before paying again` };
     }
