@@ -11,6 +11,13 @@ export const SignalKind = z.enum(['deal_hit', 'calendar_changed', 'workload_spik
 export type SignalKind = z.infer<typeof SignalKind>;
 export interface Signal { id: string; kind: SignalKind; at: string; urgent: boolean; data: unknown }
 
+/** Signal rows as the check-in and the weekly job see them (backed by the `signals` table). */
+export interface SignalStore {
+  unhandled(): Signal[];
+  queued(): Signal[];
+  mark(id: string, handledBy: 'queued' | 'midweek' | 'noted' | 'weekly'): void;
+}
+
 export const CheckinAction = z.enum(['midweek', 'queue', 'note']);
 export type CheckinAction = z.infer<typeof CheckinAction>;
 

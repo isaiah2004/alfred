@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allowedActions, fallbackAction, signalNeed, type Signal } from '../src/domain/checkin.ts';
+import { allowedActions, fallbackAction, signalNeed, type Signal, type SignalStore } from '../src/domain/checkin.ts';
+import { checkinJob, type CheckinDeps } from '../src/agent/jobs/checkin.ts';
+import type { WeeklyRt } from '../src/agent/jobs/weekly.ts';
+import { Session } from '../src/domain/schemas.ts';
+import type { ToolOutcome } from '../src/core/runner.ts';
 
 // Monday 09:00 IST; the next Sunday session is 2026-12-06T03:30Z, six days away.
 const NOW = '2026-11-30T03:30:00Z';
@@ -35,4 +39,105 @@ test('signalNeed turns a deal into its wishlist need and a run-out into one pack
   const r = signalNeed(signal('b', 'runs_out_before_sunday', { ingredientId: 'milk', daysLeft: 2 }))!;
   assert.deepEqual([r.storeId, r.need.id, r.need.qty], ['instamart', 'need_mid_milk', 1]);
   assert.equal(signalNeed(signal('c', 'calendar_changed', { added: [], removed: [], changed: [] })), undefined);
+});
+
+const dealsResult = { products: [{ productId: 'D1', title: 'Shoes', brand: 'Stride', price: 2999, mrp: 3999, stock: 2 }] };
+
+function memoryStore(unhandled: Signal[], queued: Signal[] = []) {
+  const marks: Array<[string, string]> = [];
+  const store: SignalStore = {
+    unhandled: () => unhandled.filter((s) => !marks.some(([id]) => id === s.id)),
+    queued: () => queued,
+    mark: (id, by) => { marks.push([id, by]); },
+  };
+  return { store, marks };
+}
+
+function fakeRt(abortOn?: string) {
+  const ctrl = new AbortController();
+  const steps: Array<{ title: string; data: Record<string, unknown> }> = [];
+  const calls: Array<{ name: string; args: unknown }> = [];
+  const rt: WeeklyRt = {
+    runId: 'run_test', signal: ctrl.signal,
+    step: (title, data = {}) => { steps.push({ title, data }); },
+    call: async (name, args): Promise<ToolOutcome> => {
+      calls.push({ name, args });
+      if (name === abortOn) ctrl.abort();
+      return { ok: true, result: name.endsWith('.search') ? dealsResult : {} };
+    },
+  };
+  return { rt, steps, calls, titles: () => steps.map((s) => s.title) };
+}
+
+async function runCheckin(signals: Signal[], overrides: Partial<CheckinDeps> = {}, abortOn?: string) {
+  const f = fakeRt(abortOn);
+  const m = memoryStore(signals);
+  const saved: Session[] = [];
+  const result = await checkinJob({ now: NOW, signals: m.store, sink: { save: (s) => { saved.push(s); } },
+    caps: { perStore: 5000, combo: 12000, budget: 4500 }, memory: {}, ...overrides })(f.rt);
+  return { ...f, ...m, saved, result };
+}
+
+test('a check-in with no signals writes one step and makes no call', async () => {
+  let asked = 0;
+  const r = await runCheckin([], { choose: async () => { asked++; return 'note'; } });
+  assert.deepEqual(r.titles(), ['nothing_new']);
+  assert.deepEqual([r.calls.length, asked, r.result.state], [0, 0, 'completed']);
+});
+
+test('a model answering a disallowed or malformed action falls back to the rules', async () => {
+  const views: unknown[] = [];
+  const r = await runCheckin([signal('cal', 'calendar_changed'), signal('spike', 'workload_spike'), deal('far', '2026-12-09T00:00:00Z')],
+    { choose: async (v) => {
+      views.push(v);
+      if (views.length === 3) throw new Error('provider down');
+      return views.length === 1 ? 'midweek' : { action: 'note' };
+    } });
+  assert.deepEqual(r.marks, [['cal', 'queued'], ['spike', 'queued'], ['far', 'noted']]);
+  assert.deepEqual(views[0], { signalId: 'cal', kind: 'calendar_changed', urgent: false, allowed: ['queue', 'note'], daysToSunday: 6 });
+  assert.equal(r.calls.length, 0);
+  assert.deepEqual(r.steps.at(-1), { title: 'checkin_done', data: { usedModel: true, handled: { midweek: 0, queue: 2, note: 1 } } });
+});
+
+test('a model choice inside the allowed set is used', async () => {
+  const r = await runCheckin([signal('cal', 'calendar_changed')], { choose: async () => 'note' });
+  assert.deepEqual(r.marks, [['cal', 'noted']]);
+  assert.equal(r.steps.find((s) => s.title === 'signal_noted')!.data.by, 'model');
+});
+
+test('a deal ending Wednesday stages a ready mid-week session with update_cart and no checkout', async () => {
+  const r = await runCheckin([deal('sig1', '2026-12-02T12:00:00Z')]);
+  assert.deepEqual(r.calls.map((c) => c.name), ['dealsmart.search', 'dealsmart.update_cart']);
+  assert.deepEqual(r.calls[1]!.args, { items: [{ productId: 'D1', quantity: 1 }] });
+  const s = Session.parse(r.saved[0]);
+  assert.deepEqual([s.id, s.status, s.carts[0]!.total, s.needs[0]!.id], ['mid_2026-11-30_sig1', 'ready', 2999, 'need_wish_shoes']);
+  assert.deepEqual(r.marks, [['sig1', 'midweek']]);
+  assert.equal(r.steps.find((s) => s.title === 'signal_handled')!.data.rule, 'wait_loses_value');
+  assert.deepEqual(r.steps.at(-1)!.data, { usedModel: false, handled: { midweek: 1, queue: 0, note: 0 } });
+});
+
+test('a calendar change is queued for Sunday without any call', async () => {
+  const r = await runCheckin([signal('cal', 'calendar_changed', { added: ['ev1'], removed: [], changed: [] })]);
+  assert.deepEqual([r.marks, r.calls.length, r.saved.length], [[['cal', 'queued']], 0, 0]);
+});
+
+test('the tool-call budget stops the run and leaves the rest unhandled', async () => {
+  const wed = '2026-12-02T12:00:00Z';
+  const r = await runCheckin([deal('a', wed), deal('b', wed), deal('c', wed)], { maxToolCalls: 3 });
+  assert.equal(r.calls.length, 3);
+  assert.deepEqual(r.marks, [['a', 'midweek']]);
+  assert.deepEqual(r.steps.find((s) => s.title === 'budget_exhausted')!.data.left, 2);
+  assert.equal(r.titles().at(-1), 'checkin_done');
+});
+
+test('the deadline stops the run before the next signal', async () => {
+  let t = 0;
+  const r = await runCheckin([signal('a', 'workload_spike'), signal('b', 'workload_spike')], { deadlineMs: 1000, clock: () => (t += 600) });
+  assert.deepEqual(r.marks, [['a', 'queued']]);
+  assert.ok(r.titles().includes('budget_exhausted'));
+});
+
+test('an abort through rt.signal makes no further calls and marks nothing', async () => {
+  const r = await runCheckin([deal('a', '2026-12-02T12:00:00Z'), signal('cal', 'calendar_changed')], {}, 'dealsmart.search');
+  assert.deepEqual([r.calls.length, r.marks.length, r.result.state, r.titles().at(-1)], [1, 0, 'killed', 'run_stopped']);
 });
