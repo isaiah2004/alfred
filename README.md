@@ -16,6 +16,7 @@ cp .env.example .env     # optional: works unchanged, no API key needed
 npm i
 npm run doctor
 npm run demo
+npm run trap             # official Trap Pack, offline; exits 1 while a case fails
 ```
 
 ## Status

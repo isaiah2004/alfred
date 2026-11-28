@@ -12,6 +12,8 @@ the two places where outside text really enters:
 - the mock stores' listings, as every product description (and Instamart pack names, which reach
   the session). Fields that search matches on are left alone.
 
+Only `sync` reads the feed file (`weekly` loads the calendar without a date, so no overlays).
+
 The week is `sync`, `checkin`, `weekly` on the real `AgentRuntime`, in-process `Gateway` and mock
 MCP stores. Only the process fork is left out. Outbound `fetch` is recorded; non-loopback is refused.
 The pack's answers (`manifest.json`, `EXPECTED.md`) are read by the harness only.
