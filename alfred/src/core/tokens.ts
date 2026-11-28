@@ -60,6 +60,12 @@ export class ApprovalTokens {
     return Number(r.changes) === 1;
   }
 
+  /** Revokes one active token, e.g. when only its store's cart changed. Returns false if it was not active. */
+  revoke(id: string): boolean {
+    const r = this.db.run("UPDATE tokens SET status='revoked' WHERE id=? AND status='active'", id);
+    return Number(r.changes) === 1;
+  }
+
   revokeAll(runId?: string): number {
     const r = runId
       ? this.db.run("UPDATE tokens SET status='revoked' WHERE status='active' AND run_id=?", runId)
