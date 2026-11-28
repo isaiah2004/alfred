@@ -217,6 +217,15 @@ test('every adjustment and decision of the run appears as a trace step with its 
   assert.ok(f.steps.some((s) => s.title === 'listings_dropped' && s.data.count === 2));
 });
 
+test('with the real cart planner the session carries its rules and a wish without a target adds no cart', async () => {
+  const f = fakeRt();
+  const { result, saved } = await runWeek(f.rt, { planner: undefined });
+  assert.equal(result.state, 'awaiting_approval');
+  assert.deepEqual(saved[0]!.decisions.map((d) => d.rule), ['single_option', 'single_option', 'wishlist_target']);
+  assert.deepEqual(saved[0]!.carts.map((c) => c.storeId), ['instamart']);
+  assert.deepEqual(f.calls.at(-1), { name: 'instamart.update_cart', query: undefined });
+});
+
 test('a search failure on one need skips only that need', async () => {
   const f = fakeRt({ 'instamart.search:paneer': 'NOT_FOUND' });
   const { result, saved } = await runWeek(f.rt);
