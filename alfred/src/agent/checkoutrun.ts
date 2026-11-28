@@ -62,6 +62,7 @@ export function createCheckout({ supervisor, db, cfg, followUp }: CheckoutDeps):
       db.addSpend(current!.id, orderId, amount);
       current!.orders++;
     },
+    unknown: (key, amount) => db.addSpend(current!.id, key, amount),
   });
 
   const begin = (action: string, sessionId: string): Run => {
