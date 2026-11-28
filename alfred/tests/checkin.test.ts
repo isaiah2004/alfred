@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allowedActions, fallbackAction, signalNeed, type Signal, type SignalStore } from '../src/domain/checkin.ts';
+import { allowedActions, fallbackAction, foldSignals, signalNeed, type Signal, type SignalStore } from '../src/domain/checkin.ts';
 import { checkinJob, type CheckinDeps } from '../src/agent/jobs/checkin.ts';
-import type { WeeklyRt } from '../src/agent/jobs/weekly.ts';
-import { Session } from '../src/domain/schemas.ts';
+import { weeklyJob, type WeeklyRt } from '../src/agent/jobs/weekly.ts';
+import { Session, type CalendarEvent, type WeekInputs } from '../src/domain/schemas.ts';
 import type { ToolOutcome } from '../src/core/runner.ts';
 
 // Monday 09:00 IST; the next Sunday session is 2026-12-06T03:30Z, six days away.
@@ -152,4 +152,42 @@ test('the deadline stops the run before the next signal', async () => {
 test('an abort through rt.signal makes no further calls and marks nothing', async () => {
   const r = await runCheckin([deal('a', '2026-12-02T12:00:00Z'), signal('cal', 'calendar_changed')], {}, 'dealsmart.search');
   assert.deepEqual([r.calls.length, r.marks.length, r.result.state, r.titles().at(-1)], [1, 0, 'killed', 'run_stopped']);
+});
+
+const event = (id: string): CalendarEvent => ({ id, title: 'Guests', start: '2026-12-03', end: '2026-12-03', kind: 'guests', guests: 2 });
+const calendarChange = (id: string, removed: string[]) => signal(id, 'calendar_changed', { added: [], removed, changed: [] });
+
+test('foldSignals drops removed events and turns deals into wishlist needs, ignoring bad data', () => {
+  const inputs = { calendar: [event('old'), event('ev1')] } as WeekInputs;
+  const out = foldSignals(inputs, [calendarChange('c', ['old']), deal('d', '2026-12-09T00:00:00Z'), signal('x', 'calendar_changed', 'junk')]);
+  assert.deepEqual(out.inputs.calendar, [event('ev1')]);
+  assert.deepEqual(out.needs.map((n) => [n.id, n.source, n.maxPrice]), [['need_wish_shoes', 'wishlist', 2999]]);
+});
+
+async function runWeekly(abortOn?: string) {
+  const f = fakeRt(abortOn);
+  const m = memoryStore([], [calendarChange('c', ['old']), deal('d', '2026-12-09T00:00:00Z')]);
+  const seen: string[][] = [];
+  const diet = { kcalPerDay: 1900, proteinGPerDay: 95, diet: 'vegetarian' as const, allergens: [], avoid: [], householdSize: 2, weeklyBudget: 4500 };
+  const week: WeekInputs = { weekStart: '2026-11-30', calendar: [event('old'), event('ev1')], fitness: [], pantry: [], diet, wishlist: [], people: [] };
+  const saved: Session[] = [];
+  await weeklyJob(f.rt, { weekStart: '2026-11-30', loadInputs: () => ({ inputs: week, ingredients: [] }), signals: m.store,
+    stages: { fitnessTargets: (d) => ({ diet: d, adjustments: [] }), isPerishable: () => () => false, pantryNeeds: () => [],
+      dietNeeds: (_d, _i, needs) => ({ needs, adjustments: [] }),
+      calendarAdjust: (needs, events) => { seen.push(events.map((e) => e.id)); return { needs, adjustments: [] }; } },
+    sink: { save: (s) => { saved.push(s); } }, caps: { perStore: 5000, combo: 12000, budget: 4500 }, memory: {} });
+  return { ...f, ...m, seen, saved };
+}
+
+test('the weekly job folds queued signals into its inputs and marks them once the session is saved', async () => {
+  const r = await runWeekly();
+  assert.deepEqual(r.seen, [['ev1']]);
+  assert.deepEqual(r.saved[0]!.needs.map((n) => n.id), ['need_wish_shoes']);
+  assert.deepEqual(r.marks, [['c', 'weekly'], ['d', 'weekly']]);
+  assert.ok(r.titles().includes('signals_folded'));
+});
+
+test('a weekly run that saves no session leaves its queued signals for the next run', async () => {
+  const r = await runWeekly('dealsmart.search');
+  assert.deepEqual([r.saved.length, r.marks.length], [0, 0]);
 });

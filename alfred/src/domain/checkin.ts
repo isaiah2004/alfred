@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { wishNeedId } from './deals.ts';
 import { nextRun } from './schedule.ts';
-import type { Need } from './schemas.ts';
+import type { Need, WeekInputs } from './schemas.ts';
 
 const DAY_MS = 86_400_000;
 
@@ -26,6 +26,7 @@ export type CheckinAction = z.infer<typeof CheckinAction>;
 const DealHit = z.object({ productId: z.string(), storeId: z.string(), price: z.number().positive(),
   endsAt: z.iso.datetime({ offset: true }).optional(), wishId: z.string().optional(), query: z.string().optional() });
 const RunsOut = z.object({ ingredientId: z.string(), daysLeft: z.number().nonnegative() });
+const CalendarChanged = z.object({ added: z.array(z.string()), removed: z.array(z.string()), changed: z.array(z.string()) });
 
 /** Days (fractional) from `nowIso` to the next Sunday 09:00 IST session. */
 export function daysToSunday(nowIso: string): number {
@@ -65,4 +66,14 @@ export function signalNeed(signal: Signal): { need: Need; storeId: string } | un
   const out = runsOutOf(signal);
   return out && { storeId: 'instamart', need: { id: `need_mid_${out.ingredientId}`, source: 'pantry', item: out.ingredientId, qty: 1,
     unit: 'pc', perishable: false, reason: `runs out in ${out.daysLeft} days, before Sunday; one pack bridges the gap` } };
+}
+
+/**
+ * Folds queued signals into the week: events a calendar change removed leave the calendar input (added and
+ * changed events arrive through the calendar loader), and each deal adds its wishlist need.
+ */
+export function foldSignals(inputs: WeekInputs, signals: Signal[]): { inputs: WeekInputs; needs: Need[] } {
+  const removed = new Set(signals.flatMap((s) => (s.kind === 'calendar_changed' ? CalendarChanged.safeParse(s.data).data?.removed ?? [] : [])));
+  const needs = signals.flatMap((s) => (s.kind === 'deal_hit' ? signalNeed(s)?.need ?? [] : []));
+  return { inputs: { ...inputs, calendar: inputs.calendar.filter((e) => !removed.has(e.id)) }, needs };
 }
