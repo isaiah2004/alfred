@@ -1,5 +1,6 @@
 // The phone app: loads the sessions, follows the live trace, routes by the URL hash and redraws on change.
 import { api, el, live } from './api.js';
+import { simBadge } from './format.js';
 import { activityView, rulesView } from './mobile-activity.js';
 import { navBar } from './mobile-nav.js';
 import { sessionView } from './mobile-session.js';
@@ -41,6 +42,7 @@ function draw(focus = document.activeElement?.dataset?.key) {
   shown = next;
   const view = state.data ? VIEWS[page]({ ...state, open, events, pick, approve }) : [el('p', { className: 'sub' }, 'Loading…')];
   root.replaceChildren(...[
+    state.sim && el('p', { className: 'chip pick simclock' }, simBadge(state.sim)),
     state.offline && banner('alert', 'Can’t reach Alfred. This may be out of date.'),
     state.error && banner('alert', state.error),
     state.killed && banner('status', 'Alfred is stopped. Nothing runs or gets ordered until you resume.'),
@@ -62,7 +64,9 @@ async function load() {
     applied = mine;
     if (sessions.week?.id !== state.data?.week?.id) state.error = '';
     const running = status.runs.filter((r) => r.state === 'running').map((r) => r.id);
-    Object.assign(state, { data: { ...sessions, running }, killed: status.killAll, offline: false });
+    const sim = status.clock?.simulated ? status.clock.now : null;
+    const weekLeft = status.capPerWeek === null ? null : Math.max(0, status.capPerWeek - status.weekSpend);
+    Object.assign(state, { data: { ...sessions, running }, killed: status.killAll, offline: false, sim, weekLeft });
   } catch {
     state.offline = true;
   }

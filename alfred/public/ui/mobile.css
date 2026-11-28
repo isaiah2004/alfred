@@ -16,6 +16,7 @@ small { display: block; }
 .stack > .card + .card { margin-top: 0; }
 .chip { padding: 4px 9px; font: 600 11.5px/1.35 var(--f-body); background: var(--track); }
 .chip:not(.ok, .warn, .bad, .pick) { color: var(--ink2); }
+.simclock { display: table; margin: 0 auto 12px; }
 .alert { margin-bottom: 12px; background: var(--bad-soft); color: var(--bad); overflow-wrap: anywhere; }
 
 /* A fine grain and a top-left sheen over every gradient block. */

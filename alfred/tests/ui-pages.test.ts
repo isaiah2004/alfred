@@ -6,6 +6,8 @@ import { Bus } from '../src/core/bus.ts';
 import { startDashboard } from '../src/server/http.ts';
 // @ts-expect-error: a browser module without types; its functions are pure.
 import { money, perUnit, usd } from '../public/ui/format.js';
+// @ts-expect-error: a browser module without types; its functions are pure.
+import { reviewNote, standing } from '../public/ui/mobile-model.js';
 
 test('the redesigned pages carry the guard token and their assets are served, nothing else', async (t) => {
   const db = new Db(':memory:');
@@ -34,4 +36,11 @@ test('the pages format money as grouped rupees and model spend in dollars', () =
   assert.deepEqual([money(3000), money(207), money(1164.5)], ['₹3,000', '₹207', '₹1,164.50']);
   assert.deepEqual([perUnit(7.583333, 'pc'), perUnit(99.996, 'pc'), perUnit(245, 'kg')], ['₹7.58/pc', '₹100/pc', '₹245/kg']);
   assert.deepEqual([usd(0), usd(0.000082), usd(0.000846), usd(1e-7), usd(1.2)], ['$0', '$0.000082', '$0.00085', '<$0.000001', '$1.20']);
+});
+
+test('the headline counts only picks with nothing chosen, and suggested picks are told apart', () => {
+  const taste = (chosenId?: string) => ({ kind: 'taste', status: 'pending', chosenId, options: [{ id: 'P1' }] });
+  const s = { status: 'ready', results: [], carts: [{ storeId: 'instamart', lines: [{}] }], decisions: [taste(), taste('P1'), taste('P1'), { kind: 'rule' }] };
+  assert.equal(standing(s).title, '1 pick needs you');
+  assert.match(reviewNote(s, standing(s)), /^I settled 1 by rule and suggested 2 picks for you to check\./);
 });

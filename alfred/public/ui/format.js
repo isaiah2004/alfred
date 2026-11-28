@@ -30,6 +30,12 @@ export const day = (iso) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDa
 /** 14:05 local time from an ISO timestamp. */
 export const clock = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
 
+/** The demo's header badge: Simulated week · Tue 1 Dec 08:00, in the same local time as `clock`. */
+export const simBadge = (iso) => {
+  const part = (options) => new Date(iso).toLocaleDateString('en-IN', options);
+  return `Simulated week · ${part({ weekday: 'short' })} ${part({ day: 'numeric', month: 'short' })} ${clock(iso)}`;
+};
+
 export const STORES = { instamart: 'Instamart', dealsmart: 'DealsMart' };
 export const storeName = (id) => STORES[id] ?? id;
 
