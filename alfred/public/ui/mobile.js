@@ -49,9 +49,12 @@ async function change(what, send) {
   } catch {
     state.error = `${what}: Alfred did not answer`;
   }
-  await load();
-  state.busy = false;
-  draw(focus);
+  try {
+    await load();
+  } finally {
+    state.busy = false; // always, or the poll below would skip every load from now on
+    draw(focus);
+  }
 }
 
 const pick = (s, d, o) => change('Your pick was not saved', () => api.pick(s.id, d.id, o.id));
@@ -60,6 +63,6 @@ const approve = (s) => change('Approval did not finish', () => api.approve(s.id,
 
 addEventListener('hashchange', () => { state.error = ''; draw(); scrollTo(0, 0); });
 (async function poll() {
+  setTimeout(poll, 3000); // first, so one bad payload cannot stop the polling
   if (!state.busy) await load();
-  setTimeout(poll, 3000);
 }());

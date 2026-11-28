@@ -26,7 +26,7 @@ function hero(s, now) {
 /** One row per store: what is in the cart and, after approval, what happened to it. */
 export const storeRows = (s) => s.carts.filter((c) => c.lines.length || resultFor(s, c.storeId)).map((c) => {
   const r = resultFor(s, c.storeId);
-  const [tone, label] = r ? BADGES[r.status] : ['', 'In cart'];
+  const [tone, label] = r ? (Object.hasOwn(BADGES, r.status) ? BADGES[r.status] : ['', words(r.status)]) : ['', 'In cart'];
   return div('card row', thumb(c.storeId),
     div('grow', el('strong', {}, `${storeName(c.storeId)} · ${plural(c.lines.length, 'item')}`),
       el('small', {}, r?.orderId ? `Order ${r.orderId}` : r?.detail ? tidy(words(r.detail)) : c.lines.map((l) => l.name).join(', '))),
