@@ -202,6 +202,16 @@ test('submitting twice does not order twice and a replayed token is rejected by 
   assert.deepEqual([w.stores.instamart.orders, w.stores.dealsmart.orders], [1, 1]);
 });
 
+test('a double-clicked submit places each order once and records every store as submitted', async () => {
+  const w = world();
+  w.actions.approveAll('ses1');
+  const [a, b] = await Promise.all([w.actions.submit('ses1'), w.actions.submit('ses1')]);
+  const final = a.status === 'submitted' ? a : b;
+  assert.deepEqual(final.results.map((r) => r.status), ['submitted', 'submitted']);
+  assert.equal((await w.actions.submit('ses1')).status, 'submitted');
+  assert.deepEqual([w.stores.instamart.orders, w.stores.dealsmart.orders], [1, 1]);
+});
+
 test('a malformed cart from a store fails that store only', async () => {
   const w = world();
   w.actions.approveAll('ses1');

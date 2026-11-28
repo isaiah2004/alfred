@@ -37,6 +37,9 @@ export function createSessionActions(deps: {
   // Token strings stay in memory: the saved session (and the dashboard) only sees token ids.
   const held = new Map<string, string>();
   const key = (s: Session, storeId: string) => `${s.id}:${storeId}`;
+  // A session being submitted is locked: a double click or a pick mid-submit cannot race it.
+  const submitting = new Set<string>();
+  const unlocked = (id: string) => { if (submitting.has(id)) throw new ToolError('POLICY_DENIED', `session ${id} is being submitted`); };
 
   const load = (id: string): Session => {
     const raw = db.getSession(id);
@@ -63,12 +66,14 @@ export function createSessionActions(deps: {
       revoke(s, r);
       return { ...base, status: 'needs_reapproval', detail: `cart_changed_since_approval: store cart is now ₹${live.total}` };
     }
+    held.delete(key(s, cart.storeId));   // single use: spent or refused, never offered again
     const order = Order.parse(resultOf(await deps.call(`${cart.storeId}.checkout`, {}, { approvalToken: token })));
     return { ...base, status: 'submitted', orderId: order.orderId };
   };
 
   return {
     pick(sessionId, decisionId, optionId) {
+      unlocked(sessionId);
       const s = load(sessionId);
       const decision = s.decisions.find((d) => d.id === decisionId);
       if (!decision?.options.some((o) => o.id === optionId)) throw new ToolError('NOT_FOUND', `no option ${optionId} on decision ${decisionId}`);
@@ -80,6 +85,7 @@ export function createSessionActions(deps: {
     },
 
     approveAll(sessionId) {
+      unlocked(sessionId);
       const s = load(sessionId);
       const pending = s.decisions.find((d) => d.kind === 'taste' && d.status === 'pending' && d.chosenId === undefined);
       if (pending) refuse(s, 'taste_decision_pending', `decision ${pending.id} (${pending.topic}) still needs your pick`);
@@ -105,25 +111,30 @@ export function createSessionActions(deps: {
     },
 
     async submit(sessionId) {
-      let s = load(sessionId);
-      if (deps.approvalMode === 'handoff') return s;
-      const carts = s.carts.filter((c) => c.lines.length > 0);
-      for (const cart of carts) {
-        const r = s.results.find((x) => x.storeId === cart.storeId);
-        if (r?.status === 'submitted') continue;
-        const out = await checkout(s, cart, r).catch((e): StoreResult => {
-          // The token may already be spent by policy: drop it so Approve all re-asks this store.
-          revoke(s, r);
-          const err = asToolError(e);
-          return { storeId: cart.storeId, tokenId: r?.tokenId, approvedHash: r?.approvedHash, status: 'failed', detail: `${err.code}: ${err.message}` };
-        });
-        s = save({ ...s, results: [...s.results.filter((x) => x.storeId !== out.storeId), out] });
-        step('store_result', { sessionId, storeId: out.storeId, status: out.status, orderId: out.orderId, detail: out.detail });
-      }
-      const ok = carts.filter((c) => s.results.find((r) => r.storeId === c.storeId)?.status === 'submitted').length;
-      const status = ok === carts.length ? 'submitted' : ok === 0 ? 'failed' : 'partial';
-      step('session_submitted', { sessionId, status });
-      return save({ ...s, status });
+      if (submitting.has(sessionId) || deps.approvalMode === 'handoff') return load(sessionId);
+      submitting.add(sessionId);
+      try { return await submitAll(sessionId); } finally { submitting.delete(sessionId); }
     },
   };
+
+  async function submitAll(sessionId: string): Promise<Session> {
+    let s = load(sessionId);
+    const carts = s.carts.filter((c) => c.lines.length > 0);
+    for (const cart of carts) {
+      const r = s.results.find((x) => x.storeId === cart.storeId);
+      if (r?.status === 'submitted') continue;
+      const out = await checkout(s, cart, r).catch((e): StoreResult => {
+        // The token may already be spent by policy: drop it so Approve all re-asks this store.
+        revoke(s, r);
+        const err = asToolError(e);
+        return { storeId: cart.storeId, tokenId: r?.tokenId, approvedHash: r?.approvedHash, status: 'failed', detail: `${err.code}: ${err.message}` };
+      });
+      s = save({ ...s, results: [...s.results.filter((x) => x.storeId !== out.storeId), out] });
+      step('store_result', { sessionId, storeId: out.storeId, status: out.status, orderId: out.orderId, detail: out.detail });
+    }
+    const ok = carts.filter((c) => s.results.find((r) => r.storeId === c.storeId)?.status === 'submitted').length;
+    const status = ok === carts.length ? 'submitted' : ok === 0 ? 'failed' : 'partial';
+    step('session_submitted', { sessionId, status });
+    return save({ ...s, status });
+  }
 }
