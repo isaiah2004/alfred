@@ -1,0 +1,114 @@
+# How Alfred decides
+
+**Rules decide; a model is optional.** With no key every choice below is code. With one provider key, two choices may go to a model, which picks only among what the rules allow.
+
+## Jobs
+
+The scheduler (`src/proc/scheduler.ts`) starts due jobs once a minute: one live run per job, none while the kill switch is on. Each run is a fresh worker.
+
+| Job | Tier | When (IST) | Deadline / tool calls / tokens | Does |
+|---|---|---|---|---|
+| `sync` | script | every 30 min | 20 s / 20 / 0 | Reads fitness feed, calendar, wishlist deals; writes signals |
+| `pantry.tick` | script | daily 06:00 | 10 s / 0 / 0 | Signals items that run out before Sunday |
+| `checkin` | agent | 08:00, 20:00, escalations | 120 s / 30 / 4000 | Settles unhandled signals |
+| `weekly` | weekly | Sunday 09:00 | 300 s / 120 / 8000 | Builds the Sunday session |
+| `followup` | event | after a placed order | not applied | Polls order status |
+
+- Budgets apply to scheduled and escalated runs. `alfred run <job>` and `followup` get none, so a run started by hand cannot call the model.
+- Every run is also limited to 120 tool calls, 3 identical writes and 9 identical reads.
+- `dealwatch` and `cartchurn` (the kill-test job) run only by hand.
+
+## The model
+
+| Where | It picks | It cannot |
+|---|---|---|
+| Check-in, per signal | One of the allowed actions | Choose a disallowed action |
+| Weekly job, after a failed store call | `retry`, `substitute`, `skip_item` or `ask_user` | Stop the run, or take over a safety stop, price approval or perishable diet need |
+
+The call is the read tool `model.choose`, so policy and the trace see it. It sends ids, enums and numbers only. The job waits 5 s; no answer, a refusal or an invalid one means the rules decide (`src/agent/jobs/checkin.ts`, `src/agent/planner.ts`, `src/proc/modelport.ts`).
+
+## Signals
+
+A signal is something a script noticed. Its `key` stores the same finding once (`src/domain/signals.ts`).
+
+| Kind | Raised when | Urgent when |
+|---|---|---|
+| `deal_hit` | A wishlist price is at or under target | The deal ends before next Sunday 09:00 |
+| `calendar_changed` | Events were added, removed or moved since the last snapshot | Never |
+| `workload_spike` | A day's exercise is over 1.5 times the mean of the 7 days before (at least 3 days) | Never |
+| `runs_out_before_sunday` | An item runs out before next Sunday | It runs out 2 or more days early |
+
+## Escalation
+
+After a script run writes signals, unhandled urgent ones newer than the last escalation ask for an extra check-in (`src/proc/escalate.ts`).
+
+- At most one per 2 hours. A request inside that gap is dropped (`escalation_debounced`); its signal waits for the next check-in.
+- A request during a live check-in or a kill waits.
+- An escalated run does not use up a scheduled slot.
+
+## Check-in
+
+With no unhandled signal it records `nothing_new` and stops. Otherwise rules list the allowed actions per signal:
+
+| Action | Allowed | Effect |
+|---|---|---|
+| `midweek` | Only under `wait_loses_value`: an open deal ends before Sunday, or an item runs out before it | Stages a one-need cart and a session for approval |
+| `queue` | Always | Held for the weekly job |
+| `note` | Always | Trace only |
+
+- **Keyless choice** (`checkin_fallback`): `midweek` if allowed; else `queue` for `calendar_changed` and `workload_spike`; else `note`.
+- With a key, the model picks from the allowed list, seeing `signalId`, `kind`, `urgent`, `allowed`, `daysToSunday`.
+- `midweek` never overwrites a store cart that holds items (`store_cart_busy`). If nothing can be staged, the signal is queued.
+- It never checks out. Past its budget it records `budget_exhausted` and leaves the rest unhandled.
+
+## Weekly planner
+
+`src/agent/jobs/weekly.ts`: load inputs and queued signals, build needs, search the stores, decide, trim to the caps, write carts, save the session, end `awaiting_approval`. A queued calendar change drops removed events; a queued deal adds its need.
+
+| Stage | Adjustment rules |
+|---|---|
+| Fitness | `training_load_protein` (240+ exercise minutes: protein × 1.2), `active_kcal_topup`, `short_sleep_less_caffeine`, `fitness_data_insufficient` |
+| Pantry | Restock what would not last its cover days |
+| Diet | `diet_filter` (diet, allergens, avoid list), `protein_gap_fill`, `kcal_check` (note only) |
+| Calendar | `away_pause_perishables`, `guests_scale_up`; occasions in the next 14 days become gift needs |
+| Caps | `budget_trim`: wishlist first, then gifts, non-perishable pantry, other, perishable diet last |
+
+## Rule or taste
+
+Each searched need gets one decision (`src/domain/decide.ts`), with its rule and reason.
+
+| Rule | Kind | When, and the result |
+|---|---|---|
+| `no_candidates` | rule | Nothing in stock |
+| `wishlist_target` | rule | Cheapest meets the target: buy it. Otherwise buy nothing |
+| `remembered_pick` | rule | A past pick is in stock (unused: no memory is saved yet) |
+| `single_option` | rule | Only one option in stock |
+| `clear_unit_price_winner` | rule | Cheapest per unit is 15% or more below the next |
+| `taste_brand_choice` | **taste** | Otherwise. Suggests the cheapest per unit; **Approve all accepts the suggestion** |
+| `gift_needs_you` | **taste** | Up to 3 gifts within budget, none preselected: you must pick |
+| `no_option_found` | rule | At approval, an open question with no options is closed |
+
+On the sample data, a run on 28 November 2026 produced 16 needs: 13 for the user, 3 settled by rule.
+
+## Failures
+
+The runner gives each call 8 s, retries reads and idempotent writes twice with backoff, and opens a circuit breaker after 4 failures. Then the weekly job applies `offlineRecover`:
+
+| Failure | Action |
+|---|---|
+| Policy denial, abort, bad token, cap | Stop the run |
+| Timeout, unavailable, open circuit | Retry; then skip a non-perishable, ask about a perishable diet need |
+| Out of stock | Skip the item |
+| Anything else | Ask the user |
+
+A failed search that asks becomes a question in the session; a failed cart write leaves that store out. A broken input file fails the run and names the file.
+
+## Money
+
+| Limit | Value | Applies to |
+|---|---|---|
+| Per store cart | `ALFRED_CAP_PER_ORDER`, at most ₹5000 | Planning, cart writes, approval, checkout |
+| All carts | `ALFRED_CAP_PER_WEEK`, at most ₹12000 | Planning and approval |
+| Rolling 7 days | the same weekly cap | Checkout |
+
+`ALFRED_COST_BUDGET_USD` (default $0.50) caps a run's estimated model spend: once reached, policy denies the run's further tool calls. See [SAFETY.md](SAFETY.md).
