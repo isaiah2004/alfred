@@ -34,7 +34,7 @@ const GATEWAY_EXIT_MS = 2000;
 export interface RunResult { runId: string; state: RunState; reason: string }
 export interface KillReport { runId: string; trigger: string; startedAt: number; stopMs: number; hardKilled: boolean; tokensRevoked: number; unknownIntents: number }
 interface Worker {
-  child: ChildProcess; capability: string; exited: Promise<void>; done: Promise<RunResult>;
+  child: ChildProcess; capability: string; tokens?: number; exited: Promise<void>; done: Promise<RunResult>;
   job: string; startedAt: string; startedMs: number; summary?: RunSummary;
 }
 export interface Lease { client: GatewayClient; valid(): boolean; release(): Promise<void> }
@@ -103,7 +103,7 @@ export class Supervisor {
       });
     });
     const { dbPath, varDir, live } = this.cfg;
-    post(gateway, { type: 'init', approvalSecret: this.secret.toString('hex'), options: { storesPath: this.storesPath, dbPath, varDir, live } });
+    post(gateway, { type: 'init', approvalSecret: this.secret.toString('hex'), options: { storesPath: this.storesPath, dbPath, varDir, live }, llm: this.cfg });
     this.gatewayUrl = `http://127.0.0.1:${await withTimeout(GATEWAY_START_MS, undefined, () => ready)}`;
     this.poller = setInterval(() => this.poll(), CONTROL_POLL_MS);
     process.on('SIGINT', this.onSigint);
@@ -121,7 +121,8 @@ export class Supervisor {
     const done = exited.then(() => this.finish(runId));
     // Summaries are in simulated time: a scheduled run starts at its `params.now`.
     const startedAt = typeof params.now === 'string' && !Number.isNaN(Date.parse(params.now)) ? params.now : new Date().toISOString();
-    const worker: Worker = { child, capability, exited, done, job, startedAt, startedMs: Date.now() };
+    const tokens = (params.budget as { tokens?: unknown } | undefined)?.tokens;
+    const worker: Worker = { child, capability, tokens: typeof tokens === 'number' ? tokens : undefined, exited, done, job, startedAt, startedMs: Date.now() };
     this.workers.set(runId, worker);
     child.on('message', async (m: WorkerEvent | { kind: 'bus'; event: BusEvent }) => {
       if (m.kind === 'bus') this.bus.relay(m.event);
@@ -226,7 +227,7 @@ export class Supervisor {
     if (!holder || this.killing.has(runId) || this.db.getControl('kill_all') === 'on' || this.db.getRun(runId)?.state !== 'running') return undefined;
     const expiresAt = Date.now() + LEASE_MS;
     // No grant means the lease lapses and writes stop, which is the safe outcome.
-    return this.ask({ type: 'grant', reqId: newId('req'), runId, capability: holder.capability }).then(() => expiresAt, () => undefined);
+    return this.ask({ type: 'grant', reqId: newId('req'), runId, capability: holder.capability, tokens: this.workers.get(runId)?.tokens }).then(() => expiresAt, () => undefined);
   }
 
   private ask(command: Exclude<GatewayCommand, { type: 'init' }>): Promise<void> {

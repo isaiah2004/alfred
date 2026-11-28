@@ -7,7 +7,19 @@ const Reply = z.object({
   error: z.object({ code: z.string(), message: z.string(), details: z.record(z.string(), z.unknown()).optional() }).optional(),
 });
 
-/** A worker's only way to a store: loopback HTTP to the gateway with this run's capability. No store credentials. */
+/** Ids, enums and short codes only: no free text from a store or calendar can reach a model prompt. */
+const SafeWord = z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/);
+/** A request to the gateway's model: pick one of `choices` for `task` from `facts`. */
+export const ModelAsk = z.object({
+  task: SafeWord,
+  facts: z.record(SafeWord, z.union([z.number(), z.boolean(), SafeWord, z.array(SafeWord).max(16)]))
+    .refine((f) => Object.keys(f).length <= 16, 'at most 16 facts'),
+  choices: z.array(SafeWord).min(1).max(8),
+}).strict();
+export type ModelAsk = z.infer<typeof ModelAsk>;
+export const ModelAnswer = z.object({ choice: z.string(), costUsd: z.number().nonnegative() });
+
+/** A worker's only way to a store or model: loopback HTTP to the gateway with this run's capability. No credentials. */
 export class GatewayClient {
   private url: string;
   private headers: Record<string, string>;
@@ -18,10 +30,19 @@ export class GatewayClient {
   }
 
   /** Calls `<store>.<capability>`; throws the gateway's ToolError on refusal. */
-  async call(tool: string, args: Record<string, unknown>, signal: AbortSignal, approvalToken?: string): Promise<unknown> {
+  call(tool: string, args: Record<string, unknown>, signal: AbortSignal, approvalToken?: string): Promise<unknown> {
+    return this.post('/call', { tool, args, approvalToken }, signal);
+  }
+
+  /** Asks the gateway's model; throws the gateway's ToolError on refusal. */
+  async choose(ask: ModelAsk, signal: AbortSignal): Promise<z.infer<typeof ModelAnswer>> {
+    return ModelAnswer.parse(await this.post('/model', ask, signal));
+  }
+
+  private async post(path: string, body: unknown, signal: AbortSignal): Promise<unknown> {
     let reply: z.infer<typeof Reply>;
     try {
-      const res = await fetch(`${this.url}/call`, { method: 'POST', headers: this.headers, body: JSON.stringify({ tool, args, approvalToken }), signal });
+      const res = await fetch(`${this.url}${path}`, { method: 'POST', headers: this.headers, body: JSON.stringify(body), signal });
       reply = Reply.parse(await res.json());
     } catch (e) {
       if (signal.aborted) throw new ToolError('ABORTED', 'gateway call aborted');

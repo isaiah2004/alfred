@@ -11,7 +11,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { LEASE_MS } from '../config.ts';
+import { LEASE_MS, type Config } from '../config.ts';
 import { Db } from '../core/db.ts';
 import { ToolError, asToolError } from '../core/errors.ts';
 import { ApprovalTokens } from '../core/tokens.ts';
@@ -21,6 +21,8 @@ import { parseStores, type Capability, type StoreConfig } from '../domain/stores
 import { start as startDealsmart } from '../stores/dealsmart/server.ts';
 import { start as startInstamart } from '../stores/instamart/server.ts';
 import { monotonicMs } from './clock.ts';
+import { createProvider, type ModelProvider } from './model.ts';
+import { ModelPort } from './modelport.ts';
 import { toOrderStatus, toStoreCart, unwrap, upstreamError } from './storereply.ts';
 
 const MOCK_DEV_TOKEN = 'mock-local-dev-token';
@@ -36,6 +38,8 @@ export interface GatewayOptions {
   approvalSecret: Buffer;
   /** Tests start a fake store with this in place of the built-in mocks. */
   startMock?: StartMock;
+  /** Holds the model key; the entrypoint builds it with `createProvider`, tests inject a fake. */
+  modelProvider?: ModelProvider;
   /** Called when a write is accepted and again when it finishes. */
   onWrite?: (record: WriteRecord) => void;
   now?: () => number;
@@ -43,8 +47,8 @@ export interface GatewayOptions {
 
 /** IPC between the supervisor and the gateway process. */
 export type GatewayCommand =
-  | { type: 'init'; approvalSecret: string; options: Pick<GatewayOptions, 'storesPath' | 'dbPath' | 'varDir' | 'live'> }
-  | { type: 'grant'; reqId: string; runId: string; capability: string }
+  | { type: 'init'; approvalSecret: string; options: Pick<GatewayOptions, 'storesPath' | 'dbPath' | 'varDir' | 'live'>; llm: Pick<Config, 'provider' | 'model'> }
+  | { type: 'grant'; reqId: string; runId: string; capability: string; tokens?: number }
   | { type: 'revoke'; reqId: string; target: string };
 export type GatewayEvent =
   | { kind: 'ready'; port: number }
@@ -55,7 +59,7 @@ export type GatewayEvent =
 /** One write or checkout the gateway let through. Times are `monotonicMs()`. */
 export interface WriteRecord { id: number; runId: string; tool: string; acceptedMs: number; finishedMs?: number; ok?: boolean }
 
-interface Lease { capability: string; expiresAt: number; abort: AbortController; clients: Map<string, Promise<Client>> }
+interface Lease { capability: string; tokens?: number; expiresAt: number; abort: AbortController; clients: Map<string, Promise<Client>> }
 interface Upstream { config: StoreConfig; url?: string; token?: string }
 type MockStore = { port: number; close(): Promise<void> };
 type StartMock = (o: { port: number; token: string; dbPath: string }) => Promise<MockStore>;
@@ -68,7 +72,7 @@ const MOCK_STORES: Record<string, StartMock> = {
 
 const CallBody = z.object({ tool: z.string(), args: z.record(z.string(), z.unknown()), approvalToken: z.string().optional() });
 
-const newLease = (capability: string): Lease => ({ capability, expiresAt: 0, abort: new AbortController(), clients: new Map() });
+const newLease = (capability: string, tokens?: number): Lease => ({ capability, tokens, expiresAt: 0, abort: new AbortController(), clients: new Map() });
 
 /** Forwards a call only for a leased run; writes and checkouts face further checks in the same tick. */
 export class Gateway {
@@ -80,6 +84,7 @@ export class Gateway {
   private mocks: MockStore[] = [];
   private db: Db;
   private tokens: ApprovalTokens;
+  private models: ModelPort;
   private server: Server;
   private o: GatewayOptions;
 
@@ -87,9 +92,10 @@ export class Gateway {
     this.o = o;
     this.db = new Db(o.dbPath);
     this.tokens = new ApprovalTokens(this.db, o.approvalSecret);
+    this.models = new ModelPort(o.modelProvider, this.db);
     this.server = createServer(async (req, res) => {
       const reply = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
-      if (req.method !== 'POST' || req.url !== '/call') return void reply(404, {});
+      if (req.method !== 'POST' || (req.url !== '/call' && req.url !== '/model')) return void reply(404, {});
       try {
         reply(200, { ok: true, result: await this.handle(req) });
       } catch (e) {
@@ -126,12 +132,12 @@ export class Gateway {
 
   /**
    * Grants or renews a run's lease. A revoked run never gets one again, and after a revoke of
-   * 'all' no run does until a person turns `kill_all` off.
+   * 'all' no run does until a person turns `kill_all` off. `tokens` is the run's model token budget.
    */
-  grant(runId: string, capability: string): void {
+  grant(runId: string, capability: string, tokens?: number): void {
     if (this.allRevoked && this.db.getControl('kill_all') !== 'off') return;
     this.allRevoked = false;
-    const lease = this.leases.get(runId) ?? newLease(capability);
+    const lease = this.leases.get(runId) ?? newLease(capability, tokens);
     if (lease.abort.signal.aborted) return;
     lease.expiresAt = (this.o.now ?? Date.now)() + LEASE_MS;
     this.leases.set(runId, lease);
@@ -164,9 +170,22 @@ export class Gateway {
     }
     let json: unknown;
     try { json = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new ToolError('INVALID_ARGS', 'request body is not JSON'); }
+    const [runId, capability] = [String(req.headers['x-alfred-run']), String(req.headers['x-alfred-capability'])];
+    if (req.url === '/model') {
+      const lease = this.leaseFor(runId, capability);
+      // A model call spends money, so it faces the same checks as a write, again just before it is sent.
+      return this.models.ask(runId, lease.tokens, json, lease.abort.signal, () => { this.leaseFor(runId, capability); this.assertRunning(runId); });
+    }
     const body = CallBody.safeParse(json);
     if (!body.success) throw new ToolError('INVALID_ARGS', 'expected { tool, args }');
-    return this.call(String(req.headers['x-alfred-run']), String(req.headers['x-alfred-capability']), body.data);
+    return this.call(runId, capability, body.data);
+  }
+
+  private assertRunning(runId: string): void {
+    const state = this.db.getRun(runId)?.state;
+    if (state !== 'running' || this.db.getControl('kill_all') === 'on') {
+      throw new ToolError('POLICY_DENIED', `refused: run is ${state ?? 'unknown'}, kill_all is ${this.db.getControl('kill_all') ?? 'off'}`);
+    }
   }
 
   private leaseFor(runId: string, capability: string): Lease {
@@ -208,10 +227,7 @@ export class Gateway {
       if (cap === 'order_status') return toOrderStatus(storeId, result);
       return cap === 'get_cart' ? toStoreCart(storeId, result) : result;
     }
-    const state = this.db.getRun(runId)?.state;
-    if (state !== 'running' || this.db.getControl('kill_all') === 'on') {
-      throw new ToolError('POLICY_DENIED', `write refused: run is ${state ?? 'unknown'}, kill_all is ${this.db.getControl('kill_all') ?? 'off'}`);
-    }
+    this.assertRunning(runId);
     if (cart) {
       const check = this.tokens.verify(approvalToken, { cartHash: cart.hash, total: cart.total });
       if (!check.ok || !this.tokens.consume(check.id!)) throw new ToolError('TOKEN_INVALID', check.ok ? 'token already used' : check.reason);
@@ -266,7 +282,7 @@ function serve(): void {
   process.on('message', async (m: GatewayCommand) => {
     if (m.type === 'init') {
       try {
-        gateway = new Gateway({ ...m.options, approvalSecret: Buffer.from(m.approvalSecret, 'hex'), onWrite: (record) => send({ kind: 'write', record }) });
+        gateway = new Gateway({ ...m.options, modelProvider: createProvider(m.llm), approvalSecret: Buffer.from(m.approvalSecret, 'hex'), onWrite: (record) => send({ kind: 'write', record }) });
         await gateway.start();
         send({ kind: 'ready', port: gateway.port });
       } catch (e) {
@@ -274,7 +290,7 @@ function serve(): void {
       }
       return;
     }
-    if (m.type === 'grant') gateway?.grant(m.runId, m.capability);
+    if (m.type === 'grant') gateway?.grant(m.runId, m.capability, m.tokens);
     else gateway?.revoke(m.target);
     send({ kind: 'ack', reqId: m.reqId });
   });
