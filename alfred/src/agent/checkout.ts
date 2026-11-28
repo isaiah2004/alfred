@@ -33,6 +33,8 @@ export function createSessionActions(deps: {
   approvalMode: 'token' | 'handoff';
   call: (name: string, args: unknown, ctx: { approvalToken?: string }) => Promise<ToolOutcome>;
   step: (type: string, data: Record<string, unknown>) => void;   // trace writer
+  /** Called as soon as a store accepts an order, with the total the user approved for it. */
+  ordered?: (orderId: string, amount: number) => void;
 }): SessionActions {
   const { db, tokens, step } = deps;
   // Token strings stay in memory: the saved session (and the dashboard) only sees token ids.
@@ -75,6 +77,7 @@ export function createSessionActions(deps: {
     }
     held.delete(key(s, cart.storeId));   // single use: spent or refused, never offered again
     const order = Order.parse(resultOf(await deps.call(`${cart.storeId}.checkout`, {}, { approvalToken: token })));
+    deps.ordered?.(order.orderId, cart.total);
     return { ...base, status: 'submitted', orderId: order.orderId };
   };
 

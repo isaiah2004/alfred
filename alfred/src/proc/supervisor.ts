@@ -2,12 +2,10 @@
  * The supervisor: the only process that forks. It runs the gateway and one worker per run,
  * renews a run's lease while its worker heartbeats, and owns the kill switch.
  */
-import { fork, spawnSync, type ChildProcess } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import type { WorkerCommand } from '../agent/runtime.ts';
 import { COOPERATIVE_STOP_MS, LEASE_MS, type Config } from '../config.ts';
 import { Bus, type BusEvent } from '../core/bus.ts';
 import { Db, type RunState } from '../core/db.ts';
@@ -20,6 +18,7 @@ import { newId } from '../core/util.ts';
 import { StoreCart } from '../domain/schemas.ts';
 import { parseStores, type StoreConfig } from '../domain/stores.ts';
 import { monotonicMs } from './clock.ts';
+import { forkModule, killTree, post } from './fork.ts';
 import { runFinished } from './runsummary.ts';
 import { scrubbedEnv } from './env.ts';
 import { GatewayClient } from './gatewayclient.ts';
@@ -38,26 +37,7 @@ interface Worker {
   child: ChildProcess; capability: string; exited: Promise<void>; done: Promise<RunResult>;
   job: string; startedAt: string; startedMs: number; summary?: RunSummary;
 }
-
-function forkModule(module: string, env: NodeJS.ProcessEnv): ChildProcess {
-  // Its own process group on POSIX, so the whole tree can be killed at once.
-  return fork(fileURLToPath(new URL(module, import.meta.url)), [], {
-    env, execArgv: ['--disable-warning=ExperimentalWarning'], stdio: ['ignore', 'ignore', 'inherit', 'ipc'], detached: process.platform !== 'win32',
-  });
-}
-
-function killTree(child: ChildProcess): void {
-  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
-  else {
-    try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* the group is gone; the direct kill below covers the rest */ }
-  }
-  child.kill('SIGKILL');
-}
-
-/** A send to a child that has gone is not an error: there is nothing left to tell. */
-function post(child: ChildProcess, message: GatewayCommand | WorkerCommand): void {
-  if (child.connected) child.send(message, () => {});
-}
+export interface Lease { client: GatewayClient; valid(): boolean; release(): Promise<void> }
 
 /**
  * The kill steps that need only the database: mark runs `killed` (sticky), latch `kill_all` for
@@ -84,11 +64,12 @@ export class Supervisor {
   readonly writes: WriteRecord[] = [];
   private cfg: Config;
   private storesPath: string;
-  private stores: StoreConfig[];
+  readonly stores: StoreConfig[];
   private secret = randomBytes(32);
   private gateway?: ChildProcess;
   private gatewayUrl = '';
   private workers = new Map<string, Worker>();
+  private own = new Map<string, { capability: string; expiresAt: number }>(); // leases for runs executed here
   private killing = new Map<string, Promise<KillReport>>();
   private replies = new Map<string, () => void>();
   private poller?: NodeJS.Timeout;
@@ -165,12 +146,23 @@ export class Supervisor {
     return { runId, done };
   }
 
+  /** A gateway lease for a run executed here. Like a worker's, it lapses once the run stops or is killed. */
+  async lease(runId: string): Promise<Lease> {
+    const held = { capability: randomBytes(24).toString('hex'), expiresAt: 0 };
+    this.own.set(runId, held);
+    held.expiresAt = (await this.renew(runId)) ?? 0;
+    const release = () => { this.own.delete(runId); return this.ask({ type: 'revoke', reqId: newId('req'), target: runId }).catch(() => { /* a dead gateway holds no lease */ }); };
+    return { client: new GatewayClient(this.gatewayUrl, runId, held.capability), valid: () => Date.now() < held.expiresAt, release };
+  }
+
   /** The kill switch. Resolves when every targeted worker this supervisor owns is dead. */
   async kill(target: string, trigger: string): Promise<KillReport[]> {
     const startedAt = Date.now();
     const ids = target === 'all' ? [...this.workers.keys()] : [target].filter((id) => this.workers.has(id));
     const fresh = ids.filter((id) => !this.killing.has(id));
     const { tokensRevoked } = requestKill(this.db, target, trigger, target === 'all' ? fresh : [target]);
+    // A lease held by the main process lapses at once; the gateway revoke below makes it final.
+    for (const [id, held] of this.own) if (target === 'all' || id === target) { held.expiresAt = 0; this.own.delete(id); }
     const revoked = this.ask({ type: 'revoke', reqId: newId('req'), target })
       .catch(() => { /* no reply: the gateway also refuses writes from the database state */ })
       .then(() => this.db.setControl('scheduler', 'paused'));
@@ -202,7 +194,7 @@ export class Supervisor {
     clearInterval(this.poller);
     process.off('SIGINT', this.onSigint);
     const pending = [...this.workers.values()].map((w) => w.done);
-    await Promise.all([...this.workers.keys()].map((id) => this.kill(id, 'supervisor_stop')));
+    await Promise.all([...this.workers.keys(), ...this.own.keys()].map((id) => this.kill(id, 'supervisor_stop')));
     await Promise.all(pending);
     const gateway = this.gateway;
     if (gateway && gateway.exitCode === null && gateway.signalCode === null) {
@@ -230,11 +222,11 @@ export class Supervisor {
 
   /** Extends a lease, only for a run that is still meant to be running. */
   private async renew(runId: string): Promise<number | undefined> {
-    const worker = this.workers.get(runId);
-    if (!worker || this.killing.has(runId) || this.db.getControl('kill_all') === 'on' || this.db.getRun(runId)?.state !== 'running') return undefined;
+    const holder = this.workers.get(runId) ?? this.own.get(runId);
+    if (!holder || this.killing.has(runId) || this.db.getControl('kill_all') === 'on' || this.db.getRun(runId)?.state !== 'running') return undefined;
     const expiresAt = Date.now() + LEASE_MS;
     // No grant means the lease lapses and writes stop, which is the safe outcome.
-    return this.ask({ type: 'grant', reqId: newId('req'), runId, capability: worker.capability }).then(() => expiresAt, () => undefined);
+    return this.ask({ type: 'grant', reqId: newId('req'), runId, capability: holder.capability }).then(() => expiresAt, () => undefined);
   }
 
   private ask(command: Exclude<GatewayCommand, { type: 'init' }>): Promise<void> {
@@ -267,6 +259,7 @@ export class Supervisor {
     if (flagOn && !this.flagWasOn) this.triggerKill('all', 'kill_all_flag');
     this.flagWasOn = flagOn;
     for (const runId of this.workers.keys()) this.honourKill(runId);
+    for (const [runId, held] of this.own) void this.renew(runId).then((t) => { held.expiresAt = t ?? held.expiresAt; });
   }
 
   private honourKill(runId: string): void {
@@ -285,8 +278,9 @@ export class Supervisor {
 
   /** Ctrl-C kills the active runs. With none left, it ends the process as usual. */
   private interrupt(): void {
-    if (this.workers.size) {
-      for (const id of this.workers.keys()) this.triggerKill(id, 'sigint');
+    const active = [...this.workers.keys(), ...this.own.keys()];
+    if (active.length) {
+      for (const id of active) this.triggerKill(id, 'sigint');
     } else {
       process.off('SIGINT', this.onSigint);
       process.kill(process.pid, 'SIGINT');
