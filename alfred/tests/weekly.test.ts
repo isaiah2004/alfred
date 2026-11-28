@@ -1,3 +1,4 @@
+import { parseIcs } from '../src/domain/calendar.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -282,4 +283,12 @@ test('a broken input file fails the run with the file named', async (t) => {
   assert.equal(result.state, 'failed_safe');
   assert.match(result.reason, /^week\/diet\.json: /);
   assert.deepEqual([saved.length, f.calls.length], [0, 0]);
+});
+
+test('a calendar event the parser refused is named in the weekly trace', async () => {
+  const f = fakeRt();
+  const bad = ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:offsite', 'SUMMARY:Offsite', 'DTSTART:20260230T100000Z', 'DTEND:20260230T110000Z', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  await runWeek(f.rt, { loadInputs: () => ({ inputs: week, ingredients: [], skipped: parseIcs(bad).skipped }) });
+  const step = f.steps.find((s) => s.title === 'calendar_skipped');
+  assert.match(String((step?.data.events as string[] | undefined)?.[0]), /^offsite: /);
 });

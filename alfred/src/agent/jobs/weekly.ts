@@ -36,7 +36,7 @@ export interface CartPlanner {
 
 export interface WeeklyDeps<I> {
   weekStart: string;
-  loadInputs: (weekStart: string) => { inputs: WeekInputs; ingredients: I[] };
+  loadInputs: (weekStart: string) => { inputs: WeekInputs; ingredients: I[]; skipped?: string[] };
   stages: Stages<I>;
   /** Defaults to domain/cartplan.ts. */
   planner?: CartPlanner;
@@ -88,13 +88,15 @@ function stopped(rt: WeeklyRt, code: ToolErrorCode, reason: string): JobResult {
 export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<JobResult> {
   const recover = deps.recover ?? offlineRecover;
   const planner: CartPlanner = deps.planner ?? cartplan;
-  let loaded: { inputs: WeekInputs; ingredients: I[] };
+  let loaded: { inputs: WeekInputs; ingredients: I[]; skipped?: string[] };
   try {
     loaded = deps.loadInputs(deps.weekStart);
   } catch (e) {
     const err = asToolError(e);
     return stopped(rt, err.code, err.message);
   }
+  // An event the calendar parser refused is named in the trace, never dropped silently.
+  if (loaded.skipped?.length) rt.step('calendar_skipped', { events: loaded.skipped });
   const queued = deps.signals?.queued() ?? [];
   const folded = foldSignals(loaded.inputs, queued);
   const { inputs } = folded;

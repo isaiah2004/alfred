@@ -214,3 +214,21 @@ test('a script job refuses a missing time and does nothing once aborted', async 
   await assert.rejects(sync(rt, { sink, dataDir: DATA }), { name: 'AbortError' });
   assert.deepEqual([calls, steps, sink.unhandledSignals()], [[], [], []]);
 });
+
+test('calendar.sync names an event the parser refused in the trace instead of dropping it silently', async (t) => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'alfred-test-'));
+  const sink = new Db(':memory:');
+  t.after(() => { sink.close(); rmSync(dataDir, { recursive: true, force: true }); });
+  mkdirSync(join(dataDir, 'week'));
+  writeFileSync(join(dataDir, 'week', 'calendar.ics'), [
+    'BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:offsite', 'SUMMARY:Offsite', 'DTSTART:20260230T100000Z', 'DTEND:20260230T110000Z', 'END:VEVENT', 'END:VCALENDAR',
+  ].join('\r\n'));
+  const { rt } = fakeRt(MONDAY);
+  const titles: Array<[string, unknown]> = [];
+  const step = rt.step;
+  rt.step = (title, data) => { titles.push([title, data?.events]); step(title, data); };
+  await sync(rt, { sink, dataDir });
+  const skipped = titles.find(([title]) => title === 'calendar_skipped');
+  assert.ok(skipped, 'a calendar_skipped step is written');
+  assert.match(String((skipped[1] as string[])[0]), /^offsite: /);
+});

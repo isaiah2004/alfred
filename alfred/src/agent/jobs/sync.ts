@@ -63,8 +63,11 @@ function fitnessSync({ sink, dataDir }: ScriptDeps, now: string): number {
   return emit(sink, now, 'fitness.sync', workloadSpikes(days));
 }
 
-function calendarSync({ sink, dataDir }: ScriptDeps, now: string): number {
-  const events = loadCalendar(dataDir, parseIcs, now).events.map(({ id, start, end }) => ({ id, start, end }));
+function calendarSync(rt: ScriptRt, { sink, dataDir }: ScriptDeps, now: string): number {
+  const calendar = loadCalendar(dataDir, parseIcs, now);
+  // An event the parser refused is named in the trace, never dropped silently.
+  if (calendar.skipped.length) rt.step('calendar_skipped', { events: calendar.skipped });
+  const events = calendar.events.map(({ id, start, end }) => ({ id, start, end }));
   const stored = sink.getControl('calendar_snapshot');
   // A corrupt snapshot re-baselines instead of failing every run until someone clears it.
   const prev = stored === undefined ? undefined : Snapshot.safeParse(safeJson(stored)).data;
@@ -132,7 +135,7 @@ export async function sync(rt: ScriptRt, deps: ScriptDeps): Promise<{ state: Run
   const now = runNow(rt);
   return runScripts(rt, [
     ['fitness.sync', () => fitnessSync(deps, now)],
-    ['calendar.sync', () => calendarSync(deps, now)],
+    ['calendar.sync', () => calendarSync(rt, deps, now)],
     ['deals.watch', () => dealsWatch(rt, deps, now)],
   ]);
 }
