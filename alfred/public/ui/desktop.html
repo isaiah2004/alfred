@@ -12,7 +12,19 @@
 <link rel="stylesheet" href="/ui/desktop.css">
 </head>
 <body>
-<main id="app"><p class="muted">Loading…</p></main>
+<div class="narrow card">
+  <h2>This view needs a wider screen</h2>
+  <p class="muted">The desktop view is built for 1100 px and wider. On a phone or a small window, the phone view fits better.</p>
+  <a class="btn btn-primary" href="/m">Open the phone view</a>
+</div>
+<div class="desk">
+  <header id="top" class="top"></header>
+  <main class="cols">
+    <aside id="left" class="col left"></aside>
+    <section id="centre" class="col centre"></section>
+    <aside id="right" class="col right"></aside>
+  </main>
+</div>
 <script type="module" src="/ui/desktop.js"></script>
 </body>
 </html>

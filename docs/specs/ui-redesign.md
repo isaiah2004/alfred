@@ -88,9 +88,9 @@ This fixes judge findings 3 and 4.
   - **Activity:** the live trace as a steps list, newest first.
   - **Bottom nav:** Today, Session, Kill (centre), Activity, Rules.
 - **Desktop `/d`:** three columns, each scrolling on its own, under one header bar. The header has the week, the run status pill and **Kill**, which is always visible.
-  - Left (300 px): the week's signals and the job timeline. Each run shows its job, time, state and whether it used the model.
+  - Left (300 px): recent signals (the newest 100 kept) and the job timeline. Each run shows its job, time, state and whether it used the model.
   - Centre (fluid): the Sunday session review with **Approve all**, its finished state, and mid-week cards above it.
-  - Right (360 px): **cost so far** at the top, as a large number. It is the sum of `cost_usd` over today's runs from `/api/status`, with the per-run model spend and the cost budget. Below it, the live trace stream.
+  - Right (360 px): **cost so far** at the top, as a large number. It is the sum of `cost_usd` over the recent runs `/api/status` returns (the last 20), and is labelled that way, with the per-run model spend and the cost budget. Below it, the live trace stream.
 - **Both:** follow `prefers-color-scheme` and keep working in dark mode. They use the existing APIs: `/api/status`, `/api/events`, `/api/stream`, `/api/timeline`, `/api/session/:id/pick|approve` (with the token header from the `alfred-token` meta), and `/api/session` for `week` and `recentMidweek`. Untrusted text only ever becomes `textContent`.
 
 ## PR plan
@@ -110,6 +110,7 @@ PRs 2–4 run in parallel after PR 1. Each one:
 
 ## Changes
 
+- **Desktop:** `/api/status` also returns `costBudgetUsd`, the per-run model cost budget from config (`null` when the dashboard is started without one), so the right rail can show spend against it. It is read-only and the only server change the desktop PRs make.
 - **Mobile shapes:** `/m` uses the reference's own values at 390 px where they differ from the table: cards radius 22 px, hero radius 28 px, and a 4 px edge under the hero's buttons.
 - **Budget card:** the API exposes no spending cap, so the bar shows what stayed in the cart against what Alfred left out (`budget_trim` adjustments), not an amount remaining.
 - **Mobile PRs:** three stacked PRs to stay under the size limit: Today and its finished state; the Session review; Activity, Rules, mid-week cards and the nav.

@@ -100,3 +100,13 @@ test('the page cannot be cached with its token or framed by another page', async
   assert.equal(page.headers.get('cache-control'), 'no-store');
   assert.equal(page.headers.get('content-security-policy'), "frame-ancestors 'none'");
 });
+
+test('the status API reports the per-run cost budget, or null when none is given', async (t) => {
+  const db = new Db(':memory:'), bus = new Bus(db);
+  const withBudget = await startDashboard({ db, bus, port: 0, publicDir: resolve('public'), costBudgetUsd: 0.5 });
+  const without = await startDashboard({ db, bus, port: 0, publicDir: resolve('public') });
+  t.after(async () => { await withBudget.close(); await without.close(); db.close(); });
+  const budget = async (port: number) => ((await (await fetch(`http://127.0.0.1:${port}/api/status`)).json()) as { costBudgetUsd: number | null }).costBudgetUsd;
+  assert.equal(await budget(withBudget.port), 0.5);
+  assert.equal(await budget(without.port), null);
+});

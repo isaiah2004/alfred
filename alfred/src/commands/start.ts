@@ -23,7 +23,7 @@ export async function startAlfred(cfg: Config, o: { clock: Clock; actions?: Sess
   try {
     await supervisor.start();
     actions = o.actions ?? createCheckout({ supervisor, db: supervisor.db, cfg });
-    dashboard = await startDashboard({ db: supervisor.db, bus: supervisor.bus, port: cfg.port, publicDir: join(cfg.root, 'public'), actions });
+    dashboard = await startDashboard({ db: supervisor.db, bus: supervisor.bus, port: cfg.port, publicDir: join(cfg.root, 'public'), costBudgetUsd: cfg.costBudgetUsd, actions });
   } catch (e) {
     await supervisor.stop();
     throw e;
