@@ -1,6 +1,6 @@
 # How Alfred decides
 
-**No model is called today.** Every choice below is code. Model ports exist (`src/proc/model.ts`, `makeRecover` in `src/agent/planner.ts`, `choose` in `src/agent/jobs/checkin.ts`), but no running job uses them.
+**Rules decide; a model is optional.** With no key every choice below is code. With one provider key, two choices may go to a model, which picks only among what the rules allow.
 
 ## Jobs
 
@@ -14,9 +14,18 @@ The scheduler (`src/proc/scheduler.ts`) starts due jobs once a minute: one live 
 | `weekly` | weekly | Sunday 09:00 | 300 s / 120 / 8000 | Builds the Sunday session |
 | `followup` | event | after a placed order | not applied | Polls order status |
 
-- The deadline and call limits apply to scheduled and escalated runs. `alfred run <job>` and `followup` get no budget. Token budgets are declared but nothing spends tokens.
+- Budgets apply to scheduled and escalated runs. `alfred run <job>` and `followup` get none, so a run started by hand cannot call the model.
 - Every run is also limited to 120 tool calls, 3 identical writes and 9 identical reads.
 - `dealwatch` and `cartchurn` (the kill-test job) run only by hand.
+
+## The model
+
+| Where | It picks | It cannot |
+|---|---|---|
+| Check-in, per signal | One of the allowed actions | Choose a disallowed action |
+| Weekly job, after a failed store call | `retry`, `substitute`, `skip_item` or `ask_user` | Stop the run, or take over a safety stop, price approval or perishable diet need |
+
+The call is the read tool `model.choose`, so policy and the trace see it. It sends ids, enums and numbers only. The job waits 5 s; no answer, a refusal or an invalid one means the rules decide (`src/agent/jobs.ts`, `src/proc/modelport.ts`).
 
 ## Signals
 
@@ -48,7 +57,7 @@ With no unhandled signal it records `nothing_new` and stops. Otherwise rules lis
 | `note` | Always | Trace only |
 
 - **Keyless choice** (`checkin_fallback`): `midweek` if allowed; else `queue` for `calendar_changed` and `workload_spike`; else `note`.
-- A model, if wired, could only pick from the allowed list, seeing `signalId`, `kind`, `urgent`, `allowed`, `daysToSunday`.
+- With a key, the model picks from the allowed list, seeing `signalId`, `kind`, `urgent`, `allowed`, `daysToSunday`.
 - `midweek` never overwrites a store cart that holds items (`store_cart_busy`). If nothing can be staged, the signal is queued.
 - It never checks out. Past its budget it records `budget_exhausted` and leaves the rest unhandled.
 
@@ -102,4 +111,4 @@ A failed search that asks becomes a question in the session; a failed cart write
 | All carts | `ALFRED_CAP_PER_WEEK`, at most ₹12000 | Planning and approval |
 | Rolling 7 days | the same weekly cap | Checkout |
 
-`ALFRED_COST_BUDGET_USD` caps model cost; nothing records cost yet. See [SAFETY.md](SAFETY.md).
+`ALFRED_COST_BUDGET_USD` (default $0.50) caps a run's estimated model spend: once reached, policy denies the run's further tool calls. See [SAFETY.md](SAFETY.md).

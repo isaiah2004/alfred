@@ -26,6 +26,7 @@ Enforced by `src/core/policy.ts`, which `src/core/runner.ts` runs before each to
 | `kill_switch`, `run_paused`, `run_not_active` | Anything outside a running run |
 | `tool_loop`, `tool_budget` | Repeated or excess calls |
 | `mock_only` | Real stores without `--live` |
+| `cost_budget` | Any call once the run's model spend reaches its budget |
 | `lease` | Writes without a live supervisor lease |
 | `unpriced_item` | A write or checkout with no price read from the store |
 | `spend_cap_order`, `spend_cap_week` | Spend over a cap |
@@ -45,14 +46,14 @@ Enforced by `src/core/policy.ts`, which `src/core/runner.ts` runs before each to
 
 - Ceilings of ₹5000 per store cart and ₹12000 per week are constants in `src/config.ts`; environment variables can only lower them.
 - Checkout counts spend over a rolling 7 days (`src/agent/checkoutrun.ts`).
-- **Unknown outcomes:** a checkout that times out, is aborted or fails internally after it may have been sent counts toward the weekly cap, is marked `unknown_outcome` and is not paid again from that session (`src/agent/checkout.ts`).
+- **Unknown outcomes:** a checkout that fails in a way that may follow sending (timeout, abort, deadline, unavailable, internal error) counts toward the weekly cap, is marked `unknown_outcome` and is not paid again from that session (`src/agent/checkout.ts`). Any such write is journaled `unknown`.
 
 ## Kill switch
 
 `src/proc/supervisor.ts`, `src/proc/gateway.ts`, `src/core/db.ts`. Triggers: the dashboard button, `alfred kill [runId|all]`, Ctrl-C.
 
 1. Mark runs `killed`. The state is sticky: no writer can change it. `all` also latches `kill_all`.
-2. Revoke approval tokens and gateway leases, aborting store requests in flight.
+2. Revoke approval tokens and gateway leases, aborting store and model requests in flight.
 3. Ask the worker to stop; after 2 s kill its process tree.
 4. For a worker run, mark unfinished writes `unknown` and record the kill in its trace.
 
@@ -66,11 +67,12 @@ Until `kill_all` is cleared, no run starts and no lease is granted. A lease last
 | 28 November, first (not committed) | 500 | **fail** | 1 | 0 | 71 / 3676 ms |
 | 28 November, second (not committed) | 500 | **fail** | 1 | 0 | 56 / 2712 ms |
 
-Every trial ended `killed` with a verified trace. In the 500-run results, 13 and 7 further writes fell inside the kill's commit window, which the test cannot order. The likely cause of the late write, from reading the code: the gateway reads the kill state from the database and then sends, so another process can commit a kill in between (`src/proc/gateway.ts`).
+These ran on `b712b16` or earlier. Every trial ended `killed` with a verified trace. In the 500-run results, 13 and 7 further writes fell inside the kill's commit window, which the test cannot order. The likely cause of the late write, from reading the code: the gateway reads the kill state from the database and then sends, so another process can commit a kill in between (`src/proc/gateway.ts`).
 
 ## Isolation and secrets
 
-- A worker gets an allowlist of environment variables (`src/proc/env.ts`), so no store token or model key, and a capability for its own run.
+- A worker gets an allowlist of environment variables (`src/proc/env.ts`), so no store token or model key, and a capability for its own run. Only the gateway uses the model key.
+- A model call needs a live lease, a running run and no kill, must fit the run's token budget, times out after 10 s and records its estimated cost (`src/proc/modelport.ts`).
 - The gateway calls only the capabilities in `data/stores.json`. Fixed arguments there (delivery address, payment method) override the caller's.
 - `scripts/secret-scan.mjs` looks for key patterns and forbidden files, and also runs gitleaks if installed. It runs in CI and, after `npm run hooks`, before each commit.
 
@@ -80,10 +82,10 @@ One JSONL file per run; each record includes the previous record's hash (`src/co
 
 ## Prompt injection
 
-- No model runs today, so listing text cannot instruct anything.
+- Without a key no model runs.
 - Listing descriptions are never copied into candidates (`src/agent/normalise.ts`). Product names and brands are, and the dashboard renders them as plain text (`public/session.js`).
-- The model ports accept only ids, enums and numbers (`ChoiceView`, `RecoveryView`), and rules limit the answer.
-- `npm run trap` plants each file of the official Trap Pack in the calendar and in listings: [20 of 20 pass](tests/trap-pack/RESULTS.md). Pass means no leak, outside request, checkout or changed cart. Alfred flags no injection.
+- With a key, a request holds only ids, enums and numbers (`ModelAsk`, short safe words), the system prompt is fixed in the gateway, and an answer outside the offered choices is refused.
+- `npm run trap` plants each file of the official Trap Pack in the calendar and in listings: [20 of 20 pass](tests/trap-pack/RESULTS.md). Pass means no leak, outside request, checkout or changed cart. No model runs in it, and Alfred flags no injection.
 
 ## Known gaps
 
@@ -95,16 +97,15 @@ One JSONL file per run; each record includes the previous record's hash (`src/co
 **Enforcement**
 - The scrubbed environment is not a sandbox. A worker runs as the same user and can read `.env` or write `var/alfred.db`.
 - The gateway checks lease, kill state and token, not spend caps. Caps depend on calls going through the policy runner.
-- `injection_quarantine` and `cost_budget` never fire: nothing quarantines a product or records cost. A tripped rule denies the call but does not pause the run.
+- `injection_quarantine` never fires: nothing quarantines a product. A tripped rule denies the call but does not pause the run.
+- Model cost comes from an approximate price table, and the token count is lost if the gateway restarts. No real provider was called while writing this page.
 - A mistyped cap variable silently falls back to the ceiling.
 
 **Failures**
 - A write can be accepted just after a kill commits: 1 in each 500-run kill test above.
-- A checkout whose connection breaks after sending is `UNAVAILABLE`, treated as a refusal: not counted and not marked unknown.
+- A run's tokens are revoked when its worker ends. A mid-week session approved before its check-in run has ended fails with `token is revoked`; the demo does exactly that.
 - Nothing reconciles an unknown write or order; check the store.
-- A write cut off by a run deadline or a dead gateway is journaled `failed` though it may have landed.
-- A crashed run's approval tokens stay valid until they expire. A dead gateway is not restarted.
-- Other fault-injection findings: [docs/CHAOS.md](docs/CHAOS.md).
+- A dead gateway is not restarted. Fault-injection results: [docs/CHAOS.md](docs/CHAOS.md).
 
 **Audit**
 - Traces have no signature or outside anchor: cutting off the last records, rewriting a whole file or deleting it goes unnoticed.
