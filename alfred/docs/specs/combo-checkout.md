@@ -56,8 +56,8 @@ signal bound. Store tools are `<storeId>.get_cart` (returns `{ lines: CartLine[]
   dashboard) holds the token id. After a restart there are no tokens, so unsubmitted stores
   fail closed to `needs_reapproval`. Re-running submit never double-orders: `submitted`
   stores are skipped, and the journal and single-use token guard the rest.
-- Policy must reserve the token before the effect: the runtime's `verifyApproval` calls
-  `tokens.consume(id)` after a successful `verify` (the tests wire it this way).
+- The token is reserved before the effect by whatever sends the order. With the gateway that is
+  the gateway, so the main process's `verifyApproval` only verifies (`integrate-checkout.md`).
 
 ## Contract additions
 
