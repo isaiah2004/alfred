@@ -34,3 +34,4 @@ register('doctor', 'Check the setup (node, sqlite, .env, port, data files)', asy
 register('status', 'Show recent runs and control flags', status);
 register('verify', 'Check the hash chain of every trace (or the given run ids)', async (a) => (await import('./verify.ts')).verify(a));
 register('help', 'Show this help', help);
+register('serve', 'Run the live dashboard', async () => { await (await import('./serve.ts')).serve(); });
