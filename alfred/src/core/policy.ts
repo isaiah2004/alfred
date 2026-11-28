@@ -12,10 +12,10 @@ export interface Decision {
   tripwire?: Tripwire;
 }
 
-/** Live facts the policy engine reads. Supplied by the runtime, never by the model. */
 /** The weekly cap counts orders placed in this rolling wall-clock window. */
 export const SPEND_WINDOW_MS = 7 * 86_400_000;
 
+/** Live facts the policy engine reads. Supplied by the runtime, never by the model. */
 export interface PolicyContext {
   runId: string;
   runState: () => RunState | undefined;
