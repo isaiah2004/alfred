@@ -42,6 +42,8 @@ export interface GatewayOptions {
   modelProvider?: ModelProvider;
   /** Called when a write is accepted and again when it finishes. */
   onWrite?: (record: WriteRecord) => void;
+  /** The monotonic clock for `WriteRecord` times; tests inject one to land a kill at an exact point. */
+  clock?: () => number;
   now?: () => number;
 }
 
@@ -227,12 +229,15 @@ export class Gateway {
       if (cap === 'order_status') return toOrderStatus(storeId, result);
       return cap === 'get_cart' ? toStoreCart(storeId, result) : result;
     }
+    // Stamp before reading the kill state: a kill committed before this stamp is seen by the check,
+    // so no accepted write carries a time after a kill took effect.
+    const acceptedMs = (this.o.clock ?? monotonicMs)();
     this.assertRunning(runId);
     if (cart) {
       const check = this.tokens.verify(approvalToken, { cartHash: cart.hash, total: cart.total });
       if (!check.ok || !this.tokens.consume(check.id!)) throw new ToolError('TOKEN_INVALID', check.ok ? 'token already used' : check.reason);
     }
-    const record: WriteRecord = { id: this.writes.length + 1, runId, tool, acceptedMs: monotonicMs() };
+    const record: WriteRecord = { id: this.writes.length + 1, runId, tool, acceptedMs };
     this.writes.push(record);
     this.o.onWrite?.(record);
     try {
@@ -243,7 +248,7 @@ export class Gateway {
       record.ok = false;
       throw e;
     } finally {
-      record.finishedMs = monotonicMs();
+      record.finishedMs = (this.o.clock ?? monotonicMs)();
       this.o.onWrite?.(record);
     }
   }
