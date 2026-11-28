@@ -170,6 +170,10 @@ export const StoreResult = z.object({
   status: z.enum(['pending', 'submitted', 'failed', 'handed_off', 'needs_reapproval']),
   orderId: z.string().optional(),
   detail: z.string().optional(),
+  /** Id (never the secret) of the approval token minted for this store's cart. */
+  tokenId: z.string().optional(),
+  /** Cart hash the user approved for this store. */
+  approvedHash: z.string().optional(),
 });
 export type StoreResult = z.infer<typeof StoreResult>;
 
