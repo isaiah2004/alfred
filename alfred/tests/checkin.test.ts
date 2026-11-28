@@ -53,6 +53,7 @@ function memoryStore(unhandled: Signal[], queued: Signal[] = []) {
   return { store, marks };
 }
 
+let busyCart: unknown[] = [];
 function fakeRt(abortOn?: string) {
   const ctrl = new AbortController();
   const steps: Array<{ title: string; data: Record<string, unknown> }> = [];
@@ -63,7 +64,7 @@ function fakeRt(abortOn?: string) {
     call: async (name, args): Promise<ToolOutcome> => {
       calls.push({ name, args });
       if (name === abortOn) ctrl.abort();
-      return { ok: true, result: name.endsWith('.search') ? dealsResult : {} };
+      return { ok: true, result: name.endsWith('.search') ? dealsResult : name.endsWith('.get_cart') ? { lines: busyCart } : {} };
     },
   };
   return { rt, steps, calls, titles: () => steps.map((s) => s.title) };
@@ -107,13 +108,24 @@ test('a model choice inside the allowed set is used', async () => {
 
 test('a deal ending Wednesday stages a ready mid-week session with update_cart and no checkout', async () => {
   const r = await runCheckin([deal('sig1', '2026-12-02T12:00:00Z')]);
-  assert.deepEqual(r.calls.map((c) => c.name), ['dealsmart.search', 'dealsmart.update_cart']);
-  assert.deepEqual(r.calls[1]!.args, { items: [{ productId: 'D1', quantity: 1 }] });
+  assert.deepEqual(r.calls.map((c) => c.name), ['dealsmart.search', 'dealsmart.get_cart', 'dealsmart.update_cart']);
+  assert.deepEqual(r.calls[2]!.args, { items: [{ productId: 'D1', quantity: 1 }] });
   const s = Session.parse(r.saved[0]);
   assert.deepEqual([s.id, s.status, s.carts[0]!.total, s.needs[0]!.id], ['mid_2026-11-30_sig1', 'ready', 2999, 'need_wish_shoes']);
   assert.deepEqual(r.marks, [['sig1', 'midweek']]);
   assert.equal(r.steps.find((s) => s.title === 'signal_handled')!.data.rule, 'wait_loses_value');
   assert.deepEqual(r.steps.at(-1)!.data, { usedModel: false, handled: { midweek: 1, queue: 0, note: 0 } });
+});
+
+test('a mid-week deal never overwrites a store cart that is already staged; it is queued instead', async () => {
+  busyCart = [{ productId: 'X1', quantity: 2 }];
+  try {
+    const r = await runCheckin([deal('sig1', '2026-12-02T12:00:00Z')]);
+    assert.deepEqual(r.calls.map((c) => c.name), ['dealsmart.search', 'dealsmart.get_cart']);
+    assert.deepEqual(r.saved, []);
+    assert.ok(r.steps.some((s) => s.title === 'store_cart_busy'));
+    assert.deepEqual(r.marks, [['sig1', 'queued']]);
+  } finally { busyCart = []; }
 });
 
 test('a calendar change is queued for Sunday without any call', async () => {

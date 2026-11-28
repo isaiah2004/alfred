@@ -100,6 +100,13 @@ export function checkinJob(deps: CheckinDeps) {
       }
       if (!staged) return false;
       const { plan, cart, skus } = staged;
+      // update_cart replaces the whole store cart: never overwrite one already staged (e.g. for Sunday).
+      const held = await call(`${cart.storeId}.get_cart`, {}, 'check the store cart is free before a mid-week cart');
+      const lines = held.ok ? z.object({ lines: z.array(z.unknown()).default([]) }).safeParse(held.result).data?.lines : undefined;
+      if (!lines || lines.length > 0) {
+        rt.step('store_cart_busy', { signalId: signal.id, storeId: cart.storeId, rule: 'store_cart_busy' });
+        return false;
+      }
       const written = await call(`${cart.storeId}.update_cart`, staged.args, `stage a mid-week cart: ${need.reason}`);
       if (!written.ok) return false;
       const date = new Date(Date.parse(deps.now) + IST_OFFSET_MS).toISOString().slice(0, 10);
