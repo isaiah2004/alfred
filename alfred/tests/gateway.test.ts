@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -34,7 +34,11 @@ async function setup(t: TestContext, over: Partial<GatewayOptions> = {}) {
   db.createRun({ id: 'run1', kind: 'test', trigger: 'test' });
   const approvalSecret = randomBytes(32);
   const gw = new Gateway({ storesPath, dbPath: join(dir, 'alfred.db'), varDir: dir, live: false, approvalSecret, startMock: start, ...over });
-  t.after(async () => { await gw.close(); db.close(); });
+  t.after(async () => {
+    await gw.close();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
   await gw.start();
   gw.grant('run1', 'cap1');
   const url = `http://127.0.0.1:${gw.port}`;
@@ -130,6 +134,7 @@ test('checkout needs a single-use token bound to the cart the store holds now', 
 
 test('a real store is refused without --live and a lowered checkout kind stops startup', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'alfred-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
   const { client } = await setup(t, { storesPath: writeStores(dir, { mock: false }) });
   await assert.rejects(client.call('instamart.get_cart', {}, signal), code('POLICY_DENIED'));
   const bad = writeStores(dir, { capabilities: { checkout: { tool: 'checkout', kind: 'write' } } });
