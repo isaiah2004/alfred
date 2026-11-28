@@ -1,5 +1,5 @@
 // Today: the week's status in the hero, then one card per store, before and after approval.
-import { day, money, plural } from './format.js';
+import { day, money } from './format.js';
 import { el } from './api.js';
 import { button, decided, div, fold, heading, icon, span, storeRows, sum } from './mobile-kit.js';
 import { reviewNote, standing } from './mobile-model.js';

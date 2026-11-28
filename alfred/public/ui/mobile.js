@@ -64,7 +64,7 @@ async function load() {
     applied = mine;
     if (sessions.week?.id !== state.data?.week?.id) state.error = '';
     const running = status.runs.filter((r) => r.state === 'running').map((r) => r.id);
-    const sim = status.clock.simulated ? status.clock.now : null;
+    const sim = status.clock?.simulated ? status.clock.now : null;
     const weekLeft = status.capPerWeek === null ? null : Math.max(0, status.capPerWeek - status.weekSpend);
     Object.assign(state, { data: { ...sessions, running }, killed: status.killAll, offline: false, sim, weekLeft });
   } catch {
