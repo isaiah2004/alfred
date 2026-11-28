@@ -68,13 +68,13 @@ CREATE TABLE IF NOT EXISTS spend (
   amount REAL NOT NULL,
   ts TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS sessions (
-  run_id TEXT PRIMARY KEY,
-  week TEXT NOT NULL,
-  card TEXT NOT NULL,
-  auto_decisions INTEGER NOT NULL,
-  total_decisions INTEGER NOT NULL,
-  created_at TEXT NOT NULL
+CREATE TABLE IF NOT EXISTS week_sessions (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL,
+  week_start TEXT NOT NULL,
+  status TEXT NOT NULL,
+  json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS taste_picks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -186,5 +186,22 @@ export class Db {
   addCost(id: string, usd: number): number {
     this.run('UPDATE runs SET cost_usd = cost_usd + ? WHERE id=?', usd, id);
     return this.getRun(id)?.cost_usd ?? 0;
+  }
+
+  // ---- week sessions (stored as validated JSON; the shape lives in domain/schemas.ts) ----
+  saveSession(s: { id: string; runId: string; weekStart: string; status: string }): void {
+    this.run(
+      'INSERT INTO week_sessions(id,run_id,week_start,status,json,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status, json=excluded.json, updated_at=excluded.updated_at',
+      s.id, s.runId, s.weekStart, s.status, JSON.stringify(s), new Date().toISOString(),
+    );
+  }
+  /** Raw session JSON; callers parse it with the Session schema. */
+  getSession(id: string): unknown {
+    const row = this.get<{ json: string }>('SELECT json FROM week_sessions WHERE id=?', id);
+    return row ? JSON.parse(row.json) : undefined;
+  }
+  latestSession(): unknown {
+    const row = this.get<{ json: string }>('SELECT json FROM week_sessions ORDER BY updated_at DESC LIMIT 1');
+    return row ? JSON.parse(row.json) : undefined;
   }
 }
