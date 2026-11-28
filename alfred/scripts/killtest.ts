@@ -142,8 +142,9 @@ ${rows.map((r) => `| ${Object.values(r).join(' | ')} |`).join('\n')}
 - **Stop time**: from just before the kill's commit to SQLite until the worker is gone.
 - **Writes before / while committing / after**: writes the gateway accepted before that first
   clock reading, between it and one taken just after the commit, and after the second. Any write
-  after is a failure. The clock cannot order the middle ones against the commit itself; the gateway
-  accepts a write only after reading the run as still running.
+  after is a failure. The clock cannot order the middle ones against the commit itself. The gateway
+  stamps a write before it reads the run state, so a write stamped after the commit would have
+  seen the kill and been refused.
 - All times come from the monotonic clock every process shares; \`Date.now()\` differs by several ms
   between Windows processes.
 - **In-flight landed**: the store holds a write cut off by the kill; the journal has it as unknown.

@@ -208,3 +208,13 @@ test('a write whose read-back is cut off by a revoked lease is unknown, not fail
   assert.equal((await call('instamart.update_cart', items('dal'))).ok, false);
   assert.deepEqual(journal.forRun('run1').map((i) => i.status), ['unknown']);
 });
+
+test('a kill committed the instant a write is stamped is seen by its check, so nothing lands after it', async (t) => {
+  // The clock fires the kill, as if another process committed it right after the stamp.
+  let killNow = () => {};
+  const { client, db, gw } = await setup(t, { clock: () => { killNow(); return 1; } });
+  killNow = () => { db.setRunState('run1', 'killed'); killNow = () => {}; };
+  await assert.rejects(client.call('instamart.update_cart', items('dal'), signal), code('POLICY_DENIED'));
+  assert.equal(fake.writes, 0);
+  assert.equal(gw.writes.length, 0);
+});

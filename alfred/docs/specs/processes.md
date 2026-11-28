@@ -13,7 +13,7 @@ Keep credentials away from the agent, and make every store effect stoppable from
 - A call is forwarded only under a lease granted to that run, valid for `LEASE_MS`. Revoking is
   sticky and aborts the run's in-flight upstream requests.
 - A write also needs the run to be `running` and `kill_all` off, checked in the database in the
-  same tick the write is accepted. Accepted writes are logged as `WriteRecord`s,
+  same tick the write is accepted, after the write is stamped (`write_stamped_before_check`). Accepted writes are logged as `WriteRecord`s,
   timed on a monotonic clock all processes share, so they can be ordered against a kill.
 - Checkout also needs a single-use approval token matching the cart read from the store just then.
 - A config that marks `checkout` below `irreversible`, or a cart write as `read`, is refused.
