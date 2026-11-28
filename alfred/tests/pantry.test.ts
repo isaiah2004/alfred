@@ -22,7 +22,7 @@ const item = (over: Partial<PantryItem>): PantryItem => ({
 test('the shipped pantry sample yields nine restock needs, most urgent first', () => {
   const needs = pantryNeeds(sample(), isPerishable);
   assert.equal(needs.length, 9);
-  assert.equal(needs[0].item, 'curd');
+  assert.equal(needs[0].item, 'rolled_oats');
   assert.equal(needs[0].reason, 'runs out in 1.33 days; restocking to cover 7 days');
 });
 

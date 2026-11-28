@@ -255,7 +255,7 @@ export class Gateway {
 
 /** Process entrypoint: the supervisor drives the gateway over IPC. */
 function serve(): void {
-  const send = (event: GatewayEvent) => { if (process.connected) process.send?.(event); };
+  const send = (event: GatewayEvent) => { if (process.connected) process.send?.(event, () => { /* a closed channel at shutdown is not an error */ }); };
   let gateway: Gateway | undefined;
   process.on('SIGINT', () => { /* the supervisor decides when to stop, and needs the gateway to revoke leases */ });
   process.on('disconnect', () => {

@@ -54,7 +54,7 @@ async function checkin(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
 async function weekly(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
   const signals = signalStore(env.db);
   const signalsIn = signals.queued().length;
-  const result = await weeklyJob(rt, { weekStart: weekStartAfter(runNow(rt)), loadInputs: (ws) => loadWeekInputs(env.dataDir, ws, WEEK_PARSERS),
+  const result = await weeklyJob(rt, { weekStart: weekStartAfter(runNow(rt)), loadInputs: (ws) => loadWeekInputs(env.dataDir, ws, WEEK_PARSERS, runNow(rt)),
     stages: WEEK_STAGES, sink: sessions(env), caps: env.caps, memory: {}, signals });
   return { ...result, signalsIn };
 }
