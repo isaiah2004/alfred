@@ -25,7 +25,9 @@ export class GatewayClient {
       reply = Reply.parse(await res.json());
     } catch (e) {
       if (signal.aborted) throw new ToolError('ABORTED', 'gateway call aborted');
-      throw new ToolError('UNAVAILABLE', `gateway unreachable: ${e instanceof Error ? e.message : String(e)}`);
+      // A refused connection means the request never left, so a write is known not to have happened.
+      const refused = (e as { cause?: { code?: unknown } }).cause?.code === 'ECONNREFUSED';
+      throw new ToolError('UNAVAILABLE', `gateway unreachable: ${e instanceof Error ? e.message : String(e)}`, refused ? { sent: false } : {});
     }
     if (!reply.ok) throw asToolError(reply.error);
     return reply.result;

@@ -17,7 +17,7 @@ export interface RunSummary { tier?: string; usedModel: boolean; signalsIn: numb
 /** Worker to supervisor. Bus events arrive separately, sent by `core/bus.ts`. */
 export type WorkerEvent = { kind: 'heartbeat' } | { kind: 'summary'; summary: RunSummary } | { kind: 'done' };
 
-const send = (event: WorkerEvent) => { if (process.connected) process.send?.(event); };
+const send = (event: WorkerEvent) => { if (process.connected) process.send?.(event, () => { /* a closed channel at shutdown is not an error */ }); };
 
 let runtime: AgentRuntime | undefined;
 const orphaned = () => process.exit(0);

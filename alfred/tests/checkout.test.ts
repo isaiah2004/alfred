@@ -120,7 +120,8 @@ function world(opts: { mode?: 'token' | 'handoff'; caps?: { perStore: number; co
     reg.register({
       name: `${id}.checkout`, kind: 'irreversible', description: 'pay', args: z.object({}),
       hints: () => { const c = storeCart(id, stores[id].lines); return { cartHash: c.hash, spendAmount: c.total }; },
-      execute: async () => { if (stores[id].down) throw new ToolError(stores[id].down === true ? 'UNAVAILABLE' : 'TIMEOUT', `${id} is down`); return { orderId: `${id}_order_${++stores[id].orders}` }; },
+      // A store that is down refuses the connection, so nothing was sent; a TIMEOUT may have been.
+      execute: async () => { if (stores[id].down) throw stores[id].down === true ? new ToolError('UNAVAILABLE', `${id} is down`, { sent: false }) : new ToolError('TIMEOUT', `${id} is down`); return { orderId: `${id}_order_${++stores[id].orders}` }; },
     });
   }
   const runner = new ToolRunner({

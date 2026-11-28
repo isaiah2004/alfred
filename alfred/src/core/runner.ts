@@ -10,6 +10,16 @@ export type ToolOutcome =
   | { ok: true; result: unknown; replayed?: boolean }
   | { ok: false; error: ReturnType<ToolError['toJSON']>; decision?: Decision };
 
+const MAYBE_SENT: readonly string[] = ['TIMEOUT', 'ABORTED', 'BUDGET_DEADLINE', 'UNAVAILABLE', 'INTERNAL'];
+
+/**
+ * Whether a failed call may still have reached the store, so a write's effect is unknown until
+ * reconciled. Errors raised before the send are tagged `details: { sent: false }`.
+ */
+export function maybeSent(err: { code: string; details?: Record<string, unknown> }): boolean {
+  return MAYBE_SENT.includes(err.code) && err.details?.sent !== false;
+}
+
 export interface RunnerDeps {
   registry: ToolRegistry;
   policy: PolicyEngine;
@@ -87,9 +97,12 @@ export class ToolRunner {
 
     const canRetry = tool.kind === 'read' || (tool.kind === 'write' && tool.idempotent === true);
     const started = Date.now();
+    // Set once any attempt may have reached the store: a later refusal does not undo that attempt.
+    let sent = false;
     try {
       const exec = () => withTimeout(tool.timeoutMs ?? 8000, opts.signal, (signal) =>
-        tool.execute(args, { runId: policyCtx.runId, signal, idemKey, approvalToken: opts.approvalToken }));
+        tool.execute(args, { runId: policyCtx.runId, signal, idemKey, approvalToken: opts.approvalToken }))
+        .catch((e: unknown) => { sent ||= maybeSent(asToolError(e)); throw e; });
       const result = await retry(
         () => (tool.dependency ? this.breaker(tool.dependency).exec(exec) : exec()),
         {
@@ -100,6 +113,7 @@ export class ToolRunner {
           onRetry: (attempt, err, delayMs) => trace.write('retry', { tool: name, attempt, code: err.code, delayMs }),
         },
       );
+      sent = true;
       if (intentId) journal.acted(intentId, result);
       if (intentId && tool.readBack) {
         const ok = await withTimeout(tool.timeoutMs ?? 8000, opts.signal, (signal) =>
@@ -117,9 +131,9 @@ export class ToolRunner {
       return { ok: true, result };
     } catch (e) {
       const err = asToolError(e);
-      // If we were aborted mid-write, the effect is unknown until reconciled.
+      // A write that may have reached the store has an unknown effect until reconciled.
       if (intentId) {
-        if (err.code === 'ABORTED' || err.code === 'TIMEOUT') journal.markInFlightUnknown(policyCtx.runId);
+        if (sent) journal.markInFlightUnknown(policyCtx.runId);
         else journal.fail(intentId, err.toJSON());
       }
       trace.write('tool_result', { tool: name, ok: false, error: err.toJSON(), ms: Date.now() - started });

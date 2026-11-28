@@ -244,12 +244,18 @@ export class Supervisor {
     if (state === 'running' || state === 'paused') {
       this.db.setRunState(runId, 'failed_safe', 'the worker exited unexpectedly');
       new IntentJournal(this.db).markInFlightUnknown(runId);
+      this.tokens.revokeAll(runId);
     }
     await this.ask({ type: 'revoke', reqId: newId('req'), target: runId }).catch(() => { /* a dead gateway holds no lease */ });
     const run = this.db.getRun(runId)!;
     this.bus.publish('run_finished', runFinished(this.workers.get(runId)!, run.state), runId);
     this.workers.delete(runId);
     return { runId, state: run.state, reason: run.reason ?? '' };
+  }
+
+  /** For chaos tests only: the gateway process and URL, and a worker, so a test can kill one. */
+  chaosHandles(runId = ''): { gateway?: ChildProcess; gatewayUrl: string; worker?: { child: ChildProcess; capability: string } } {
+    return { gateway: this.gateway, gatewayUrl: this.gatewayUrl, worker: this.workers.get(runId) };
   }
 
   /** Picks up kills asked for through the database: the dashboard button and `alfred kill`. */
