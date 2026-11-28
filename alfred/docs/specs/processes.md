@@ -5,8 +5,9 @@ Keep credentials away from the agent, and make every store effect stoppable from
 
 ## Gateway (`proc/gateway.ts`)
 - Reads `data/stores.json`. Starts each mock store in-process on a free port; connects to a real
-  store's URL only under `--live`. Credentials come from `process.env[tokenEnv]` (mock stores have
-  a development default).
+  store's URL only under `--live`. A `mockModule` must name one of the two built-in mock stores,
+  imported statically; tests inject a start function instead.
+- Credentials come from `process.env[tokenEnv]` (mock stores have a development default).
 - Serves `POST /call { tool: "<store>.<capability>", args }` on loopback. The caller sends its run
   id and a per-run capability secret, never a store token.
 - A call is forwarded only under a lease granted to that run, valid for `LEASE_MS`. Revoking is

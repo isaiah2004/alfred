@@ -8,16 +8,18 @@ import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { LEASE_MS } from '../config.ts';
 import { Db } from '../core/db.ts';
-import { TOOL_ERROR_CODES, ToolError, asToolError } from '../core/errors.ts';
+import { ToolError, asToolError } from '../core/errors.ts';
 import { ApprovalTokens } from '../core/tokens.ts';
 import { sha256 } from '../core/util.ts';
-import { storeCart } from '../domain/cart.ts';
-import { CartLine, type StoreCart } from '../domain/schemas.ts';
+import type { StoreCart } from '../domain/schemas.ts';
 import { parseStores, type Capability, type StoreConfig } from '../domain/stores.ts';
+import { start as startDealsmart } from '../stores/dealsmart/server.ts';
+import { start as startInstamart } from '../stores/instamart/server.ts';
+import { toStoreCart, unwrap, upstreamError } from './storereply.ts';
 
 const MOCK_DEV_TOKEN = 'mock-local-dev-token';
 const UPSTREAM_TIMEOUT_MS = 8000;
@@ -29,6 +31,8 @@ export interface GatewayOptions {
   varDir: string;
   live: boolean;
   approvalSecret: Buffer;
+  /** Tests start a fake store with this in place of the built-in mocks. */
+  startMock?: StartMock;
   now?: () => number;
 }
 
@@ -38,41 +42,15 @@ export interface WriteRecord { id: number; runId: string; tool: string; accepted
 interface Lease { capability: string; expiresAt: number; abort: AbortController; clients: Map<string, Promise<Client>> }
 interface Upstream { config: StoreConfig; url?: string; token?: string }
 type MockStore = { port: number; close(): Promise<void> };
-type MockModule = { start(o: { port: number; token: string; dbPath: string }): Promise<MockStore> };
+type StartMock = (o: { port: number; token: string; dbPath: string }) => Promise<MockStore>;
+
+/** The only mock stores a config can name. Nothing else is ever loaded. */
+const MOCK_STORES: Record<string, StartMock> = {
+  'stores/instamart/server.ts': startInstamart,
+  'stores/dealsmart/server.ts': startDealsmart,
+};
 
 const CallBody = z.object({ tool: z.string(), args: z.record(z.string(), z.unknown()), approvalToken: z.string().optional() });
-const Envelope = z.object({ success: z.boolean(), data: z.unknown().optional(), error: z.object({ code: z.string().optional(), message: z.string() }).optional() });
-const RawCart = z.object({ items: z.array(z.record(z.string(), z.unknown())) });
-
-/** Turns any store's cart reply into the shared shape. One unreadable line fails the whole read. */
-function toStoreCart(storeId: string, raw: unknown): StoreCart {
-  const lines = RawCart.safeParse(raw).data?.items.map((i) => CartLine.safeParse({
-    storeId, productId: i.spinId ?? i.productId, name: i.itemName ?? i.title ?? i.name,
-    qty: i.quantity ?? i.qty, unitPrice: i.discountedFinalPrice ?? i.unitPrice ?? i.price,
-  }));
-  if (!lines || lines.some((l) => !l.success)) throw new ToolError('INTERNAL', `${storeId} returned a malformed cart`);
-  return storeCart(storeId, lines.map((l) => l.data!));
-}
-
-function unwrap(res: CallToolResult): unknown {
-  const text = res.content?.[0]?.type === 'text' ? res.content[0].text : '';
-  let body: unknown = res.structuredContent;
-  if (body === undefined) {
-    try { body = JSON.parse(text); } catch { body = text; /* a plain-text reply */ }
-  }
-  const env = Envelope.safeParse(body).data;
-  if (res.isError || env?.success === false) {
-    const code = TOOL_ERROR_CODES.find((c) => c === env?.error?.code) ?? 'INTERNAL';
-    throw new ToolError(code, env?.error?.message ?? (text || 'the store refused the call'));
-  }
-  return env ? env.data : body;
-}
-
-function upstreamError(e: unknown, signal: AbortSignal): ToolError {
-  if (signal.aborted) return new ToolError('ABORTED', 'lease revoked: store call cancelled');
-  if (e instanceof McpError && e.code === ErrorCode.RequestTimeout) return new ToolError('TIMEOUT', e.message);
-  return new ToolError('UNAVAILABLE', `store call failed: ${e instanceof Error ? e.message : String(e)}`);
-}
 
 /** Forwards a call only for a leased run; writes and checkouts face further checks in the same tick. */
 export class Gateway {
@@ -110,10 +88,11 @@ export class Gateway {
       const upstream: Upstream = { config };
       this.upstreams.set(config.id, upstream);
       if (config.mock) {
-        if (!config.mockModule) throw new ToolError('INVALID_ARGS', `mock store ${config.id} has no mockModule`);
+        const name = config.mockModule ?? '';
+        const start = this.o.startMock ?? (Object.hasOwn(MOCK_STORES, name) ? MOCK_STORES[name] : undefined);
+        if (!start) throw new ToolError('INVALID_ARGS', `mock store ${config.id} names no built-in mock store: ${name}`);
         upstream.token = process.env[config.tokenEnv] || MOCK_DEV_TOKEN;
-        const mod = (await import(new URL(`../${config.mockModule}`, import.meta.url).href)) as MockModule;
-        const mock = await mod.start({ port: 0, token: upstream.token, dbPath: join(this.o.varDir, `mock-${config.id}.db`) });
+        const mock = await start({ port: 0, token: upstream.token, dbPath: join(this.o.varDir, `mock-${config.id}.db`) });
         this.mocks.push(mock);
         upstream.url = config.url.replace('{port}', String(mock.port));
       } else if (this.o.live) {

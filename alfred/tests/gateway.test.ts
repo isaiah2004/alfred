@@ -20,7 +20,7 @@ import { Gateway, type GatewayOptions } from '../src/proc/gateway.ts';
 import { GatewayClient } from '../src/proc/gatewayclient.ts';
 import { scrubbedEnv } from '../src/proc/env.ts';
 import { PriceBook, storeTools } from '../src/agent/storetools.ts';
-import { fake, writeStores } from './helpers/fakestore.ts';
+import { fake, start, writeStores } from './helpers/fakestore.ts';
 
 const signal = new AbortController().signal;
 const items = (productId: string, quantity = 1) => ({ items: [{ productId, quantity }] });
@@ -33,7 +33,7 @@ async function setup(t: TestContext, over: Partial<GatewayOptions> = {}) {
   const db = new Db(join(dir, 'alfred.db'));
   db.createRun({ id: 'run1', kind: 'test', trigger: 'test' });
   const approvalSecret = randomBytes(32);
-  const gw = new Gateway({ storesPath, dbPath: join(dir, 'alfred.db'), varDir: dir, live: false, approvalSecret, ...over });
+  const gw = new Gateway({ storesPath, dbPath: join(dir, 'alfred.db'), varDir: dir, live: false, approvalSecret, startMock: start, ...over });
   t.after(async () => { await gw.close(); db.close(); });
   await gw.start();
   gw.grant('run1', 'cap1');
@@ -136,6 +136,11 @@ test('a real store is refused without --live and a lowered checkout kind stops s
   await assert.rejects(setup(t, { storesPath: bad }), code('INVALID_ARGS'));
 });
 
+test('a mock store config cannot make the gateway load any other module', async (t) => {
+  // The fake config names this repository's test helper, which only an injected start may run.
+  await assert.rejects(setup(t, { startMock: undefined }), code('INVALID_ARGS'));
+});
+
 test('the worker environment carries no store token or model key', () => {
   const env = scrubbedEnv({ Path: '/bin', MOCK_INSTAMART_TOKEN: 'a', ANTHROPIC_API_KEY: 'b', SWIGGY_SESSION: 'c', NODE_OPTIONS: 'd' });
   assert.deepEqual(env, { Path: '/bin' });
@@ -159,7 +164,7 @@ test('a store cart write commits only after a priced, capped, read-back call', a
 });
 
 test('both shipped mock stores take a priced cart write and confirm it on read-back', async (t) => {
-  const env = await setup(t, { storesPath: join(ROOT, 'data', 'stores.json') });
+  const env = await setup(t, { storesPath: join(ROOT, 'data', 'stores.json'), startMock: undefined });
   const { call, prices } = runnerFor(env);
   for (const [store, query] of [['instamart', 'milk'], ['dealsmart', 'roller']]) {
     assert.equal((await call(`${store}.search`, { query })).ok, true);
