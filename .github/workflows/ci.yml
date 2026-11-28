@@ -37,3 +37,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run secrets -- --all
+      - run: npm run trap
+      - name: Simulated week end to end
+        if: matrix.os == 'ubuntu-latest'
+        run: npm run demo:check

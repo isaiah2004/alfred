@@ -245,9 +245,10 @@ export class Supervisor {
     if (state === 'running' || state === 'paused') {
       this.db.setRunState(runId, 'failed_safe', 'the worker exited unexpectedly');
       new IntentJournal(this.db).markInFlightUnknown(runId);
+      // A crashed worker's approvals die with it. A run that ended normally keeps them: its session's
+      // Approve all mints tokens under the run id, often while the run is still finishing.
+      this.tokens.revokeAll(runId);
     }
-    // Whatever state the run reached, a finished run's approvals are dead.
-    this.tokens.revokeAll(runId);
     await this.ask({ type: 'revoke', reqId: newId('req'), target: runId }).catch(() => { /* a dead gateway holds no lease */ });
     const run = this.db.getRun(runId)!;
     this.bus.publish('run_finished', runFinished(this.workers.get(runId)!, run.state), runId);
