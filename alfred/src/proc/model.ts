@@ -3,7 +3,7 @@ import { createAnthropic } from '@ai-sdk/anthropic';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { z } from 'zod';
-import type { Config } from '../config.ts';
+import { apiKeyFor, type Config } from '../config.ts';
 import { ToolError } from '../core/errors.ts';
 import { withTimeout } from '../core/reliability.ts';
 import { RecoveryAction, RecoveryView } from '../agent/planner.ts';
@@ -19,11 +19,12 @@ export function createGenerate(cfg: Pick<Config, 'provider' | 'model'>):
   if (provider === 'replay') {
     return async () => { throw new ToolError('INVALID_ARGS', 'Replay has no live model port'); };
   }
+  const apiKey = apiKeyFor(provider);
   const model = provider === 'anthropic'
-    ? createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY })(cfg.model)
+    ? createAnthropic({ apiKey })(cfg.model)
     : provider === 'openai'
-      ? createOpenAI({ apiKey: process.env.OPENAI_API_KEY })(cfg.model)
-      : createGoogleGenerativeAI({ apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY })(cfg.model);
+      ? createOpenAI({ apiKey })(cfg.model)
+      : createGoogleGenerativeAI({ apiKey })(cfg.model);
   return async view => {
     const prompt = JSON.stringify(RecoveryView.parse(view));
     const result = await withTimeout(5000, undefined, signal => generateText({
