@@ -78,13 +78,14 @@ test('Out of stock, over budget and late products are each dropped with their ru
     product('gone', { inStock: false }),
     product('dear', { price: 3001 }),
     product('broken', { price: -499 }),
+    product('nan', { price: Number.NaN }),
     product('late', { deliveryDays: 10 }),
     product('edge', { price: 3000, deliveryDays: 9 }),
   ], weekStart);
   assert.deepEqual(result.keep, ['edge']);
   assert.deepEqual(result.dropped.map((a) => [a.reason.split(':')[0], a.rule]), [
     ['gone', 'gift_out_of_stock'], ['dear', 'gift_over_budget'],
-    ['broken', 'gift_over_budget'], ['late', 'gift_arrives_late'],
+    ['broken', 'gift_over_budget'], ['nan', 'gift_over_budget'], ['late', 'gift_arrives_late'],
   ]);
 });
 

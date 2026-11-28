@@ -49,7 +49,7 @@ export function giftShortlist(need: Need, products: GiftProduct[], weekStart: st
     dropped.push({ rule, needId: need.id, reason: `${p.productId}: ${why}` });
   const fits = products.filter((p) => {
     if (!p.inStock) drop(p, 'gift_out_of_stock', 'out of stock');
-    else if (need.maxPrice === undefined || p.price <= 0 || p.price > need.maxPrice) {
+    else if (!(p.price > 0 && p.price <= (need.maxPrice ?? 0))) {
       drop(p, 'gift_over_budget', `price ₹${p.price} is not within the budget of ₹${need.maxPrice ?? 'unset'}`);
     } else if (!need.byDate || !arrivesInTime(p.deliveryDays, weekStart, need.byDate)) {
       drop(p, 'gift_arrives_late', `${p.deliveryDays}-day delivery does not arrive a day before ${need.byDate ?? 'an unset date'}`);
