@@ -17,8 +17,11 @@ export interface SessionActions {
 
 const ReadCart = z.object({ lines: z.array(CartLine) });
 const Order = z.object({ orderId: z.string() });
-/** Errors that can come after the request left: the store may have placed the order. */
-const MAYBE_SENT = new Set<string>(['TIMEOUT', 'ABORTED', 'UNAVAILABLE', 'INTERNAL', 'BUDGET_DEADLINE']);
+/** Errors that can come after the request left: the store may have placed the order. UNAVAILABLE is a refusal. */
+const MAYBE_SENT = new Set<string>(['TIMEOUT', 'ABORTED', 'INTERNAL', 'BUDGET_DEADLINE']);
+const UNKNOWN = 'unknown_outcome';
+/** Done for this session: ordered, or maybe ordered and waiting for someone to check the store. */
+const settled = (r: StoreResult | undefined) => r?.status === 'submitted' || !!r?.detail?.startsWith(UNKNOWN);
 
 const resultOf = (o: ToolOutcome): unknown => {
   if (!o.ok) throw new ToolError(o.error.code, o.error.message, o.error.details);
@@ -82,8 +85,12 @@ export function createSessionActions(deps: {
     }
     held.delete(key(s, cart.storeId));   // single use: spent or refused, never offered again
     const outcome = await deps.call(`${cart.storeId}.checkout`, {}, { approvalToken: token });
-    // Fail closed: an order the store may have placed counts toward the cap until reconciled.
-    if (!outcome.ok && MAYBE_SENT.has(outcome.error.code)) deps.unknown?.(`unknown:${r?.tokenId ?? cart.hash}`, cart.total);
+    // Fail closed: an order the store may have placed counts toward the cap, and is never paid for again
+    // from here, until someone checks the store.
+    if (!outcome.ok && MAYBE_SENT.has(outcome.error.code) && outcome.error.details?.sent !== false) {
+      deps.unknown?.(`unknown:${r?.tokenId ?? cart.hash}`, cart.total);
+      return { ...base, status: 'failed', detail: `${UNKNOWN}: ${outcome.error.code}: check ${cart.storeId} before paying again` };
+    }
     const order = Order.parse(resultOf(outcome));
     deps.ordered?.(order.orderId, cart.total);
     return { ...base, status: 'submitted', orderId: order.orderId };
@@ -101,7 +108,7 @@ export function createSessionActions(deps: {
         // Write each changed cart to its store first, so the store holds what will be approved.
         // A failed write throws and leaves the saved session as it was.
         const changed = next.carts.filter((c) => s.carts.find((o) => o.storeId === c.storeId)?.hash !== c.hash);
-        const ordered = changed.find((c) => s.results.some((r) => r.storeId === c.storeId && r.status === 'submitted'));
+        const ordered = changed.find((c) => s.results.some((r) => r.storeId === c.storeId && settled(r)));
         if (ordered) throw new ToolError('POLICY_DENIED', `${ordered.storeId} is already ordered; its cart can no longer change`);
         for (const c of changed) resultOf(await deps.call(`${c.storeId}.update_cart`, cartArgs(c, s.skus ?? {}), {}));
         const stale = staleStores(next);
@@ -133,7 +140,7 @@ export function createSessionActions(deps: {
       let results = s.results;
       for (const c of carts) {
         const r = s.results.find((x) => x.storeId === c.storeId);
-        if (r?.status === 'submitted' || (r?.approvedHash === c.hash && held.has(key(s, c.storeId)))) continue;
+        if (settled(r) || (r?.approvedHash === c.hash && held.has(key(s, c.storeId)))) continue;
         revoke(s, r);
         const token = tokens.mint(s.runId, c.hash, c.total);
         held.set(key(s, c.storeId), token);
@@ -155,7 +162,7 @@ export function createSessionActions(deps: {
     const carts = s.carts.filter((c) => c.lines.length > 0);
     for (const cart of carts) {
       const r = s.results.find((x) => x.storeId === cart.storeId);
-      if (r?.status === 'submitted') continue;
+      if (settled(r)) continue;
       const out = await checkout(s, cart, r).catch((e): StoreResult & { live?: StoreCart } => {
         // The token may already be spent by policy: drop it so Approve all re-asks this store.
         revoke(s, r);
