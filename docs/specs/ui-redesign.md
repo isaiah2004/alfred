@@ -107,3 +107,9 @@ PRs 2–4 run in parallel after PR 1. Each one:
 - stays at 300 lines or fewer;
 - includes before-and-after screenshots at 390 px and at 1440 px, light and dark;
 - gets a Haiku review.
+
+## Changes
+
+- **Mobile shapes:** `/m` uses the reference's own values at 390 px where they differ from the table: cards radius 22 px, hero radius 28 px, and a 4 px edge under the hero's buttons.
+- **Budget card:** the API exposes no spending cap, so the bar shows what stayed in the cart against what Alfred left out (`budget_trim` adjustments), not an amount remaining.
+- **Mobile PRs:** three stacked PRs to stay under the size limit: Today and its finished state; the Session review; Activity, Rules, mid-week cards and the nav.
