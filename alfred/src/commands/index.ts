@@ -35,3 +35,5 @@ register('status', 'Show recent runs and control flags', status);
 register('verify', 'Check the hash chain of every trace (or the given run ids)', async (a) => (await import('./verify.ts')).verify(a));
 register('help', 'Show this help', help);
 register('serve', 'Run the live dashboard', async () => { await (await import('./serve.ts')).serve(); });
+register('run', 'Run a job under the supervisor', async (a) => (await import('./run.ts')).run(a));
+register('kill', 'Stop a run, or everything (default: all)', async (a) => (await import('./kill.ts')).kill(a));
