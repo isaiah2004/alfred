@@ -3,7 +3,7 @@
 import type { JobDef } from '../agent/registry.ts';
 import type { Clock } from '../core/clock.ts';
 import type { Db } from '../core/db.ts';
-import { asToolError } from '../core/errors.ts';
+import { ToolError, asToolError } from '../core/errors.ts';
 import { due } from '../domain/schedule.ts';
 
 const MINUTE_MS = 60_000;
@@ -31,7 +31,12 @@ export class Scheduler {
   private stopper?: AbortController;
   private loop?: Promise<void>;
 
+  /** Refuses a cadence that would never come due or would start a job every tick. */
   constructor(deps: SchedulerDeps) {
+    for (const { name, cadence } of deps.defs) {
+      const bad = cadence && (('every' in cadence && !(cadence.every > 0)) || ('daily' in cadence && cadence.daily.length === 0));
+      if (bad) throw new ToolError('INVALID_ARGS', `job ${name} has an invalid cadence ${JSON.stringify(cadence)}`);
+    }
     this.deps = deps;
   }
 
@@ -111,14 +116,19 @@ export class Scheduler {
       return undefined;
     }
     void started.done.then(free, free);
-    this.deps.db.setControl(`last_run:${def.name}`, now);
+    // An escalation is an extra run: it must not use up the next scheduled slot.
+    if (trigger === 'schedule') this.deps.db.setControl(`last_run:${def.name}`, now);
     return started.runId;
   }
 
-  /** True while the kill switch is on; each pause is published once. */
+  /** True while the kill switch is on; each pause and each resume is published once. */
   private killed(): boolean {
     const on = this.deps.db.getControl('kill_all') === 'on';
     if (on && !this.paused) this.deps.publish('scheduler_paused', { reason: 'kill_all is on' });
+    if (!on && this.paused) {
+      this.deps.db.setControl('scheduler', 'on');
+      this.deps.publish('scheduler_resumed', { reason: 'kill_all cleared' });
+    }
     this.paused = on;
     return on;
   }

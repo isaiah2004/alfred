@@ -1,0 +1,56 @@
+import { join } from 'node:path';
+import type { SessionActions } from '../agent/checkout.ts';
+import { JOB_DEFS } from '../agent/registry.ts';
+import { loadConfig, type Config } from '../config.ts';
+import { realClock, type Clock } from '../core/clock.ts';
+import { Scheduler } from '../proc/scheduler.ts';
+import { Supervisor } from '../proc/supervisor.ts';
+import { startDashboard } from '../server/http.ts';
+
+/**
+ * The supervisor (gateway and mock stores), the dashboard and the scheduler, wired together.
+ * `actions` is the Session page's checkout, injected by whoever builds it.
+ */
+export async function startAlfred(cfg: Config, o: { clock: Clock; actions?: SessionActions }) {
+  const supervisor = new Supervisor(cfg);
+  const scheduler = new Scheduler({
+    startRun: supervisor.startRun.bind(supervisor), db: supervisor.db, clock: o.clock, defs: JOB_DEFS, publish: supervisor.bus.publish.bind(supervisor.bus),
+  });
+  let dashboard: Awaited<ReturnType<typeof startDashboard>>;
+  try {
+    await supervisor.start();
+    dashboard = await startDashboard({ db: supervisor.db, bus: supervisor.bus, port: cfg.port, publicDir: join(cfg.root, 'public'), actions: o.actions });
+  } catch (e) {
+    await supervisor.stop();
+    throw e;
+  }
+  scheduler.start();
+  return {
+    supervisor, scheduler, port: dashboard.port,
+    /** Stops starting jobs first, then the dashboard, then kills any live run and the gateway. */
+    async stop(): Promise<void> {
+      await scheduler.stop();
+      await dashboard.close();
+      await supervisor.stop();
+    },
+  };
+}
+
+/** alfred start : runs Alfred until Ctrl-C, then stops everything cleanly. */
+export async function start(_args: string[]): Promise<number> {
+  // Held for the whole run, so neither a second Ctrl-C nor the supervisor's own re-raise ends the process mid-shutdown.
+  let interrupted!: () => void;
+  const stopping = new Promise<void>((resolve) => { interrupted = resolve; });
+  const onSigint = () => interrupted();
+  process.on('SIGINT', onSigint);
+  try {
+    const alfred = await startAlfred(loadConfig(), { clock: realClock });
+    console.log(`Alfred is running. Dashboard: http://127.0.0.1:${alfred.port}  (Ctrl-C stops everything)`);
+    await stopping;
+    console.log('stopping...');
+    await alfred.stop();
+    return 0;
+  } finally {
+    process.off('SIGINT', onSigint);
+  }
+}
