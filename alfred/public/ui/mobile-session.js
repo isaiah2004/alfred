@@ -1,9 +1,8 @@
 // The Sunday session: taste picks as option cards, rules as done steps, the budget and Approve all.
 import { el } from './api.js';
 import { day, minutes, money, plural, storeName, words } from './format.js';
-import { button, chip, decided, div, fold, icon, span, sum, thumb, tidy, topic } from './mobile-kit.js';
+import { button, chip, decided, div, fold, icon, span, storeRows, sum, thumb, tidy, topic } from './mobile-kit.js';
 import { lineFor, resultFor, standing, trims } from './mobile-model.js';
-import { storeRows } from './mobile-today.js';
 
 /** What choosing this option would mean for the cart, as the status pill. */
 function verdict(s, d, o) {
@@ -33,7 +32,7 @@ function optionCard(s, d, o, ctx) {
 }
 
 /** The chosen option up front and the rest behind a disclosure; every option when nothing is chosen. */
-function choice(s, d, ctx) {
+export function choice(s, d, ctx) {
   const chosen = d.options.find((o) => o.id === d.chosenId);
   const need = s.needs.find((n) => n.id === d.needId);
   const gift = need?.source === 'gift';
@@ -58,10 +57,11 @@ function budget(s) {
 function approval(s, now, ctx) {
   const again = now.left.filter((c) => ['failed', 'needs_reapproval'].includes(resultFor(s, c.storeId)?.status));
   let note = 'Approving accepts the picks above.';
-  if (now.blocked.length) note = `Pick an option for ${now.blocked.map((d) => words(d.topic)).join(' and ')} first.`;
+  if (ctx.killed) note = 'Alfred is stopped. Resume to approve.';
+  else if (now.blocked.length) note = `Pick an option for ${now.blocked.map((d) => words(d.topic)).join(' and ')} first.`;
   else if (again.length) note = `Not every order went through. This covers ${again.map((c) => storeName(c.storeId)).join(' and ')} again.`;
   const approve = button('approve', 'btn grad', () => ctx.approve(s), ctx.busy ? 'Working…' : `Approve all · ${money(sum(now.left))}`);
-  approve.disabled = ctx.busy || now.blocked.length > 0;
+  approve.disabled = ctx.busy || ctx.killed || now.blocked.length > 0;
   const status = el('p', { className: 'sub' }, note);
   status.setAttribute('role', 'status');
   return div('cta', status, approve);

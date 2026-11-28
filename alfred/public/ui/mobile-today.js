@@ -1,10 +1,9 @@
 // Today: the week's status in the hero, then one card per store, before and after approval.
-import { day, money, plural, storeName, words } from './format.js';
+import { day, money, plural } from './format.js';
 import { el } from './api.js';
-import { button, chip, decided, div, fold, heading, icon, span, sum, thumb, tidy } from './mobile-kit.js';
-import { resultFor, standing } from './mobile-model.js';
-
-const BADGES = { submitted: ['ok', 'Ordered'], handed_off: ['pick', 'Ready to pay'], failed: ['bad', 'Failed'], needs_reapproval: ['warn', 'Approve again'], pending: ['', 'Pending'] };
+import { button, decided, div, fold, heading, icon, span, storeRows, sum } from './mobile-kit.js';
+import { standing } from './mobile-model.js';
+import { midweekCards } from './mobile-midweek.js';
 
 function line(s, now) {
   if (s.status === 'killed') return 'Nothing else will be ordered until you resume.';
@@ -23,25 +22,15 @@ function hero(s, now) {
     !now.finished && button('review', 'btn white', () => { location.hash = 'session'; }, icon('arrow'), 'Review your week'));
 }
 
-/** One row per store: what is in the cart and, after approval, what happened to it. */
-export const storeRows = (s) => s.carts.filter((c) => c.lines.length || resultFor(s, c.storeId)).map((c) => {
-  const r = resultFor(s, c.storeId);
-  const [tone, label] = r ? BADGES[r.status] : ['', 'In cart'];
-  return div('card row', thumb(c.storeId),
-    div('grow', el('strong', {}, `${storeName(c.storeId)} · ${plural(c.lines.length, 'item')}`),
-      el('small', {}, r?.orderId ? `Order ${r.orderId}` : r?.detail ? tidy(words(r.detail)) : c.lines.map((l) => l.name).join(', '))),
-    div('end', el('b', { className: 'price num' }, money(c.total)), chip(tone, label)));
-});
-
 export function todayView(ctx) {
   const s = ctx.data.week;
   const now = new Date();
   const hour = now.getHours();
   const top = el('header', {}, div('sub', now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })),
     el('h1', {}, hour < 12 ? 'Morning' : hour < 17 ? 'Afternoon' : 'Evening'));
-  if (!s) return [top, div('card', 'No session yet. Your week will show up here when it’s ready.')];
+  if (!s) return [top, div('card', 'No session yet. Your week will show up here when it’s ready.'), ...midweekCards(ctx)];
   const state = standing(s);
-  return [top, hero(s, state),
+  return [top, hero(s, state), ...midweekCards(ctx),
     state.filled.length > 0 && heading(state.finished ? 'Your orders' : 'In your cart', money(sum(s.carts))),
     div('stack', ...storeRows(s)),
     state.finished && fold(ctx, 'decided', 'See what Alfred decided', ...decided(s))];
