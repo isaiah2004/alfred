@@ -17,14 +17,17 @@ import { withTimeout } from '../core/reliability.ts';
 import { ApprovalTokens } from '../core/tokens.ts';
 import { TraceWriter } from '../core/trace.ts';
 import { newId } from '../core/util.ts';
+import { StoreCart } from '../domain/schemas.ts';
 import { parseStores, type StoreConfig } from '../domain/stores.ts';
 import { monotonicMs } from './clock.ts';
 import { scrubbedEnv } from './env.ts';
+import { GatewayClient } from './gatewayclient.ts';
 import type { GatewayCommand, GatewayEvent, WriteRecord } from './gateway.ts';
 import type { WorkerEvent } from './worker.ts';
 
 const CONTROL_POLL_MS = 250;
 const GATEWAY_REPLY_MS = 1000;
+const CART_READ_MS = 8000;
 const GATEWAY_START_MS = 15_000;
 const GATEWAY_EXIT_MS = 2000;
 
@@ -167,6 +170,19 @@ export class Supervisor {
       this.killing.set(runId, revoked.then(() => this.stopWorker(worker, { runId, trigger, startedAt, tokensRevoked })));
     }
     return revoked.then(() => Promise.all(ids.map((id) => this.killing.get(id)!)));
+  }
+
+  /** Reads a store's real cart through the gateway, to reconcile it with the journal. */
+  async readCart(storeId: string): Promise<StoreCart> {
+    const reader = newId('reader');
+    const capability = randomBytes(24).toString('hex');
+    await this.ask({ type: 'grant', reqId: newId('req'), runId: reader, capability });
+    try {
+      const client = new GatewayClient(this.gatewayUrl, reader, capability);
+      return StoreCart.parse(await client.call(`${storeId}.get_cart`, {}, AbortSignal.timeout(CART_READ_MS)));
+    } finally {
+      await this.ask({ type: 'revoke', reqId: newId('req'), target: reader });
+    }
   }
 
   async stop(): Promise<void> {

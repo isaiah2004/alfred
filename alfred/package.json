@@ -19,6 +19,7 @@
     "verify": "node --disable-warning=ExperimentalWarning src/cli.ts verify",
     "doctor": "node --disable-warning=ExperimentalWarning src/cli.ts doctor",
     "kill": "node --disable-warning=ExperimentalWarning src/cli.ts kill",
+    "killtest": "node --disable-warning=ExperimentalWarning scripts/killtest.ts",
     "test": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 \"tests/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "secrets": "node scripts/secret-scan.mjs",
