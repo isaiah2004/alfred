@@ -19,6 +19,8 @@ export interface PolicyHints {
   spendAmount?: number;
   /** Cart hash the call acts on (irreversible tools). */
   cartHash?: string;
+  /** True if something in the cart has no price read from the store. */
+  unpriced?: boolean;
   /** True if the call would reach a real (non-mock) system. */
   live?: boolean;
 }

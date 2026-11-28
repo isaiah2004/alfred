@@ -93,6 +93,9 @@ export class PolicyEngine {
     // Writes and irreversible actions need a live supervisor lease (dead man's switch).
     if (!ctx.leaseValid()) return deny('lease', 'no valid supervisor lease: writes are disabled');
 
+    // Caps cannot be checked on an unknown price, so the write fails closed.
+    if (hints.unpriced) return deny('unpriced_item', 'no price read from the store for something in this cart');
+
     if (hints.projectedCartTotal !== undefined) {
       if (hints.projectedCartTotal > ctx.capPerOrder * 2) {
         return deny('spend_cap_order', `cart would reach ₹${hints.projectedCartTotal}, over 2× the per-order cap`, 'spending_anomaly');
