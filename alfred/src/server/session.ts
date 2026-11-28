@@ -1,16 +1,10 @@
 // Sunday session routes. Thin handlers: approval and spending rules live behind SessionActions.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
+import type { SessionActions } from '../agent/checkout.ts';
 import type { Db } from '../core/db.ts';
 import { ToolError } from '../core/errors.ts';
 import { Session } from '../domain/schemas.ts';
-
-// TODO(feat/combo-checkout): replace with the import from agent/checkout.ts once it merges.
-export interface SessionActions {
-  pick(sessionId: string, decisionId: string, optionId: string): Session;
-  approveAll(sessionId: string): Session;
-  submit(sessionId: string): Promise<Session>;
-}
 
 const MAX_BODY_BYTES = 16 * 1024;
 const PickBody = z.object({ decisionId: z.string().min(1), optionId: z.string().min(1) });

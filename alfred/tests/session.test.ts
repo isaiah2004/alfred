@@ -6,7 +6,10 @@ import { Db } from '../src/core/db.ts';
 import { ToolError } from '../src/core/errors.ts';
 import { storeCart } from '../src/domain/cart.ts';
 import { Session } from '../src/domain/schemas.ts';
-import { handleSession, type SessionActions } from '../src/server/session.ts';
+import type { SessionActions } from '../src/agent/checkout.ts';
+import { Bus } from '../src/core/bus.ts';
+import { startDashboard } from '../src/server/http.ts';
+import { handleSession } from '../src/server/session.ts';
 
 const session = Session.parse({
   id: 'ses_1', runId: 'run_1', weekStart: '2026-11-30', status: 'ready', needs: [], adjustments: [],
@@ -128,4 +131,16 @@ test('checkout errors keep their message but unexpected errors reveal nothing', 
   });
   assert.deepEqual(await call(APPROVE), { status: 409, body: { error: 'over the weekly cap' } });
   assert.deepEqual(await call(PICK, choice), { status: 500, body: { error: 'internal error' } });
+});
+
+test('the dashboard serves the session routes and passes its checkout actions through', async (t) => {
+  const db = new Db(':memory:');
+  db.saveSession(session);
+  const calls: string[] = [];
+  const server = await startDashboard({ db, bus: new Bus(db), port: 0, publicDir: 'public', actions: fakeActions(calls) });
+  t.after(async () => { await server.close(); db.close(); });
+  const base = `http://127.0.0.1:${server.port}/api/session`;
+  assert.deepEqual(await (await fetch(base)).json(), { session });
+  assert.equal((await fetch(`${base}/ses_1/approve`, { method: 'POST' })).status, 200);
+  assert.deepEqual(calls, ['approveAll ses_1', 'submit ses_1']);
 });

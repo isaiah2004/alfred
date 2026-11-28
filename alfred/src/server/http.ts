@@ -2,9 +2,10 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import type { Db } from '../core/db.ts';
 import type { Bus } from '../core/bus.ts';
+import { handleSession } from './session.ts';
 
 /** Starts the bounded local monitoring server. */
-export async function startDashboard(o: { db: Db; bus: Bus; port: number; publicDir: string }): Promise<{ port: number; close(): Promise<void> }> {
+export async function startDashboard(o: { db: Db; bus: Bus; port: number; publicDir: string; actions?: Parameters<typeof handleSession>[3]['actions'] }): Promise<{ port: number; close(): Promise<void> }> {
   const files: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/style.css': 'style.css' };
   const server = createServer(async (req, res) => {
     const json = (status: number, value: unknown) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(value)); };
@@ -25,6 +26,7 @@ export async function startDashboard(o: { db: Db; bus: Bus; port: number; public
         else { o.db.setControl('kill_all', 'off'); json(200, { ok: true }); } return;
       }
       if (req.method === 'GET' && files[url.pathname]) { const content = await readFile(`${o.publicDir}/${files[url.pathname]}`); res.writeHead(200, { 'content-type': url.pathname.endsWith('.js') ? 'text/javascript; charset=utf-8' : url.pathname.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/html; charset=utf-8' }); res.end(content); return; }
+      if (await handleSession(req, res, url, o)) return;
       json(404, { error: 'not found' });
     } catch { if (!res.headersSent) json(500, { error: 'internal error' }); else res.end(); }
   });
