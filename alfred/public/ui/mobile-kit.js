@@ -8,6 +8,8 @@ const ICONS = {
   clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l4 2',
   check: 'M5 13l4 4L19 7',
   arrow: 'M4 12h15M13 6l6 6-6 6',
+  back: 'M15 5l-7 7 7 7',
+  spark: 'M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z',
 };
 
 export function icon(name) {

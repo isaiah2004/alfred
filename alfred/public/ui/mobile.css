@@ -2,16 +2,17 @@
 :root { --sky: linear-gradient(135deg, #4F7BFF, #8A5CFF); --sun: linear-gradient(135deg, #FFB547, #FF7A45); --mint: linear-gradient(135deg, var(--ok), var(--teal)); --track: var(--line); --r-card: 22px; }
 body { font-size: 14px; }
 #app { max-width: 430px; min-height: 100dvh; margin: 0 auto; padding: 22px 18px 32px; }
-header { padding: 0 4px; }
+header, .why { padding: 0 4px; }
 h1 { font-weight: 700; }
 h2 { font-size: 18px; }
 .sub, small { font-size: 12.5px; color: var(--muted); }
 small { display: block; }
 .icon { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .stack { display: flex; flex-direction: column; gap: 10px; }
-.section { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 22px 4px 10px; }
+.between, .section { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.section { margin: 22px 4px 10px; }
 .card { padding: 14px; }
-.card + .card, #app > * + .card, #app > * + .stack, #app > * + .fold { margin-top: 12px; }
+.card + .card, #app > * + .card, #app > * + .stack, #app > * + .fold, #app > * + .saved { margin-top: 12px; }
 .stack > .card + .card { margin-top: 0; }
 .chip { padding: 4px 9px; font: 600 11.5px/1.35 var(--f-body); background: var(--track); }
 .chip:not(.ok, .warn, .bad, .pick) { color: var(--ink2); }
@@ -35,6 +36,7 @@ small { display: block; }
 
 .btn { width: 100%; min-height: 48px; font-size: 15px; }
 .btn.white { background: #fff; color: #121214; box-shadow: 0 4px 0 rgb(0 0 0 / 18%); }
+.btn.grad { background: var(--hero); color: #fff; box-shadow: 0 4px 0 var(--hero-edge); }
 
 .row { display: flex; align-items: center; gap: 12px; }
 .grow { flex: 1; min-width: 0; }
@@ -42,6 +44,23 @@ small { display: block; }
 .end { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
 .price { font: 700 16px/1.2 var(--f-head); }
 .thumb { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 14px; color: #fff; font: 800 18px/1 var(--f-head); }
+
+.head { display: flex; align-items: center; gap: 10px; padding: 0 4px 4px; }
+.back { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--card); cursor: pointer; }
+.back .icon { width: 18px; height: 18px; }
+.choice { margin-top: 20px; }
+.option { width: 100%; padding: 0; overflow: hidden; text-align: left; cursor: pointer; }
+.option:disabled { cursor: default; }
+.option[aria-pressed='true'] { border-color: var(--violet); }
+.option > span, .info, .info > .title, .info > .sub, .verdict > span:first-child { display: block; }
+.option > .top { display: flex; gap: 12px; padding: 14px; }
+.cover { display: grid; place-items: center; flex: none; width: 72px; height: 96px; border-radius: 10px; color: #fff; font: 800 24px/1 var(--f-head); box-shadow: 0 6px 14px -6px rgb(0 0 0 / 35%); }
+.info { min-width: 0; }
+.title { margin-top: 5px; font: 700 15px/1.25 var(--f-head); }
+.info > .sub { margin: 3px 0 8px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.option > .verdict { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-top: 1px solid var(--line); }
+.verdict b { font: 700 13px/1.4 var(--f-head); }
 
 .fold > summary { padding: 10px 4px; cursor: pointer; font: 600 13px/1.4 var(--f-body); color: var(--muted); }
 .steps { padding: 12px 14px; }
@@ -54,3 +73,11 @@ small { display: block; }
 .tick.bad { background: var(--kill); }
 .tick.wait { border: 2px dashed var(--muted); opacity: 0.6; }
 
+.done { margin: 8px 4px 0; }
+.figure { margin: 4px 0 10px; font: 800 36px/1.1 var(--f-head); letter-spacing: -0.03em; }
+.bar { height: 12px; margin-bottom: 8px; border-radius: 99px; overflow: hidden; background: var(--track); }
+.bar span { display: block; height: 100%; background: var(--mint); }
+.saved { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 22px; background: var(--sky); color: #fff; font-size: 13px; }
+.saved .icon { width: 22px; height: 22px; }
+.cta { position: sticky; bottom: 0; z-index: 1; margin: 12px -18px -32px; padding: 20px 18px 16px; text-align: center; background: linear-gradient(transparent, var(--paper) 22px); }
+.cta p { margin-bottom: 10px; }
