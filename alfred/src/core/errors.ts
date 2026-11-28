@@ -13,6 +13,7 @@ export const TOOL_ERROR_CODES = [
   'TOKEN_INVALID',
   'CAP_EXCEEDED',
   'INTERNAL',
+  'BUDGET_DEADLINE',
 ] as const;
 
 export type ToolErrorCode = (typeof TOOL_ERROR_CODES)[number];

@@ -20,10 +20,11 @@ import { newId } from '../core/util.ts';
 import { StoreCart } from '../domain/schemas.ts';
 import { parseStores, type StoreConfig } from '../domain/stores.ts';
 import { monotonicMs } from './clock.ts';
+import { runFinished } from './runsummary.ts';
 import { scrubbedEnv } from './env.ts';
 import { GatewayClient } from './gatewayclient.ts';
 import type { GatewayCommand, GatewayEvent, WriteRecord } from './gateway.ts';
-import type { WorkerEvent } from './worker.ts';
+import type { RunSummary, WorkerEvent } from './worker.ts';
 
 const CONTROL_POLL_MS = 250;
 const GATEWAY_REPLY_MS = 1000;
@@ -33,7 +34,10 @@ const GATEWAY_EXIT_MS = 2000;
 
 export interface RunResult { runId: string; state: RunState; reason: string }
 export interface KillReport { runId: string; trigger: string; startedAt: number; stopMs: number; hardKilled: boolean; tokensRevoked: number; unknownIntents: number }
-interface Worker { child: ChildProcess; capability: string; exited: Promise<void>; done: Promise<RunResult> }
+interface Worker {
+  child: ChildProcess; capability: string; exited: Promise<void>; done: Promise<RunResult>;
+  job: string; startedAt: string; startedMs: number; summary?: RunSummary;
+}
 
 function forkModule(module: string, env: NodeJS.ProcessEnv): ChildProcess {
   // Its own process group on POSIX, so the whole tree can be killed at once.
@@ -134,9 +138,13 @@ export class Supervisor {
     const capability = randomBytes(24).toString('hex');
     const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
     const done = exited.then(() => this.finish(runId));
-    this.workers.set(runId, { child, capability, exited, done });
+    // Summaries are in simulated time: a scheduled run starts at its `params.now`.
+    const startedAt = typeof params.now === 'string' && !Number.isNaN(Date.parse(params.now)) ? params.now : new Date().toISOString();
+    const worker: Worker = { child, capability, exited, done, job, startedAt, startedMs: Date.now() };
+    this.workers.set(runId, worker);
     child.on('message', async (m: WorkerEvent | { kind: 'bus'; event: BusEvent }) => {
       if (m.kind === 'bus') this.bus.relay(m.event);
+      else if (m.kind === 'summary') worker.summary = m.summary;
       else if (m.kind === 'heartbeat') {
         const expiresAt = await this.renew(runId);
         if (expiresAt) post(child, { type: 'lease', expiresAt });
@@ -146,7 +154,7 @@ export class Supervisor {
     if (leaseExpiresAt) {
       post(child, {
         type: 'start', runId, job, trigger, params, capability, leaseExpiresAt, gatewayUrl: this.gatewayUrl, stores: this.stores,
-        cfg: { dbPath, tracesDir, live, capPerOrder, capPerWeek, costBudgetUsd },
+        cfg: { dbPath, dataDir: this.cfg.dataDir, tracesDir, live, capPerOrder, capPerWeek, costBudgetUsd },
       });
       this.bus.publish('run_started', { job, trigger }, runId);
     } else if (this.db.getRun(runId)?.state === 'running' && this.db.getControl('kill_all') !== 'on') {
@@ -247,6 +255,7 @@ export class Supervisor {
     }
     await this.ask({ type: 'revoke', reqId: newId('req'), target: runId }).catch(() => { /* a dead gateway holds no lease */ });
     const run = this.db.getRun(runId)!;
+    this.bus.publish('run_finished', runFinished(this.workers.get(runId)!, run.state), runId);
     this.workers.delete(runId);
     return { runId, state: run.state, reason: run.reason ?? '' };
   }

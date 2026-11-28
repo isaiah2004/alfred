@@ -3,22 +3,38 @@
  * gateway, heartbeats to keep its lease, and is killed if it does not stop when asked.
  */
 import { jobs } from '../agent/jobs.ts';
+import { JOB_DEFS } from '../agent/registry.ts';
 import { AgentRuntime, type WorkerCommand, type WorkerStart } from '../agent/runtime.ts';
 import { LEASE_MS } from '../config.ts';
+import { Db } from '../core/db.ts';
 
 const HEARTBEAT_MS = LEASE_MS / 5;
 const DRAIN_MS = 1000;
 
+/** What a run reports for its `run_finished` summary. */
+export interface RunSummary { tier?: string; usedModel: boolean; signalsIn: number; signalsOut: number; outcome?: 'nothing_new' }
+
 /** Worker to supervisor. Bus events arrive separately, sent by `core/bus.ts`. */
-export type WorkerEvent = { kind: 'heartbeat' } | { kind: 'done' };
+export type WorkerEvent = { kind: 'heartbeat' } | { kind: 'summary'; summary: RunSummary } | { kind: 'done' };
+
+const send = (event: WorkerEvent) => { if (process.connected) process.send?.(event); };
 
 let runtime: AgentRuntime | undefined;
 const orphaned = () => process.exit(0);
 
 async function run(start: WorkerStart): Promise<void> {
   runtime = new AgentRuntime(start);
-  const heartbeat = setInterval(() => { if (process.connected) process.send?.({ kind: 'heartbeat' }); }, HEARTBEAT_MS);
-  await runtime.execute(Object.hasOwn(jobs, start.job) ? jobs[start.job] : undefined);
+  const heartbeat = setInterval(() => send({ kind: 'heartbeat' }), HEARTBEAT_MS);
+  // Sent first, so a run killed before it finishes still has its tier.
+  const tier = JOB_DEFS.find((d) => d.name === start.job)?.tier;
+  send({ kind: 'summary', summary: { tier, usedModel: false, signalsIn: 0, signalsOut: 0 } });
+  const { dbPath, dataDir, capPerOrder, capPerWeek } = start.cfg;
+  const db = new Db(dbPath);
+  const result = await runtime.execute(Object.hasOwn(jobs, start.job) ? jobs[start.job] : undefined,
+    { db, dataDir, caps: { perStore: capPerOrder, combo: capPerWeek, budget: capPerWeek } });
+  db.close();
+  const { usedModel = false, signalsIn = 0, signalsOut = 0, outcome } = result;
+  send({ kind: 'summary', summary: { tier, usedModel, signalsIn, signalsOut, outcome } });
   clearInterval(heartbeat);
   // Let the process drain instead of calling exit: on Windows, exiting while fetch handles are
   // still closing trips a libuv assertion. The timer covers a job that leaves something open.

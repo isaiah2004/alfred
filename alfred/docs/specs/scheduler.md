@@ -45,9 +45,14 @@ rule `script_read_only`.
   request during a live check-in or a kill waits for it to clear; further requests meanwhile are debounced. Each
   outcome is an `escalation` event with `rule` `escalate_checkin` or `escalation_debounced`.
 - **Budgets:** the worker gets the JobDef budget in `params.budget`; the runtime enforces it (deadline:
-  abort with `BUDGET_DEADLINE`; tool calls: policy rule `tool_budget`) and writes it as the first trace step `budget`.
+  abort with `BUDGET_DEADLINE`, and the run ends `failed_safe`; tool calls: policy rule `tool_budget`) and writes it
+  as the first trace step `budget`. An invalid budget fails the run before the job starts.
+- **Job dependencies:** the worker builds a `JobEnv { db, dataDir, caps }` for each job; `db` serves local tables only
+  (signals, sessions, control). Signal rows are parsed with `Signal.safeParse`; a row that fails is dropped.
 - **Run summary:** every run ends with bus event `run_finished { job, tier, startedAt, ms, usedModel, outcome, signalsIn, signalsOut }`
-  in simulated time. The timeline reads these.
+  in simulated time: `startedAt` is `params.now`, `ms` the elapsed time. The supervisor publishes it from the
+  worker's last `summary` message; `outcome` is `killed`, `failed` (`failed_safe`, `blocked_by_policy`), `nothing_new`
+  (a check-in with no unhandled signal) or `done`. The timeline reads these.
 
 ## Signals
 Table `signals(id TEXT PRIMARY KEY, at TEXT, kind TEXT, source TEXT, key TEXT UNIQUE, data TEXT, urgent INTEGER, handled_at TEXT, handled_by TEXT)`.

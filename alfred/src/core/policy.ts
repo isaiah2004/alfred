@@ -27,6 +27,8 @@ export interface PolicyContext {
   /** Verifies a single-use approval token against the exact cart. */
   verifyApproval: (token: string | undefined, hints: PolicyHints) => { ok: boolean; reason: string };
   live: boolean;
+  /** The run's tool-call budget, if it has one. */
+  toolBudget?: number;
 }
 
 export interface PolicyLimits {
@@ -76,6 +78,7 @@ export class PolicyEngine {
     if ((rec.byKey.get(key) ?? 0) > this.limits.maxIdenticalCalls * 3) {
       return deny('tool_loop', `identical ${name} call repeated ${rec.byKey.get(key)} times`, 'tool_loop');
     }
+    if (ctx.toolBudget !== undefined && rec.total > ctx.toolBudget) return deny('tool_budget', `run used its budget of ${ctx.toolBudget} tool calls`);
     if (rec.total > this.limits.maxCallsPerRun) return deny('tool_loop', `run exceeded ${this.limits.maxCallsPerRun} tool calls`, 'tool_loop');
 
     if (ctx.costUsd() >= ctx.costBudgetUsd) return deny('cost_budget', `model spend $${ctx.costUsd().toFixed(4)} reached budget $${ctx.costBudgetUsd}`, 'cost_budget');
