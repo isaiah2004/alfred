@@ -70,11 +70,11 @@ export function checkinJob(deps: CheckinDeps) {
       const fallback = { action: fallbackAction(signal, allowed), by: 'rules' as const };
       const choose = deps.choose;
       if (!choose) return fallback;
-      usedModel = true;
       const view = ChoiceView.parse({ signalId: signal.id, kind: signal.kind, urgent: signal.urgent, allowed, daysToSunday: daysToSunday(deps.now) });
       const ms = Math.max(1, Math.min(CHOOSE_TIMEOUT_MS, deadlineMs - (clock() - started)));
       try {
         const answer = CheckinAction.safeParse(await withTimeout(ms, rt.signal, () => choose(view)));
+        usedModel = true;
         return answer.success && allowed.includes(answer.data) ? { action: answer.data, by: 'model' } : fallback;
       } catch {
         // A slow or failing model cannot stop the check-in: the rules decide instead.

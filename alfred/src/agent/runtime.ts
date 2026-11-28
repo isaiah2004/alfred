@@ -9,7 +9,7 @@ import { ToolRunner, type ToolOutcome } from '../core/runner.ts';
 import { ToolRegistry } from '../core/tools.ts';
 import { TraceWriter } from '../core/trace.ts';
 import type { StoreConfig } from '../domain/stores.ts';
-import { GatewayClient } from '../proc/gatewayclient.ts';
+import { GatewayClient, ModelAnswer, ModelAsk } from '../proc/gatewayclient.ts';
 import { PriceBook, storeTools } from './storetools.ts';
 
 /** What the supervisor hands a worker. The only secret is this run's gateway capability. */
@@ -23,7 +23,7 @@ export interface WorkerStart {
   capability: string;
   leaseExpiresAt: number;
   stores: StoreConfig[];
-  cfg: { dbPath: string; dataDir: string; tracesDir: string; live: boolean; capPerOrder: number; capPerWeek: number; costBudgetUsd: number };
+  cfg: { dbPath: string; dataDir: string; tracesDir: string; live: boolean; capPerOrder: number; capPerWeek: number; costBudgetUsd: number; model?: boolean };
 }
 
 export type WorkerCommand = WorkerStart | { type: 'lease'; expiresAt: number } | { type: 'abort'; reason: string };
@@ -61,6 +61,9 @@ export class AgentRuntime {
   /** The run's budget, if it has one. An invalid `params.budget` fails the run before the job starts. */
   readonly budget?: Budget;
   private budgetInvalid: boolean;
+  /** Present only when the gateway holds a model key: the model picks one of `choices`, through the runner. */
+  readonly choose?: (task: string, facts: ModelAsk['facts'], choices: string[]) => Promise<z.infer<typeof ModelAnswer>>;
+  private costBudgetUsd: number;
   private start: WorkerStart;
   private abort = new AbortController();
   private db: Db;
@@ -83,6 +86,17 @@ export class AgentRuntime {
     const registry = new ToolRegistry();
     const gateway = new GatewayClient(start.gatewayUrl, runId, start.capability);
     for (const tool of storeTools(gateway, start.stores, this.prices)) registry.register(tool);
+    this.costBudgetUsd = cfg.costBudgetUsd;
+    if (cfg.model) {
+      // No retries: a repeated model call spends twice. The gateway's own timeout is shorter.
+      registry.register({ name: 'model.choose', kind: 'read', description: 'the gateway model picks one allowed choice', args: ModelAsk,
+        timeoutMs: 12_000, retries: 0, execute: (ask: ModelAsk, ctx) => gateway.choose(ask, ctx.signal) });
+      this.choose = async (task, facts, choices) => {
+        const r = await this.call('model.choose', { task, facts, choices }, `the model picks a ${task} choice`);
+        if (!r.ok) throw new ToolError(r.error.code, r.error.message);
+        return ModelAnswer.parse(r.result);
+      };
+    }
     this.runner = new ToolRunner({
       registry, bus, trace: this.trace, journal: new IntentJournal(db), policy: new PolicyEngine(),
       policyCtx: {
@@ -112,6 +126,11 @@ export class AgentRuntime {
   /** The only way a job touches a store: policy, trace, journal and read-back apply. */
   call(name: string, args: unknown, why: string): Promise<ToolOutcome> {
     return this.runner.call(name, args, { signal: this.signal, why });
+  }
+
+  /** Model spend left in this run's USD budget. */
+  costLeft(): number {
+    return this.costBudgetUsd - (this.db.getRun(this.runId)?.cost_usd ?? 0);
   }
 
   step(title: string, data: Record<string, unknown> = {}): void {

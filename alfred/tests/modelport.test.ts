@@ -1,14 +1,17 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { Db } from '../src/core/db.ts';
+import { parseStores } from '../src/domain/stores.ts';
 import { Gateway } from '../src/proc/gateway.ts';
 import { GatewayClient, type ModelAsk } from '../src/proc/gatewayclient.ts';
 import { scrubbedEnv } from '../src/proc/env.ts';
 import type { ModelRequest } from '../src/proc/model.ts';
+import { AgentRuntime } from '../src/agent/runtime.ts';
+import { jobs } from '../src/agent/jobs.ts';
 import { start, writeStores } from './helpers/fakestore.ts';
 
 const KEY = 'sk-test-model-key-0123456789';
@@ -38,7 +41,7 @@ async function setup(t: TestContext, tokens: number | undefined = 4000, hold = f
   await gw.start();
   gw.grant('run1', 'cap1', tokens);
   const url = `http://127.0.0.1:${gw.port}`;
-  return { db, gw, url, asked, client: new GatewayClient(url, 'run1', 'cap1') };
+  return { dir, db, gw, url, asked, storesPath, client: new GatewayClient(url, 'run1', 'cap1') };
 }
 
 test('a model call inside the token budget is answered and its spend lands in cost_usd', async (t) => {
@@ -105,4 +108,30 @@ test('a provider error never reaches the worker: its message may echo the key', 
   const err = await client.choose(ask, signal).then(() => undefined, (e: unknown) => e);
   assert.deepEqual({ code: (err as { code?: string }).code, message: (err as Error).message }, { code: 'UNAVAILABLE', message: 'model provider failed' });
   assert.ok(!JSON.stringify(err).includes(KEY));
+});
+
+async function checkinRun(t: TestContext, model: boolean) {
+  const g = await setup(t);
+  g.db.addSignal({ id: 'sig1', at: '2026-11-30T03:30:00Z', kind: 'calendar_changed', source: 'test', key: 'cal1', urgent: false, data: { added: [], removed: [], changed: [] } });
+  const rt = new AgentRuntime({
+    type: 'start', runId: 'run1', job: 'checkin', trigger: 'test', gatewayUrl: g.url, capability: 'cap1', leaseExpiresAt: Date.now() + 60_000,
+    params: { now: '2026-11-30T03:30:00Z', budget: { deadlineMs: 60_000, toolCalls: 30, tokens: 4000 } },
+    stores: parseStores(JSON.parse(readFileSync(g.storesPath, 'utf8'))),
+    cfg: { dbPath: join(g.dir, 'alfred.db'), dataDir: g.dir, tracesDir: g.dir, live: false, capPerOrder: 5000, capPerWeek: 12000, costBudgetUsd: 0.5, model },
+  });
+  const result = await rt.execute(jobs.checkin, { db: g.db, dataDir: g.dir, caps: { perStore: 5000, combo: 12000, budget: 12000 } });
+  return { ...g, result, trace: readFileSync(join(g.dir, 'run1.jsonl'), 'utf8') };
+}
+
+test('a check-in with the gateway model reports usedModel true and keeps the key out of the trace', async (t) => {
+  const { result, asked, db, trace } = await checkinRun(t, true);
+  assert.equal(result.usedModel, true);
+  assert.deepEqual([asked.length, db.getRun('run1')?.cost_usd], [1, 0.002]);
+  assert.equal(trace.includes('model.choose'), true);
+  assert.equal(trace.includes(KEY), false);
+});
+
+test('a check-in with no model key keeps the keyless fallback and reports usedModel false', async (t) => {
+  const { result, asked } = await checkinRun(t, false);
+  assert.deepEqual([result.state, result.usedModel, asked.length], ['completed', false, 0]);
 });
