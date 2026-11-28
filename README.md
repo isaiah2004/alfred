@@ -14,7 +14,7 @@ Needs Node 24 or newer. No API key or `.env` file is needed.
 cd alfred
 npm i
 npm run doctor                   # setup check; see the note below
-npm run demo                     # one simulated week, about 3.5 minutes
+npm run demo                     # one simulated week, a few minutes
 npm run alfred -- run weekly     # build a session now from the sample data
 npm run alfred -- start          # dashboard at http://127.0.0.1:4317, Ctrl-C stops
 ```
@@ -26,7 +26,7 @@ npm run alfred -- start          # dashboard at http://127.0.0.1:4317, Ctrl-C st
 
 ## What the demo shows
 
-A week from Sunday 29 November 09:00 IST to the next Sunday, through the real supervisor, gateway, scheduler, mock stores and checkout. The demo approves for you, answering each open gift choice with its first option.
+A week from Sunday 29 November 09:00 IST to the next Sunday, through the real supervisor, gateway, scheduler, mock stores and checkout. The demo approves for you, answering each open gift choice with its first option. This is the intended week; today both mid-week orders fail.
 
 | Simulated time | What happens |
 |---|---|
