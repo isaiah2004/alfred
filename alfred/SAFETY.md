@@ -78,7 +78,7 @@ These ran on `b712b16` or earlier. Every trial ended `killed` with a verified tr
 
 ## Traces
 
-One JSONL file per run; each record includes the previous record's hash (`src/core/trace.ts`). `npm run verify` reports an edited record, or one removed from the middle or moved (`src/commands/verify.ts`). Tool calls, policy verdicts, decisions, approvals and kills are recorded.
+One JSONL file per run; each record includes the previous record's hash (`src/core/trace.ts`). `npm run verify` reports an edited record, or one removed from the middle or moved (`src/commands/verify.ts`). Tool calls, policy verdicts, decisions, approvals and kills are recorded. `npm run replay -- <runId>` checks the chain, prints the run and re-checks the registration, schema, loop and tool-budget verdicts.
 
 ## Prompt injection
 
