@@ -47,12 +47,20 @@ Table `signals(id TEXT PRIMARY KEY, at TEXT, kind TEXT, source TEXT, key TEXT UN
 `key` dedupes (for example `deal_hit:<productId>:<endsAt>`). `domain/signals.ts` holds the zod schema with
 `kind` one of `deal_hit`, `calendar_changed`, `workload_spike`, `runs_out_before_sunday`.
 `Db` gains `addSignal` (ignores a duplicate key, returns whether it was new), `unhandledSignals()`, `markSignal(id, handledBy)`.
-- `fitness.sync`: reads the mock feed `data/feed/fitness.json` (records with `date` up to now) and stores new days;
-  `workload_spike` when a day's `exerciseMinutes` is over 1.5 times the 7-day mean (needs at least 3 days).
-- `calendar.sync`: parses `data/week/calendar.ics` plus overlays `data/feed/calendar-*.ics` whose file date is up to now,
-  diffs event ids and dates against the last snapshot (`control` key `calendar_snapshot`): `calendar_changed { added, removed, changed }`.
-- `deals.watch`: wraps the existing `dealWatch`: `deal_hit { productId, storeId, price, endsAt }`, `urgent` when `endsAt` is before the next Sunday 09:00.
-- `pantry.tick`: `runs_out_before_sunday { ingredientId, daysLeft }`, `urgent` when it runs out at least 2 days before Sunday.
+- Script jobs take `(rt, { sink, dataDir })`: the runtime exposes no database, so `sink` is the
+  `addSignal`, `getControl` and `setControl` slice of `Db`. "Now" and "today" are `params.now` and its IST date.
+- `fitness.sync`: reads the mock feed `data/feed/fitness.json` (records with `date` up to today) and stores them
+  (`control` key `fitness_days`); `workload_spike { date, exerciseMinutes, meanMinutes }` when a day's `exerciseMinutes`
+  is over 1.5 times the mean of the days in the 7 calendar days before it (needs at least 3 of them).
+- `calendar.sync`: parses `data/week/calendar.ics` plus overlays `data/feed/calendar-YYYY-MM-DD.ics` dated up to today
+  (a later file wins for the same event id), diffs event ids and dates against the last snapshot (`control` key
+  `calendar_snapshot`, `{ rev, events }`): `calendar_changed { added, removed, changed }`, key `calendar_changed:<rev>:<hash>`.
+  The first snapshot is the baseline and signals nothing. A file that is not a complete calendar fails the script.
+- `deals.watch`: wraps the existing `dealWatch` and signals only hits at or under the target:
+  `deal_hit { productId, storeId, price, endsAt? }`. `endsAt` is the optional ISO time on the store's search row;
+  without one the key ends in the price. `urgent` when `endsAt` is after now and before the next Sunday 09:00.
+- `pantry.tick`: `runs_out_before_sunday { ingredientId, daysLeft }` when `daysLeft` is under the days to the next
+  Sunday 09:00, `urgent` when it is at least 2 days under; one per ingredient per Sunday.
 
 ## Check-in (`agent/jobs/checkin.ts`)
 1. Read unhandled signals. None: one step `nothing_new` and finish. **No model call.**
