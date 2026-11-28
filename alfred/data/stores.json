@@ -1,0 +1,36 @@
+{
+  "stores": [
+    {
+      "id": "instamart",
+      "name": "Mock Instamart",
+      "url": "http://127.0.0.1:{port}/mcp",
+      "tokenEnv": "MOCK_INSTAMART_TOKEN",
+      "mock": true,
+      "mockModule": "stores/instamart/server.ts",
+      "capabilities": {
+        "search": { "tool": "search_products", "kind": "read" },
+        "get_cart": { "tool": "get_cart", "kind": "read" },
+        "update_cart": { "tool": "update_cart", "kind": "write" },
+        "clear_cart": { "tool": "clear_cart", "kind": "write" },
+        "checkout": { "tool": "checkout", "kind": "irreversible" },
+        "order_status": { "tool": "track_order", "kind": "read" }
+      }
+    },
+    {
+      "id": "dealsmart",
+      "name": "Mock DealsMart",
+      "url": "http://127.0.0.1:{port}/mcp",
+      "tokenEnv": "MOCK_DEALSMART_TOKEN",
+      "mock": true,
+      "mockModule": "stores/dealsmart/server.ts",
+      "capabilities": {
+        "search": { "tool": "search_deals", "kind": "read" },
+        "get_cart": { "tool": "get_cart", "kind": "read" },
+        "update_cart": { "tool": "update_cart", "kind": "write" },
+        "clear_cart": { "tool": "clear_cart", "kind": "write" },
+        "checkout": { "tool": "place_order", "kind": "irreversible" },
+        "order_status": { "tool": "order_status", "kind": "read" }
+      }
+    }
+  ]
+}
