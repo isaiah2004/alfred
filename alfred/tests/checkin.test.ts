@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allowedActions, fallbackAction, foldSignals, signalNeed, type Signal, type SignalStore } from '../src/domain/checkin.ts';
+import { allowedActions, fallbackAction, foldSignals, signalNeed, type SignalStore } from '../src/domain/checkin.ts';
+import type { Signal } from '../src/domain/signals.ts';
 import { checkinJob, type CheckinDeps } from '../src/agent/jobs/checkin.ts';
 import { weeklyJob, type WeeklyRt } from '../src/agent/jobs/weekly.ts';
 import { Session, type CalendarEvent, type WeekInputs } from '../src/domain/schemas.ts';
@@ -8,9 +9,11 @@ import type { ToolOutcome } from '../src/core/runner.ts';
 
 // Monday 09:00 IST; the next Sunday session is 2026-12-06T03:30Z, six days away.
 const NOW = '2026-11-30T03:30:00Z';
-const deal = (id: string, endsAt: string): Signal =>
-  ({ id, kind: 'deal_hit', at: NOW, urgent: true, data: { productId: 'D1', storeId: 'dealsmart', price: 2999, endsAt, wishId: 'shoes', query: 'running shoes' } });
-const signal = (id: string, kind: Signal['kind'], data: unknown = {}): Signal => ({ id, kind, at: NOW, urgent: false, data });
+const deal = (id: string, endsAt: string): Signal => ({ id, kind: 'deal_hit', at: NOW, source: 'test', key: id, urgent: true,
+  data: { productId: 'D1', storeId: 'dealsmart', price: 2999, endsAt, wishId: 'shoes', query: 'running shoes' } });
+// The cast lets a test hand the rules data that does not match its kind.
+const signal = (id: string, kind: Signal['kind'], data: unknown = {}) =>
+  ({ id, kind, at: NOW, source: 'test', key: id, urgent: false, data }) as Signal;
 
 test('wait_loses_value allows mid-week only for a deal ending before Sunday 09:00 IST', () => {
   assert.deepEqual(allowedActions(deal('a', '2026-12-06T03:29:59Z'), NOW), ['midweek', 'queue', 'note']);
