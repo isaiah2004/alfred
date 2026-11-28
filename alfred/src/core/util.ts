@@ -66,7 +66,16 @@ export function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-/** A price per unit: two decimals under ₹100 (₹7.58), whole rupees above. */
+const PAISE = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const WHOLE = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+
+/** An exact price for reason text: ₹3,000 when whole, ₹45.50 when it has paise, never rounded to the rupee. */
+export function inrExact(n: number): string {
+  const r = round2(n);
+  return `₹${Number.isInteger(r) ? WHOLE.format(r) : PAISE.format(r)}`;
+}
+
+/** A price per unit, to the paisa: ₹7.58/pc, ₹245/kg. */
 export function inrPer(n: number, unit: string): string {
-  return `₹${new Intl.NumberFormat('en-IN', { minimumFractionDigits: n < 100 ? 2 : 0, maximumFractionDigits: n < 100 ? 2 : 0 }).format(n)}/${unit}`;
+  return `${inrExact(n)}/${unit}`;
 }

@@ -1,5 +1,5 @@
-import { inr } from '../core/util.ts';
 // Gifts: Alfred finds options that fit the budget and the date; the user picks.
+import { inr } from '../core/util.ts';
 import type { Adjustment, CalendarEvent, Need, Person } from './schemas.ts';
 
 const DAY_MS = 86_400_000;
