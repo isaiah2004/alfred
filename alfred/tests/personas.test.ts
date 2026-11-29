@@ -163,7 +163,13 @@ test('traveller persona buys perishables only for the days at home and orders no
     sink: { save: (s) => { saved.push(s); } }, caps: w.caps, memory: {} })(w.rt);
   assert.deepEqual(marks, ['noted']);
   assert.equal(saved.length, 0);
-  assert.equal(w.steps.find((s) => s.title === 'away_no_midweek')?.data?.rule, 'away_no_midweek');
+  assert.equal(w.steps.find((s) => s.title === 'away_no_midweek')?.data?.reason, 'You are away (Goa trip), so nothing is ordered until you are back.');
+  // An unreadable calendar holds the order too, with its own reason.
+  const held: string[] = [];
+  await checkinJob({ now: wednesday, calendarUnreadable: true, signals: { unhandled: () => [signal], queued: () => [], mark: (_id, by) => { held.push(by); } },
+    sink: { save: (s) => { saved.push(s); } }, caps: w.caps, memory: {} })(w.rt);
+  assert.deepEqual([held, saved.length], [['noted'], 0]);
+  assert.equal(w.steps.filter((s) => s.title === 'away_no_midweek').at(-1)?.data?.reason, 'Your calendar could not be read, so nothing is ordered mid-week until it can.');
 });
 
 test('carb loading needs a half marathon or longer inside the planned week', () => {

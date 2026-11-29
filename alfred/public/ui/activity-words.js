@@ -7,7 +7,7 @@ export function thing(id) {
   if (!id) return 'something';
   const gift = /gift_p_([a-z]+)/.exec(String(id));
   if (gift) return `${gift[1].charAt(0).toUpperCase()}${gift[1].slice(1)}’s gift`;
-  return words(String(id).replace(/^need_/, '').replace(/^(pantry|diet|wish|calendar|fitness|wishlist)_/, ''));
+  return words(String(id).replace(/^need_/, '').replace(/^(pantry|diet|wish|calendar|fitness|wishlist|race)_/, ''));
 }
 
 /** "today", "tomorrow" or "on Thursday": `days` after `ts`, in India time. */
@@ -36,7 +36,7 @@ const ADJUSTED = {
   budget_trim: 'I took %s out to stay within your budget.', away_pause_perishables: 'You’re away, so I bought less %s.',
   guests_scale_up: 'You have guests, so I added more %s.', diet_filter: 'I left out %s: it doesn’t fit your diet.',
   protein_gap_fill: 'I added protein to reach your daily goal.', kcal_check: 'I added food so you eat enough this week.',
-  training_load_protein: 'You trained a lot, so I raised your protein.', active_kcal_topup: 'You were active, so I raised your calories.',
+  training_load_protein: 'You trained a lot, so I raised your protein.', race_carb_load: 'You have a long race coming up, so I added %s to carb-load.', active_kcal_topup: 'You were active, so I raised your calories.',
   short_sleep_less_caffeine: 'You slept little, so I went easy on caffeine.', gift_person_unknown: 'I couldn’t tell who a birthday was for, so I skipped that gift.',
   stock_substitute: '%s was sold out, so I picked a close swap.', stock_skip: '%s was sold out, so I left it out.',
 };
@@ -68,6 +68,7 @@ function step(d, ts) {
     case 'session_ready': return [done(`Your week is ready to review.${Number.isFinite(d.minutesSaved) ? ` That saved you about ${d.minutesSaved} min.` : ''}`)];
     case 'recovery': return [done('A store hiccuped, so I worked around it.')];
     case 'run_stopped': case 'midweek_failed': return [bad(d.title === 'run_stopped' ? 'I stopped before finishing.' : 'Nothing could go out mid-week, so I saved it for Sunday.')];
+    case 'away_no_midweek': return [done('You’re away or I couldn’t read your calendar, so I’m not ordering anything mid-week.')];
     case 'midweek_ready': return [done(`I lined up a mid-week ${shop(d.storeId)} order${sum(', ', d.total)}. It needs your OK.`)];
     case 'signal_handled': return d.action === 'queue' ? [done(`I saved ${signal(d.kind)} for Sunday’s plan.`)] : [];
     case 'signal_noted': return [done(`I made a note of ${signal(d.kind)}.`)];

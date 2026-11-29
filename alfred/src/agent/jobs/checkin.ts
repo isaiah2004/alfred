@@ -33,6 +33,8 @@ export interface CheckinDeps {
   clock?: () => number;
   /** The trip the user is on now, if any (rule away_no_midweek). */
   away?: string;
+  /** The calendar could not be read: treated like a trip, with its own reason (fails closed). */
+  calendarUnreadable?: boolean;
 }
 
 const DEADLINE_MS = 120_000;
@@ -69,9 +71,12 @@ export function checkinJob(deps: CheckinDeps) {
 
     const pick = async (signal: Signal): Promise<{ action: CheckinAction; by: 'model' | 'rules' }> => {
       // Nobody is home to take a delivery, so a trip takes a mid-week order off the table.
-      const allowed = allowedActions(signal, deps.now).filter((a) => deps.away === undefined || a !== 'midweek');
-      if (deps.away !== undefined && allowed.length < allowedActions(signal, deps.now).length) {
-        rt.step('away_no_midweek', { signalId: signal.id, rule: 'away_no_midweek', reason: `You are away (${deps.away}), so nothing is ordered until you are back.` });
+      const held = deps.away !== undefined || deps.calendarUnreadable === true;
+      const allowed = allowedActions(signal, deps.now).filter((a) => !held || a !== 'midweek');
+      if (held && allowed.length < allowedActions(signal, deps.now).length) {
+        rt.step('away_no_midweek', { signalId: signal.id, rule: 'away_no_midweek', reason: deps.away !== undefined
+          ? `You are away (${deps.away}), so nothing is ordered until you are back.`
+          : 'Your calendar could not be read, so nothing is ordered mid-week until it can.' });
       }
       const fallback = { action: fallbackAction(signal, allowed), by: 'rules' as const };
       const choose = deps.choose;

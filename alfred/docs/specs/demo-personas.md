@@ -43,7 +43,16 @@ follow. `npm run demo -- --persona <name>` runs the same simulated week on anoth
   title is matched as data only.
 - `away_no_midweek` (`domain/checkin.ts` `awayOn`, applied in `agent/jobs/checkin.ts`): while an `away` event
   covers today (IST), `midweek` is removed from the allowed actions and a step names the trip. The check-in reads
-  the calendar from `dataDir` (`agent/jobs.ts`); an unreadable calendar counts as away (fails closed).
+  the calendar from `dataDir` (`agent/jobs.ts`); an unreadable calendar holds mid-week orders too (fails closed),
+  with its own reason. The default week's Goa trip (3-6 Dec) has no signal that could go mid-week, so the default
+  demo is unchanged: on `main` and on this branch it writes the same 372 traces with the same step sequence once
+  ids and wall-clock fields are removed, and no `away_no_midweek` step.
+- Customer sentences (`public/ui/activity-words.js`): `race_carb_load` and `away_no_midweek` each read as one line.
+
+## Determinism and printed output
+- Trace hashes include `ts`, so a deterministic demo means `alfred verify` passes and the step sequence is the
+  same once `ts` (and random ids) are removed, not that hashes repeat.
+- Since the personas PR, each printed approval line ends with `₹… left this week`.
 
 ## Owned files
 `src/agent/persona.ts`, `src/commands/demo.ts`, `src/domain/race.ts`, `tests/personas.test.ts`,

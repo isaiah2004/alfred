@@ -30,6 +30,12 @@ test('the trace becomes plain sentences with no job names, tool names, seq numbe
   assert.doesNotMatch(rows.join(' '), /weekly|sync|checkin|pantry\.tick|\.search|_|seq|ses_|run_|[0-9a-f]{12}/);
 });
 
+test('a race and a trip read plainly', () => {
+  assert.deepEqual(say([step('adjustment', { rule: 'race_carb_load', needId: 'need_race_pasta_penne' }), step('away_no_midweek', { rule: 'away_no_midweek', reason: 'You are away (Goa trip).' })]), [
+    'You have a long race coming up, so I added pasta penne to carb-load.', 'You’re away or I couldn’t read your calendar, so I’m not ordering anything mid-week.',
+  ]);
+});
+
 test('a repeated sentence shows once, a live run is in progress, and older runs come from the timeline', () => {
   assert.deepEqual(activitySteps([search('r1'), search('r2'), ev('run_started', { job: 'sync' }, 'r3')], { running: ['r3'] }), [{ text: 'I checked prices for 1 wishlist item at DealsMart.', state: 'done' }, { text: 'Checking prices, your calendar and your workouts…', state: 'wait' }]);
   const run = (job: string, outcome: string, signalsOut = 0, startedAt = '2026-11-29T01:00:00.000Z') => ({ job, outcome, signalsOut, startedAt });

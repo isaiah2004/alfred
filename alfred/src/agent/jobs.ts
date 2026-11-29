@@ -62,13 +62,14 @@ async function checkin(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
   const ask = model.ask;
   const now = runNow(rt);
   let away: string | undefined;
+  let calendarUnreadable = false;
   try {
     away = awayOn(loadCalendar(env.dataDir, parseIcs, now).events, istDate(now))?.title;
   } catch {
-    away = 'calendar unreadable'; // fails closed: an unknown week never allows a mid-week order
+    calendarUnreadable = true; // fails closed: an unknown week never allows a mid-week order
   }
   // The job's own budget stops it cleanly, with a trace step, before the runtime's hard stop.
-  const result = await checkinJob({ now, away, signals, sink: sessions(env), caps: env.caps, memory: {},
+  const result = await checkinJob({ now, away, calendarUnreadable, signals, sink: sessions(env), caps: env.caps, memory: {},
     choose: ask && (async (v) => (await ask('checkin', v, v.allowed)).choice),
     deadlineMs: rt.budget?.deadlineMs, maxToolCalls: rt.budget?.toolCalls })(rt);
   return { ...result, signalsIn, usedModel: model.used, ...(signalsIn ? {} : { outcome: 'nothing_new' as const }) };
