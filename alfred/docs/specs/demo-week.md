@@ -31,12 +31,19 @@ in `scheduler.md` ("Simulated week") happened.
   Monday 00:00 IST until the user has approved the first session in the browser.
 - `demo_story_checked`: exit 0 only if: an order at each store for the first Sunday, exactly one
   mid-week session for `D2015` with an order, a queued `calendar_changed` folded by the next Sunday,
-  and every trace verifies. Otherwise exit 1 with each reason. Ctrl-C stops everything and exits 130.
+  and every trace verifies. Otherwise exit 1 with each reason, unless `demo_kill_explained` covers it.
+  Ctrl-C stops everything and exits 130.
 - `demo_orders_from_sessions`: orders are counted at the end from the saved sessions (the first
   `session_ready` and every `midweek_ready`), not from the demo's own approvals, so an approval made in
   the browser with `--no-auto` counts the same as an automatic one.
-- A weekly run that ends the week counts even if it was killed: turning the kill switch on during the
-  next Sunday's run ends the demo with that week's queued signals unfolded, and the check says so.
+- `demo_kill_explained`: the demo notes when Alfred was switched off (`kill_requested`, `kill_all` seen
+  on, or a run that finished `killed`), at simulated time. A check that kill made impossible is printed
+  as a `kill switch` line, not a `PROBLEM`, and alone it still exits 0: the next Sunday's weekly run
+  killed ("Alfred was switched off during Sunday's run. Nothing was saved, as designed. N orders from
+  earlier in the week stand.", N = submitted orders), first-Sunday orders missing after a kill before
+  Monday 00:00 IST, the deal top-up missing after a kill during the deal, and an approval refused while
+  `kill_all` is on. A killed run's folds do not count. Anything else, such as a calendar change never
+  queued or a broken trace, still fails. `checkWeek(facts)` holds these rules, pure, for the tests.
 - Output: one line per non-sync run (IST time, job, ms, model yes/no, outcome), syncs as a count per day,
   story events, then the summary: runs per job, `nothing_new` check-ins, model calls, orders per store,
   mid-week top-ups approved of staged, signals queued and folded, trace verify, total time.
@@ -54,7 +61,8 @@ in `scheduler.md` ("Simulated week") happened.
 `commands/demo.ts`, `tests/demo.test.ts`, `scripts/demo-check.ts`, `data/week/pantry.json`, this spec; the one-line changes above.
 
 ## Tests
-`tests/demo.test.ts` checks the paced clock. `npm run demo:check` (`scripts/demo-check.ts`, kept out of
+`tests/demo.test.ts` checks the paced clock, the order tally and `checkWeek` (a killed final Sunday
+passes; a kill plus an unrelated failure still fails). `npm run demo:check` (`scripts/demo-check.ts`, kept out of
 `npm test` for its length) runs `runDemo` at a very high speed in a temp dir and asserts: at least 300 sync runs,
 14 or more check-ins with most `nothing_new`, exactly one mid-week session for `D2015`, one order per store
 for the first Sunday, the calendar change queued then folded, every trace verified, no problems. It takes
