@@ -56,7 +56,7 @@ Summary
   time        202.5 s
 ```
 
-The demo prints its own dashboard URL. To approve the first session yourself, run `npm run demo -- --no-auto`; mid-week approvals do not pause the clock, so missing one ends the run as incomplete. The demo uses a temporary folder: stop it with the dashboard's **Kill** button or Ctrl-C, because `alfred kill` and `alfred verify` look at `var/` and `traces/`.
+The demo prints its own dashboard URL. To approve the first session yourself, run `npm run demo -- --no-auto`; mid-week approvals do not pause the clock, so missing one ends the run as incomplete. The demo uses a temporary folder: stop it by turning Alfred off with the on/off switch, or with Ctrl-C, because `alfred kill` and `alfred verify` look at `var/` and `traces/`.
 
 ## Architecture
 
@@ -114,7 +114,7 @@ Options: --live (real stores; off by default)
 
 - Job and checkout tool calls pass a policy engine in code: spend caps, a supervisor lease and an approval token for checkout.
 - A token works once, for one store cart at one hash and total.
-- The kill switch is on the dashboard and in the CLI. A killed run stays killed.
+- The on/off switch in the middle of the phone's bottom bar (and on desktop) is the kill switch. Turning Alfred off calls the existing kill: it stops runs mid-way, cancels pending calls, revokes approval tokens and pauses the scheduler. Turning him on calls the existing resume. `alfred kill` does the same from the CLI. A killed run stays killed.
 - Workers get no store or model keys in their environment.
 - A model, if configured, only picks among choices the rules offer.
 - Every run writes a hash-chained trace; `npm run verify` checks it.
