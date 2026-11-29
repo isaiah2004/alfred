@@ -1,6 +1,6 @@
 // The Sunday session in the chat style: a summary, what Alfred did, the picks, the carts and Approve all.
 import { el } from './api.js';
-import { day, minutes, money, plural, storeName, words } from './format.js';
+import { day, money, plural, storeName, words } from './format.js';
 import { raised, section } from './kit.js';
 import { button, chip, div, fold, icon, span, sum, thumb, tidy, topic } from './mobile-kit.js';
 import { lineFor, resultFor, reviewNote, standing, trims } from './mobile-model.js';
@@ -75,9 +75,10 @@ function intro(s, now) {
 
 /** "All orders are placed": the orders per store, the total and the time saved. */
 function finished(s, now, ctx) {
-  const orders = s.results.filter((r) => r.status === 'submitted' || r.status === 'handed_off').length;
+  // Only stores that actually ordered count toward the total, so a failed store never inflates it.
+  const placed = s.carts.filter((c) => c.lines.length && ['submitted', 'handed_off'].includes(resultFor(s, c.storeId)?.status));
   return [
-    bubble(now.title, `${plural(orders, 'order')} for ${money(sum(s.carts))}. That’s ${minutes(s.minutesSaved)}.`),
+    bubble(now.title, `${plural(placed.length, 'order')} for ${money(sum(placed))}, and you saved ${Math.round(s.minutesSaved)} minutes of shopping.`),
     section('Your orders'), div('stack', ...storeCarts(s)),
     ...whatIDid(s, ctx),
   ];
