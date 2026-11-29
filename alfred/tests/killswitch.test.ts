@@ -11,7 +11,8 @@ import { reconcile } from '../src/core/reconcile.ts';
 import { readTrace, verifyTrace } from '../src/core/trace.ts';
 import { sleep } from '../src/core/util.ts';
 import { monotonicMs } from '../src/proc/clock.ts';
-import { requestKill, Supervisor } from '../src/proc/supervisor.ts';
+import { requestKill } from '../src/proc/killrequest.ts';
+import { Supervisor } from '../src/proc/supervisor.ts';
 
 const tempDir = () => mkdtempSync(join(tmpdir(), 'alfred-test-'));
 const remove = (dir: string) => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
