@@ -1,0 +1,20 @@
+/* You (budgets, AI spend, taste rules) and Diet (goals, what I leave out), as white cards with an icon tile on top. */
+.you { margin-top: 12px; gap: 12px; }
+.you-card { padding: 16px; }
+.you-top { display: flex; align-items: center; gap: 12px; }
+.you-top h3 { font-size: 17px; line-height: 21px; }
+.you-top .sub { display: block; margin-top: 2px; }
+.you-top > .chip { align-self: flex-start; }
+.you-card .figure { margin: 16px 0 10px; }
+.you-card .figure > span { font: 600 15px/20px var(--f-body); letter-spacing: 0; color: var(--muted); }
+.you-card > .sub { display: block; }
+.you-line { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14.5px; color: var(--ink2); }
+.you-line .icon { color: var(--muted); }
+.you-line b { font: 700 15px/20px var(--f-head); color: var(--ink); }
+.you-card .tags { margin-top: 14px; }
+.you-card .tags .chip { padding: 6px 12px; font-size: 13px; }
+.you-quote { margin-top: 12px; font-size: 14.5px; line-height: 21px; color: var(--muted); }
+.you-rules { margin: 12px 0 0; padding: 0; list-style: none; }
+.you-rules li { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; font-size: 14px; line-height: 20px; color: var(--ink2); }
+.you-rules .box { margin-top: 1px; }
+.you-links { margin-top: 10px; }

@@ -2,16 +2,18 @@
 import { api, el, live } from './api.js';
 import { simBadge } from './format.js';
 import { activityView, rulesView } from './mobile-activity.js';
+import { dietView } from './mobile-diet.js';
 import { navBar } from './mobile-nav.js';
 import { sessionView } from './mobile-session.js';
 import { radarView } from './mobile-radar.js';
-import { weekView, youView } from './mobile-tabs.js';
+import { weekView } from './mobile-tabs.js';
+import { youView } from './mobile-you.js';
 import { todayView } from './mobile-today.js';
 
 const KEPT_EVENTS = 300;
 const root = document.querySelector('#app');
 const nav = document.querySelector('#nav');
-const VIEWS = { today: todayView, radar: radarView, week: weekView, you: youView, session: sessionView, activity: activityView, rules: rulesView };
+const VIEWS = { today: todayView, radar: radarView, week: weekView, you: youView, session: sessionView, activity: activityView, rules: rulesView, diet: dietView };
 const state = { data: null, upcoming: null, killed: false, busy: false, offline: false, error: '' };
 const open = new Set();
 const events = new Map();

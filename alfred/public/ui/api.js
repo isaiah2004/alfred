@@ -26,6 +26,8 @@ export const api = {
   timeline: (since) => getJson(`/api/timeline${since ? `?since=${encodeURIComponent(since)}` : ''}`),
   /** { events, wishlist } : trips, guests and occasions in the next 30 days, and the wishlist targets. */
   upcoming: () => getJson('/api/upcoming'),
+  /** { diet } : the diet goals Alfred plans around, or null. */
+  goals: () => getJson('/api/goals'),
   pick: (sessionId, decisionId, optionId) => post(`/api/session/${encodeURIComponent(sessionId)}/pick`, { decisionId, optionId }),
   approve: (sessionId, comboHash) => post(`/api/session/${encodeURIComponent(sessionId)}/approve`, { comboHash }),
   kill: () => post('/api/kill'),
