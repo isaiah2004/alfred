@@ -1,8 +1,10 @@
-// The Sunday session: taste picks as option cards, rules as done steps, the budget and Approve all.
+// The Sunday session in the chat style: a summary, what Alfred did, the picks, the carts and Approve all.
 import { el } from './api.js';
 import { day, minutes, money, plural, storeName, words } from './format.js';
-import { button, chip, decided, div, fold, icon, span, storeRows, sum, thumb, tidy, topic } from './mobile-kit.js';
-import { lineFor, resultFor, standing, trims } from './mobile-model.js';
+import { raised, section } from './kit.js';
+import { button, chip, div, fold, icon, span, sum, thumb, tidy, topic } from './mobile-kit.js';
+import { lineFor, resultFor, reviewNote, standing, trims } from './mobile-model.js';
+import { bubble, eyebrow, storeCarts, totalCard, whatIDid } from './mobile-review-kit.js';
 
 /** What choosing this option would mean for the cart, as the status pill. */
 function verdict(s, d, o) {
@@ -38,64 +40,74 @@ export function choice(s, d, ctx) {
   const gift = need?.source === 'gift';
   const rest = d.options.filter((o) => o !== chosen).map((o) => optionCard(s, d, o, ctx));
   return div('stack choice',
-    div('why', el('h3', {}, gift ? `A gift: ${words(d.topic)}` : topic(d.topic)), el('p', { className: 'sub' }, tidy(gift ? need.reason : d.reason))),
+    div('why', eyebrow(gift ? `A gift for ${need.reason.split(' on ')[0]}` : topic(d.topic)), el('p', { className: 'sub' }, tidy(gift ? need.reason : d.reason))),
     !d.options.length && div('card', 'I couldn’t find an option for this one.'),
     chosen ? [optionCard(s, d, chosen, ctx), rest.length > 0 && fold(ctx, d.id, plural(rest.length, 'other option'), ...rest)] : rest);
 }
 
-function budget(s, weekLeft) {
-  const total = sum(s.carts);
-  const out = trims(s).reduce((n, a) => n + (a.before ?? 0), 0);
-  const fill = span('');
-  fill.style.width = `${total + out ? (100 * total) / (total + out) : 0}%`;
-  const items = s.carts.reduce((n, c) => n + c.lines.length, 0);
-  return div('card total', div('between', span('sub', 'Cart total'), span('sub', plural(items, 'item'))),
-    div('figure num', money(total)), div('bar', fill),
-    Number.isFinite(weekLeft) && el('p', { className: 'num' }, el('strong', {}, `${money(weekLeft)} left this week`)),
-    el('p', { className: 'sub' }, out ? `${money(out)} left out to stay under your spending caps` : 'Nothing was left out to fit your spending caps'));
+/** What a pick is about, in words: "the gift for Meera's birthday", "rolled oats". */
+function about(s, d) {
+  const need = s.needs.find((n) => n.id === d.needId);
+  return need?.source === 'gift' ? `the gift for ${need.reason.split(' on ')[0]}` : words(d.topic);
 }
 
 function approval(s, now, ctx) {
   const again = now.left.filter((c) => ['failed', 'needs_reapproval'].includes(resultFor(s, c.storeId)?.status));
   let note = 'Approving accepts the picks above.';
-  if (ctx.killed) note = 'Alfred is stopped. Resume to approve.';
-  else if (now.blocked.length) note = `Pick an option for ${now.blocked.map((d) => words(d.topic)).join(' and ')} first.`;
+  if (ctx.killed) note = 'Alfred is off. Turn him on to approve.';
+  else if (now.blocked.length) note = `Choose ${now.blocked.map((d) => about(s, d)).join(' and ')} first.`;
   else if (again.length) note = `Not every order went through. This covers ${again.map((c) => storeName(c.storeId)).join(' and ')} again.`;
-  const approve = button('approve', 'btn grad', () => ctx.approve(s), ctx.busy ? 'Working…' : `Approve all · ${money(sum(now.left))}`);
+  const approve = raised('approve', 'green', () => ctx.approve(s), ctx.busy ? 'Working…' : `Approve all · ${money(sum(now.left))}`);
   approve.disabled = ctx.busy || ctx.killed || now.blocked.length > 0;
   const status = el('p', { className: 'sub' }, note);
   status.setAttribute('role', 'status');
   return div('cta', status, approve);
 }
 
-/** "All orders are placed": the order per store, the total and the time saved. */
+/** What Alfred says first, under the honest headline. */
+function intro(s, now) {
+  const items = now.filled.reduce((n, c) => n + c.lines.length, 0);
+  if (now.open) return [`I’ve put your week together: ${plural(items, 'item')} from ${plural(now.filled.length, 'store')}.`, reviewNote(s, now)];
+  if (s.status === 'draft') return ['It shows up here as soon as it’s ready.'];
+  if (s.status === 'killed') return ['Nothing from this week will be ordered.'];
+  return ['There’s nothing for you to approve right now.'];
+}
+
+/** "All orders are placed": the orders per store, the total and the time saved. */
 function finished(s, now, ctx) {
+  const orders = s.results.filter((r) => r.status === 'submitted' || r.status === 'handed_off').length;
   return [
-    el('h1', { className: 'done' }, now.title),
-    div('card total', div('between', span('sub', 'Total'), span('sub', plural(now.filled.length, 'store'))), div('figure num', money(sum(s.carts)))),
-    div('stack', ...storeRows(s)),
-    div('saved grain', icon('clock'), el('strong', {}, `That’s ${minutes(s.minutesSaved)}.`)),
-    fold(ctx, 'decided', 'See what Alfred decided', ...decided(s)),
+    bubble(now.title, `${plural(orders, 'order')} for ${money(sum(s.carts))}. That’s ${minutes(s.minutesSaved)}.`),
+    section('Your orders'), div('stack', ...storeCarts(s)),
+    ...whatIDid(s, ctx),
   ];
 }
 
 export function sessionView(ctx) {
   const s = ctx.data.week;
+  const filled = s ? s.carts.filter((c) => c.lines.length) : [];
   const head = div('head', button('back', 'back', () => { location.hash = 'today'; }, icon('back')),
-    div('', el('h2', {}, 'Your week'), s && div('sub', `Week of ${day(s.weekStart)} · ${plural(s.decisions.length, 'decision')}`)));
+    div('', el('h2', {}, 'Your week'), s && div('sub', `Week of ${day(s.weekStart)} · ${plural(filled.length, 'store')} · ${money(sum(filled))}`)));
   head.firstChild.setAttribute('aria-label', 'Back to Today');
-  if (!s) return [head, div('card', 'No session yet.')];
+  if (!s) return [head, bubble('Your week is on its way', 'I’m putting your Sunday session together. It shows up here when it’s ready.')];
   const now = standing(s);
   if (now.finished) return [head, ...finished(s, now, ctx)];
   const tastes = s.decisions.filter((d) => d.kind === 'taste');
   const out = new Set(trims(s).map((a) => a.needId));
   const left = tastes.filter((d) => d.chosenId !== undefined && out.has(d.needId));
   const shown = tastes.filter((d) => !left.includes(d)).sort((a, b) => Number(a.rule !== 'gift_needs_you') - Number(b.rule !== 'gift_needs_you'));
-  const rules = s.decisions.filter((d) => d.kind === 'rule').length;
+  // Gifts stay up front once chosen; the picks Alfred made wait behind a disclosure.
+  const yours = shown.filter((d) => d.chosenId === undefined || d.rule === 'gift_needs_you');
+  const mine = shown.filter((d) => !yours.includes(d));
   return [head,
-    ...shown.map((d) => choice(s, d, ctx)),
+    bubble(now.title, ...intro(s, now)),
+    ...whatIDid(s, ctx),
+    yours.length > 0 && section(now.blocked.length ? 'Picks that need you' : 'Your picks'),
+    ...yours.map((d) => choice(s, d, ctx)),
+    mine.length > 0 && section('Picks I made for you'),
+    mine.length > 0 && fold(ctx, 'mine', `Check ${plural(mine.length, 'pick')}`, ...mine.map((d) => choice(s, d, ctx))),
     left.length > 0 && fold(ctx, 'left', `${left.length} left out to stay under your caps`, ...left.map((d) => choice(s, d, ctx))),
-    fold(ctx, 'decided', `${rules} settled by rule · ${plural(s.adjustments.length, 'change')}`, ...decided(s)),
-    budget(s, ctx.weekLeft),
-    now.open ? approval(s, now, ctx) : el('p', { className: 'card' }, now.title)];
+    filled.length > 0 && section('Your carts'), div('stack', ...storeCarts(s)),
+    totalCard(s, now, ctx.weekLeft),
+    now.open && approval(s, now, ctx)];
 }
