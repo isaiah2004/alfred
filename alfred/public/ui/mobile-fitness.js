@@ -2,27 +2,22 @@
 import { el } from './api.js';
 import { plural } from './format.js';
 import { checklist, dateTile, div, hero, pill, section, span, stats } from './kit.js';
-import { lineFor } from './mobile-model.js';
 import { empty, header, homeLink, withHousehold } from './mobile-pantry.js';
 
 const BIG_WEEK_MINUTES = 240;
 const kcal = (n) => `${Math.round(n).toLocaleString('en-IN')} kcal`;
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
-const list = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');
 
 /** One sentence per way training changed this week's cart. */
 function changes(s) {
-  const protein = s.needs.filter((n) => n.source === 'diet').flatMap((n) => lineFor(s, n.id)?.name ?? []);
-  const added = protein.length ? ` and added ${list(protein)}` : '';
-  const said = s.adjustments.flatMap((a) => {
-    if (a.rule === 'training_load_protein') return `Your training load jumped, so I raised your protein from ${a.before} g to ${a.after} g a day${added}.`;
+  return s.adjustments.flatMap((a) => {
+    if (a.rule === 'training_load_protein') return `Your training load jumped, so I raised your protein from ${a.before} g to ${a.after} g a day.`;
     if (a.rule === 'active_kcal_topup' && a.after > a.before) return `You’ve been burning more in workouts, so I planned meals for ${kcal(a.after)} a day instead of ${kcal(a.before)}.`;
-    if (a.rule === 'short_sleep_less_caffeine') return 'You haven’t been sleeping much, so I kept coffee and tea out of your cart.';
+    // The rule also fires when caffeine was already avoided; then nothing changed, so nothing is said.
+    if (a.rule === 'short_sleep_less_caffeine' && !a.reason.includes('already avoided')) return 'You haven’t been sleeping much, so I kept coffee and tea out of your cart.';
     if (a.rule === 'fitness_data_insufficient') return 'I only had a few days from your watch, so I kept your goals as they were.';
     return [];
   });
-  if (protein.length && !s.adjustments.some((a) => a.rule === 'training_load_protein')) said.push(`To reach your protein goal, I added ${list(protein)}.`);
-  return said;
 }
 
 function load(days) {

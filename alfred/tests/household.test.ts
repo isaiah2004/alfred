@@ -22,18 +22,19 @@ test('household lists the pantry soonest to run out first, with names and the da
   assert.deepEqual(r.fitness.map((d) => d.date), ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29']);
 });
 
-test('household lets synced fitness days win, keeps races from today for 30 days, and skips bad files', (t) => {
+test('household lets synced fitness days win, keeps only named races and workouts for 30 days, and never shows an id as a name', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'alfred-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'week'));
   writeFileSync(join(dir, 'week', 'fitness.json'), JSON.stringify([{ date: '2026-11-28', steps: 1, sleepMinutes: 400, exerciseMinutes: 10, activeKcal: 100 }]));
-  writeFileSync(join(dir, 'week', 'pantry.json'), 'not json');
-  writeFileSync(join(dir, 'week', 'calendar.ics'), ics(event('a', '20261206', 'City 10K race'), event('b', '20261130', 'Dentist'), event('c', '20261128', 'Morning run'), event('d', '20270301', 'Marathon')));
+  writeFileSync(join(dir, 'week', 'pantry.json'), JSON.stringify([{ ingredientId: 'mystery_item', qty: 0, unit: 'g', dailyUse: 5 }]));
+  writeFileSync(join(dir, 'week', 'calendar.ics'), ics(event('a', '20261206', 'City 10K race'), event('b', '20261130', 'Dentist'), event('c', '20261128', 'Morning run'), event('d', '20270301', 'Marathon'),
+    ...['Half-term', 'Run errands', 'Airport ride', 'Gym membership'].map((title, i) => event(`n${i}`, '20261201', title)), event('e', '20261202', 'Half marathon')));
   const synced = JSON.stringify([{ date: '2026-11-28', steps: 2, sleepMinutes: 400, exerciseMinutes: 60, activeKcal: 500 }, { date: '2026-12-01', steps: 3, sleepMinutes: 1, exerciseMinutes: 1, activeKcal: 1 }]);
   const r = household(dir, SUNDAY, synced);
   assert.deepEqual(r.fitness.map((d) => [d.date, d.exerciseMinutes]), [['2026-11-28', 60]]);
-  assert.deepEqual(r.workouts.map((w) => [w.title, w.daysLeft]), [['City 10K race', 7]]);
-  assert.deepEqual(r.pantry, []);
+  assert.deepEqual(r.workouts.map((w) => [w.title, w.daysLeft]), [['Half marathon', 3], ['City 10K race', 7]]);
+  assert.deepEqual(r.pantry.map((p) => [p.name, p.runsOut]), [['An item at home', '2026-11-29']]);
   assert.equal(household(dir, SUNDAY, 'not json').fitness[0]?.exerciseMinutes, 10);
   assert.deepEqual(household(undefined, SUNDAY), { pantry: [], fitness: [], workouts: [] });
 });
@@ -47,5 +48,5 @@ test('GET /api/household is served read-only and a POST to it is refused', async
   assert.equal(res.status, 200);
   const body = await res.json() as { pantry: unknown[]; fitness: unknown[]; workouts: unknown[] };
   assert.ok(body.pantry.length === 16 && Array.isArray(body.fitness) && Array.isArray(body.workouts));
-  assert.notEqual((await fetch(`${base}/api/household`, { method: 'POST', headers: { origin: base } })).status, 200);
+  assert.equal((await fetch(`${base}/api/household`, { method: 'POST', headers: { origin: base } })).status, 403);
 });

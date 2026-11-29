@@ -11,7 +11,8 @@ const DAY_MS = 86_400_000;
 const AHEAD_DAYS = 30;
 const RECENT_DAYS = 7;
 const OVERLAY = /^calendar-(\d{4}-\d{2}-\d{2})\.ics$/;
-const SPORT = /\b(race|run|marathon|10k|5k|half|workout|training|gym|yoga|ride|cycl\w*|swim\w*|trek|hike|match)\b/i;
+/** Specific phrases only: bare words like run, ride, half or gym also name errands and appointments. */
+const SPORT = /\b(race|(half[- ])?marathon|\d{1,2} ?k (run|race)|\d{1,2}k|triathlon|duathlon|run club|long run|tempo run|workout|yoga class|spin class|cycling race)\b/i;
 const Names = z.object({ ingredients: z.array(z.object({ id: z.string(), name: z.string() })) });
 
 export interface Household {
@@ -40,7 +41,7 @@ export function household(dataDir: string | undefined, nowMs: number, synced?: s
     .map((item) => {
       const left = daysLeft(item);
       const finite = Number.isFinite(left);
-      return { id: item.ingredientId, name: names.get(item.ingredientId) ?? item.ingredientId.replaceAll('_', ' '), qty: item.qty, unit: item.unit,
+      return { id: item.ingredientId, name: names.get(item.ingredientId) ?? 'An item at home', qty: item.qty, unit: item.unit,
         daysLeft: finite ? Math.round(left * 10) / 10 : null, runsOut: finite ? istDate(new Date(Date.parse(today) + Math.floor(left) * DAY_MS).toISOString()) : null };
     })
     .sort((a, b) => (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity));
@@ -51,7 +52,7 @@ export function household(dataDir: string | undefined, nowMs: number, synced?: s
   const fitness = [...byDate.values()].filter((d) => d.date <= today).sort((a, b) => a.date.localeCompare(b.date)).slice(-RECENT_DAYS);
 
   const feed = join(dataDir, 'feed');
-  const overlays = (existsSync(feed) ? readdirSync(feed) : []).filter((f) => (OVERLAY.exec(f)?.[1] ?? '9999') <= today).sort();
+  const overlays = safe(() => readdirSync(feed), [] as string[]).filter((f) => (OVERLAY.exec(f)?.[1] ?? '9999') <= today).sort();
   const events = new Map<string, { id: string; title: string; start: string; daysLeft: number }>();
   for (const file of [join(dataDir, 'week', 'calendar.ics'), ...overlays.map((f) => join(feed, f))]) {
     for (const e of read(file, (t) => parseIcs(t).events, [])) {
