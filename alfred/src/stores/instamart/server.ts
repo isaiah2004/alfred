@@ -100,11 +100,11 @@ function reply(res: ServerResponse, status: number, message: string): void {
 }
 
 /** Serves the store on 127.0.0.1; only callers holding `token` reach it. Port 0 picks a free port. */
-export async function start(o: { port: number; token: string; dbPath: string; catalogPath?: string }): Promise<{ port: number; close(): Promise<void> }> {
+export async function start(o: { port: number; token: string; dbPath: string; catalogPath?: string; now?: () => number }): Promise<{ port: number; close(): Promise<void> }> {
   if (!o.token) throw new ToolError('INVALID_ARGS', 'a store token is required');
   const catalog = loadCatalog(o.catalogPath ?? join(ROOT, 'data', 'catalog', 'instamart.json'));
   const state = new InstamartState(o.dbPath);
-  const store = new InstamartStore(state, catalog);
+  const store = new InstamartStore(state, catalog, o.now);
   const stopping = new AbortController();
   let chaos = Chaos.parse({ op: 'chaos' });
   let random = seededRandom(chaos.seed);

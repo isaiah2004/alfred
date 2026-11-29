@@ -15,8 +15,12 @@ export type CallOutcome =
 
 export interface FollowUpOpts {
   maxPolls: number;
+  /** The shortest wait between rounds; a store's stated ETA makes it longer. */
   intervalMs: number;
+  /** Waits on the job's clock. */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+  /** Ends the follow-up, not the run: orders still open then are reported `still_open`. */
+  stop?: AbortSignal;
 }
 
 export interface FollowUpOutcome {
@@ -34,11 +38,13 @@ interface Order {
   status?: string;
   polls: number;
   final?: string;
+  etaMs?: number;
 }
 
 /**
  * Polls every submitted order, one round at a time, until each is terminal, the poll limit is
- * reached, or the run is aborted. Reads only; a failed call is recorded and never thrown.
+ * reached, `stop` fires, or the run is aborted. The next round comes when the soonest open order
+ * is due by its store's ETA. Reads only; a failed call is recorded and never thrown.
  */
 export async function followUp(
   rt: Rt,
@@ -52,11 +58,13 @@ export async function followUp(
 
   for (let round = 1; round <= opts.maxPolls; round++) {
     const open = orders.filter((o) => o.final === undefined);
-    if (open.length === 0 || rt.signal.aborted) break;
+    if (open.length === 0 || rt.signal.aborted || opts.stop?.aborted) break;
     await Promise.all(open.map((o) => poll(rt, o)));
-    if (round < opts.maxPolls && orders.some((o) => o.final === undefined) && !rt.signal.aborted) {
-      // An abort rejects the wait; the loop's own signal check handles it, so the rejection is ignored.
-      await pause(opts.intervalMs, rt.signal).catch(() => undefined);
+    const left = orders.filter((o) => o.final === undefined);
+    if (round < opts.maxPolls && left.length && !rt.signal.aborted) {
+      const wait = Math.max(opts.intervalMs, Math.min(...left.map((o) => o.etaMs ?? opts.intervalMs)));
+      // An abort or stop rejects the wait; the loop's own checks handle it, so the rejection is ignored.
+      await pause(wait, opts.stop ? AbortSignal.any([rt.signal, opts.stop]) : rt.signal).catch(() => undefined);
     }
   }
 
@@ -83,11 +91,18 @@ async function poll(rt: Rt, o: Order): Promise<void> {
     return;
   }
   const status = statusOf(r.result);
+  o.etaMs = etaOf(r.result);
   if (status !== o.status) {
     o.status = status;
     await rt.step('order_status', { storeId: o.storeId, orderId: o.orderId, status });
   }
   if (TERMINAL.has(status)) o.final = status;
+}
+
+/** The store's ETA in ms, from a numeric `etaMinutes`; anything else means none. */
+function etaOf(result: unknown): number | undefined {
+  const eta = result && typeof result === 'object' && 'etaMinutes' in result ? result.etaMinutes : undefined;
+  return typeof eta === 'number' && eta >= 0 ? eta * 60_000 : undefined;
 }
 
 function statusOf(result: unknown): string {

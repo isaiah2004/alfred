@@ -1,9 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { followUp, type CallOutcome, type Rt } from '../src/agent/jobs/followup.ts';
+import { ROOT } from '../src/config.ts';
 import type { StoreResult } from '../src/domain/schemas.ts';
+import { loadCatalog as dealsCatalog } from '../src/stores/dealsmart/catalog.ts';
+import { DealsMartState } from '../src/stores/dealsmart/state.ts';
+import { loadCatalog as instamartCatalog } from '../src/stores/instamart/catalog.ts';
+import { InstamartState } from '../src/stores/instamart/state.ts';
+import { InstamartStore } from '../src/stores/instamart/store.ts';
 
-type Reply = { status: string } | { error: string };
+type Reply = { status: string; etaMinutes?: number } | { error: string };
 type Step = { title: string; data: Record<string, unknown> };
 
 /** Scripted store replies: the last reply repeats once a store's script runs out. */
@@ -121,4 +130,49 @@ test('an abort stops polling and reports each open order as aborted', async () =
     { storeId: 'dealsmart', orderId: 'o2', final: 'aborted', polls: 1 },
   ]);
   assert.equal(calls.length, 2);
+});
+
+const MINUTE_MS = 60_000;
+const DAY_MS = 1440 * MINUTE_MS;
+
+test('the next round comes when the store says the soonest open order is due, never sooner than the interval', async () => {
+  const { rt } = fakeRt({
+    instamart: [{ status: 'packing your order', etaMinutes: 15 }, { status: 'delivered' }],
+    dealsmart: [{ status: 'confirmed', etaMinutes: 3 * 1440 }, { status: 'confirmed', etaMinutes: 0 }, { status: 'delivered' }],
+  });
+  const waits: number[] = [];
+  const out = await followUp(rt, [submitted('instamart', 'o1'), submitted('dealsmart', 'o2')], {
+    maxPolls: 5, intervalMs: 30_000, sleep: async (ms) => { waits.push(ms); },
+  });
+  assert.deepEqual(out.map((o) => [o.final, o.polls]), [['delivered', 2], ['delivered', 3]]);
+  assert.deepEqual(waits, [15 * MINUTE_MS, 30_000]);
+});
+
+test('a stopped follow-up reports its open orders still_open, not aborted', async () => {
+  const { rt, steps } = fakeRt({ dealsmart: [{ status: 'confirmed', etaMinutes: 4 * 1440 }] });
+  const stop = new AbortController();
+  const out = await followUp(rt, [submitted('dealsmart', 'o2')], { maxPolls: 5, intervalMs: 0, sleep: async () => stop.abort(), stop: stop.signal });
+  assert.deepEqual(out, [{ storeId: 'dealsmart', orderId: 'o2', final: 'still_open', polls: 1 }]);
+  assert.ok(steps.some((s) => s.title === 'followup_poll_limit'));
+});
+
+test('both mock stores deliver on the injected clock, whatever Date.now says', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'alfred-test-'));
+  let now = Date.parse('2031-01-05T03:30:00.000Z');
+  const state = new InstamartState(join(dir, 'instamart.db'));
+  const catalog = instamartCatalog(join(ROOT, 'data', 'catalog', 'instamart.json'));
+  const instamart = new InstamartStore(state, catalog, () => now);
+  const deals = new DealsMartState(join(dir, 'dealsmart.db'), dealsCatalog(join(ROOT, 'data', 'catalog', 'deals.json')), () => now);
+  t.after(() => { state.close(); deals.close(); rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+  const v = catalog.products.flatMap((p) => p.variations).find((x) => x.stock > 5 && x.price.offerPrice >= 200)!;
+  instamart.updateCart({ items: [{ spinId: v.spinId, skuId: v.skuId, quantity: 1 }] });
+  const im = instamart.checkout({ addressId: instamart.getAddresses().resolution.defaultAddressId! }).orderId;
+  deals.updateCart({ items: [{ productId: 'D2001', quantity: 1 }] });
+  const dm = deals.placeOrder().orderId;
+  assert.deepEqual([instamart.trackOrder({ orderId: im }).etaMinutes, deals.orderStatus({ orderId: dm }).etaMinutes], [15, 2 * 1440]);
+  now += 15 * MINUTE_MS;
+  assert.equal(instamart.trackOrder({ orderId: im }).status.statusMessage, 'Delivered');
+  assert.equal(deals.orderStatus({ orderId: dm }).status, 'CONFIRMED');
+  now += 2 * DAY_MS;
+  assert.equal(deals.orderStatus({ orderId: dm }).status, 'DELIVERED');
 });
