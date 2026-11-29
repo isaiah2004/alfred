@@ -5,3 +5,12 @@
 .did li { align-items: flex-start; }
 .did li > .box { margin-top: 1px; }
 .box.ask { border: 2px dashed var(--warn); background: var(--warn-soft); }
+/* A new row slides in and its tick pops and draws; a row that just finished ticks. Nothing replays on a redraw (moves() in the .js). */
+@media (prefers-reduced-motion: no-preference) {
+  .did li.new { animation: row-in 380ms cubic-bezier(.2, .7, .2, 1) calc(var(--i, 0) * 80ms) backwards; }
+  .did li:is(.new, .ticked) > .box.grain { animation: tick-pop 420ms cubic-bezier(.3, 1.5, .5, 1) calc(var(--i, 0) * 80ms + 160ms) backwards; }
+  .did li:is(.new, .ticked) > .box path { stroke-dasharray: 24; animation: tick-draw 320ms ease-out calc(var(--i, 0) * 80ms + 300ms) backwards; }
+}
+@keyframes row-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes tick-pop { from { opacity: 0; transform: scale(.4); } }
+@keyframes tick-draw { from { stroke-dashoffset: 24; } }

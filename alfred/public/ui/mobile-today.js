@@ -1,7 +1,7 @@
 // Today: the greeting, the navy hero with what Alfred needs, the feature grid and what is coming up.
 import { el } from './api.js';
 import { money, plural, words } from './format.js';
-import { dateTile, div, hero, icon, pill, raised, ring, section, span, stats } from './kit.js';
+import { dateTile, div, hero, icon, pill, raised, ring, section, settle, span, stats } from './kit.js';
 import { featureGrid, weekGlance } from './mobile-home.js';
 import { sum } from './mobile-kit.js';
 import { standing } from './mobile-model.js';
@@ -54,6 +54,9 @@ function weekHero(ctx) {
     div('actions', raised('review', 'green', go('session'), icon('list'), 'Review your week')));
 }
 
+/** Which hero shows, so a change (approved, turned off or on) eases in and a plain redraw does not. */
+const phase = (ctx) => (ctx.killed ? 'off' : !ctx.data.week ? 'none' : standing(ctx.data.week).finished ? 'done' : 'open');
+
 const when = (n) => (n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `${n} days`);
 
 function detail(e) {
@@ -88,5 +91,5 @@ export function todayView(ctx) {
       el('h1', {}, hour < 12 ? 'Morning' : hour < 17 ? 'Afternoon' : 'Evening')), you);
   // The grid sits right under the hero so all of it shows without scrolling; Coming up peeks below it.
   // Fresh finds moved to the Deals tile: its badge counts them and Radar lists them. The desktop's sidebar is its grid.
-  return [top, weekHero(ctx), ctx.wide ? weekGlance(ctx) : featureGrid(ctx), ...midweekCards(ctx), ...comingUp(ctx.upcoming?.events)];
+  return [top, settle(weekHero(ctx), 'hero', phase(ctx)), ctx.wide ? weekGlance(ctx) : featureGrid(ctx), ...midweekCards(ctx), ...comingUp(ctx.upcoming?.events)];
 }

@@ -17,6 +17,27 @@ function loadRuns() {
 }
 loadRuns();
 
+// Each row's state and place at the last draw, by its text. Only a row that is new, said again (it moved past
+// rows that were after it) or that just finished moves; the first draw and every plain redraw stay still.
+const seen = new Map();
+let primed = false;
+function moves(rows) {
+  const first = !primed;
+  primed = true;
+  const was = new Map(seen);
+  seen.clear();
+  let n = 0;
+  let furthest = -1;
+  return rows.map((r, at) => {
+    seen.set(r.text, { state: r.state, at });
+    const before = was.get(r.text);
+    const again = before !== undefined && before.at < furthest;
+    furthest = Math.max(furthest, before?.at ?? -1);
+    const kind = first ? '' : !before || again ? 'new' : before.state !== r.state && r.state === 'done' ? 'ticked' : '';
+    return kind && { kind, i: Math.min(n++, 5) };
+  });
+}
+
 const box = (state) => span(`box ${state === 'done' ? 'grain' : state}`, state === 'done' && icon('check'), state === 'bad' && icon('x'));
 
 /** The checklist card: the newest rows, with the older ones behind "+N earlier". The toggle needs no redraw. */
@@ -30,8 +51,13 @@ function checklist(ctx, title, rows) {
   } }, label());
   more.dataset.key = EARLIER;
   more.setAttribute('aria-expanded', String(ctx.open.has(EARLIER)));
+  const move = moves(rows);
   card.append(div('', span('eyebrow', title), hidden > 0 && more),
-    el('ul', {}, ...rows.map((r, i) => el('li', { className: i < hidden ? 'old' : '' }, box(r.state), span('', r.text)))));
+    el('ul', {}, ...rows.map((r, i) => {
+      const li = el('li', { className: [i < hidden && 'old', move[i]?.kind].filter(Boolean).join(' ') }, box(r.state), span('', r.text));
+      if (move[i]) li.style.setProperty('--i', String(move[i].i)); // a burst of rows comes in one after another
+      return li;
+    })));
   return card;
 }
 

@@ -41,6 +41,10 @@ Why this bar: the bar holds the places you come back to on every visit, and the 
 - **Diet** (`#diet`, the home tile "Meals & diet"): daily calories and protein, household, grocery budget, what Alfred leaves out, and how workouts and sleep change the week. The data has no meal plan yet.
 - **Session review** and **mid-week approvals**, ending in the raised green "Approve all · ₹X". **What Alfred did**: the checklist, under the kicker "Your week so far" ("Just you" belongs to You only). **Details for nerds**: a small link to the full trace.
 
+## Motion (`motion_changed_only`)
+
+The pages redraw on every poll, so motion is keyed to what changed, never to a redraw. `settle(node, key, value)` in `kit.js` adds `.swap` only when `value` differs from the last draw of `key`: the hero (off, none, open, done), the session's first bubble, the on/off switch on both pages and the `/d` header line. A swapped hero fades and rises in, its ring fills from empty, and a swapped switch settles in from a slight fade. In What Alfred did, rows are keyed by their text and place. A new row, or a sentence said again (it moved past rows that were after it), slides in, and its tick pops and draws. A row that turns done ticks. A burst of rows comes in one after another. The first draw never animates, and the working box turns slowly (1.8 s). Everything is CSS keyframes inside `@media (prefers-reduced-motion: no-preference)`, so nothing moves under `reduce`.
+
 ## Wording (`plain_words`)
 
 First person, short, no internal words: no job names (sync, pantry.tick, checkin, weekly), hashes, seq numbers, tool names or rule ids.

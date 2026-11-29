@@ -57,6 +57,18 @@ export function raised(key, kind, onclick, ...children) {
   return node;
 }
 
+const shown = new Map(); // what each settled part showed at the last draw
+/**
+ * Marks `node` with `.swap` when what `key` shows (`value`) changed since the last draw, so it eases into its new state.
+ * Never on the first draw, and never on a redraw that shows the same thing (the pages redraw on every poll).
+ */
+export function settle(node, key, value) {
+  const before = shown.get(key);
+  shown.set(key, value);
+  if (before !== undefined && before !== value) node.classList.add('swap');
+  return node;
+}
+
 /** The navy hero card with grain. */
 export const hero = (...children) => el('section', { className: 'hero grain' }, ...children);
 
@@ -105,6 +117,7 @@ export function bottomBar(tabs, current, on, toggle) {
   const power = el('button', { type: 'button', className: `power${on ? '' : ' off'}`, onclick: toggle },
     span(on ? 'grain' : '', icon('power')), span('', on ? 'Alfred is on' : 'Alfred is off'));
   power.dataset.key = 'power';
+  settle(power, 'power', on);
   power.setAttribute('aria-pressed', String(on));
   power.setAttribute('aria-label', on ? 'Alfred is on. Turn him off' : 'Alfred is off. Turn him on');
   const middle = Math.ceil(links.length / 2);
