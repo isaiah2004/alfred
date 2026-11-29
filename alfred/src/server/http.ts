@@ -39,7 +39,7 @@ export async function startDashboard(o: { db: Db; bus: Bus; port: number; public
         runs: o.db.listRuns(20).map((r) => ({ ...r, started_at: shown(r.started_at), ended_at: r.ended_at && shown(r.ended_at) })), killAll: o.db.getControl('kill_all') === 'on', session: o.db.latestSession() ?? null, costBudgetUsd: o.costBudgetUsd ?? null,
         // Read-only: the caps come from config, and `weekSpend` is the sum policy holds against the weekly one.
         capPerOrder: o.caps?.capPerOrder ?? null, capPerWeek: o.caps?.capPerWeek ?? null,
-        weekSpend: o.db.spendSince(new Date(Date.now() - SPEND_WINDOW_MS).toISOString()), clock: { simulated: at !== undefined, now: new Date(o.clock?.now() ?? Date.now()).toISOString() },
+        weekSpend: o.db.spendSince(new Date(Date.now() - SPEND_WINDOW_MS).toISOString()), clock: { simulated: at !== undefined, now: new Date(o.clock?.now() ?? Date.now()).toISOString(), ...(o.clock?.done?.() && { done: true }) },
       });
       if (req.method === 'GET' && url.pathname === '/api/events') { const after = Number(url.searchParams.get('after') ?? 0); return json(200, o.bus.recent(300).filter((e) => (e.id ?? 0) > after).map(stamp)); }
       if (req.method === 'GET' && url.pathname === '/api/goals') return json(200, goals(o.dataDir));

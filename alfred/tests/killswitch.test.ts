@@ -112,6 +112,20 @@ test('SIGINT kills the active run', { timeout: 30_000 }, async (t) => {
   assert.equal(readTrace(trace).at(-1)?.data.trigger, 'sigint');
 });
 
+test('with no active run, SIGINT is left to the command that handles it instead of raised again', { timeout: 30_000 }, async (t) => {
+  const dir = tempDir();
+  const sup = new Supervisor(loadConfig({ varDir: dir, tracesDir: dir, dbPath: join(dir, 'alfred.db'), live: false }));
+  const ours = () => {};
+  const kill = process.kill;
+  let raised = 0;
+  process.kill = () => { raised++; return true; };
+  t.after(async () => { process.kill = kill; process.off('SIGINT', ours); await sup.stop(); remove(dir); });
+  process.on('SIGINT', ours);
+  await sup.start();
+  (process.listeners('SIGINT').at(-1) as () => void)();
+  assert.deepEqual([raised, process.listeners('SIGINT').includes(ours)], [0, true]);
+});
+
 test('a kill that fails after a trigger is recorded, not dropped', { timeout: 30_000 }, async (t) => {
   const { sup } = await churning(t);
   const kill = sup.kill;

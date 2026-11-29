@@ -32,8 +32,9 @@ export const clock = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 
 /** "Thu": the short weekday of `iso` in the same local time as `clock`, or '' when it is not a time. */
 export const weekday = (iso) => (Number.isNaN(Date.parse(iso)) ? '' : new Date(iso).toLocaleDateString('en-IN', { weekday: 'short' }));
 
-/** The demo's header badge: Simulated week · Tue 1 Dec 08:00, in the same local time as `clock`. */
-export const simBadge = (iso) => {
+/** The demo's header badge: Simulated week · Tue 1 Dec 08:00, in the same local time as `clock`, or · done once the week is over. */
+export const simBadge = (iso, done = false) => {
+  if (done) return 'Simulated week · done';
   const part = (options) => new Date(iso).toLocaleDateString('en-IN', options);
   return `Simulated week · ${part({ weekday: 'short' })} ${part({ day: 'numeric', month: 'short' })} ${clock(iso)}`;
 };

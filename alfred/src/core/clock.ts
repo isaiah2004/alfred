@@ -9,6 +9,8 @@ export interface Clock {
   sleep(ms: number, signal?: AbortSignal): Promise<void>;
   /** Only a simulated clock has it: the time it showed at a past wall-clock moment. */
   at?(wallMs: number): number;
+  /** Only a simulated clock that has stopped for good at the end of its week has it. */
+  done?(): boolean;
 }
 
 export const realClock: Clock = { now: () => Date.now(), sleep };

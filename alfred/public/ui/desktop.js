@@ -47,7 +47,7 @@ function header() {
   // One line at every width: the part in `.more` drops out first when the header gets narrow.
   const line = on ? el('p', {}, span('more', 'I’m watching your week. '), 'Nothing is ordered until you approve.')
     : el('p', {}, 'Alfred is off.', span('more', ' He won’t order anything until you turn him back on.'));
-  return [div('top-line', settle(line, 'line', on), state.sim && span('chip pick', simBadge(state.sim))), power];
+  return [div('top-line', settle(line, 'line', on), state.sim && span('chip pick', simBadge(state.sim, state.simDone))), power];
 }
 
 function draw(focus = document.activeElement?.dataset?.key) {

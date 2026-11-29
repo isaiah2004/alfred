@@ -273,14 +273,15 @@ export class Supervisor {
     });
   }
 
-  /** Ctrl-C kills the active runs. With none left, it ends the process as usual. */
+  /** Ctrl-C kills the active runs. With none left, it ends the process as usual, unless a command handles Ctrl-C itself. */
   private interrupt(): void {
     const active = [...this.workers.keys(), ...this.own.keys()];
     if (active.length) {
       for (const id of active) this.triggerKill(id, 'sigint');
     } else {
       process.off('SIGINT', this.onSigint);
-      process.kill(process.pid, 'SIGINT');
+      // On Windows a raised SIGINT terminates the process outright, before a command's own handler can shut down.
+      if (process.listenerCount('SIGINT') === 0) process.kill(process.pid, 'SIGINT');
     }
   }
 }
