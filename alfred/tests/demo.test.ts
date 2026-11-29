@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PacedClock, runDemo } from '../src/commands/demo.ts';
-import { checkWeek, tallyOrders, type WeekFacts } from '../src/commands/demoweek.ts';
+import { checkWeek, exitCode, stepAllowed, summaryLines, tallyOrders, type WeekFacts } from '../src/commands/demoweek.ts';
 import { storeCart } from '../src/domain/cart.ts';
 import { Session } from '../src/domain/schemas.ts';
 import { sleep } from '../src/core/util.ts';
@@ -54,6 +54,30 @@ test('an ended paced clock stops time for good until its sleep is aborted', asyn
   ctrl.abort(new Error('stopped'));
   await assert.rejects(step, /stopped/);
   assert.equal(clock.now(), Date.parse(START) + 60_000);
+});
+
+test('a held week that ends with kill_all on still stops time and reaches its hold', async () => {
+  let over = false;
+  const gate = async () => { while (!stepAllowed({ killed: true, waitUser: false, busy: false, heldOver: over })) await sleep(5); return true; };
+  const clock = new PacedClock(START, 1e9, gate);
+  const ctrl = new AbortController();
+  const step = clock.sleep(60_000, ctrl.signal);
+  await sleep(50);
+  assert.equal(clock.done(), false);
+  over = true;
+  clock.end();
+  await clock.held;
+  assert.deepEqual([clock.done(), clock.now()], [true, Date.parse(START)]);
+  ctrl.abort(new Error('stopped'));
+  await assert.rejects(step, /stopped/);
+  // Not held, or not over, the switch still pauses the week; a run in flight holds it either way.
+  assert.deepEqual([stepAllowed({ killed: true, waitUser: false, busy: false, heldOver: false }), stepAllowed({ killed: false, waitUser: false, busy: true, heldOver: true })], [false, false]);
+});
+
+test('Ctrl-C exits 130 only for a week cut short; a finished week exits with its result, held or not', () => {
+  const report = (problems: string[], explained: string[] = []) => ({ url: '', runs: {}, nothingNew: 0, modelCalls: 0, orders: { sunday: {}, midweek: {} }, midweek: [], queued: {}, folded: 0, traces: { total: 0, broken: 0 }, ms: 0, problems, explained });
+  assert.deepEqual([exitCode(report(['interrupted', 'the calendar change was never queued'])), exitCode(report(['2 of 300 traces failed to verify'])), exitCode(report([], ['switched off']))], [130, 1, 0]);
+  assert.deepEqual(summaryLines(report([], ['switched off'])).slice(-3), ['  kill switch switched off', '', 'demo: the week happened as planned, up to where Alfred was switched off']);
 });
 
 test('runDemo returns without a hold, and a week stopped before its end never holds', async (t) => {

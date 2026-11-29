@@ -17,7 +17,7 @@ import { sleep } from '../core/util.ts';
 import { Session } from '../domain/schemas.ts';
 import { loadCatalog } from '../stores/dealsmart/catalog.ts';
 import { DealsMartState } from '../stores/dealsmart/state.ts';
-import { bump, checkWeek, type DemoReport, tallyOrders, type WeekFacts } from './demoweek.ts';
+import { bump, checkWeek, type DemoReport, exitCode, stepAllowed, summaryLines, tallyOrders, type WeekFacts } from './demoweek.ts';
 import { startAlfred } from './start.ts';
 
 const HOUR_MS = 3_600_000;
@@ -143,6 +143,7 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
   const flushSyncs = () => { if (syncs) print(`${syncDay.padEnd(17)}  sync        x${syncs}`); syncs = 0; };
   const say = (ms: number, text: string) => { flushSyncs(); print(`${ist(ms)}  ${text}`); };
 
+  let over = false;
   const clock = new PacedClock(START, o.speed ?? PACE_SPEED.fast!, async (next, signal) => {
     let paused = false;
     let told = false;
@@ -156,7 +157,8 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
       const status = sunday && Session.parse(alfred.supervisor.db.getSession(sunday)).status;
       const waitUser = !auto && next >= APPROVE_BY_MS && (status === 'ready' || status === 'approved');
       if (waitUser && !told) { say(next, `waiting for you to approve the Sunday session at ${r.url}`); told = true; }
-      if (!killed && !waitUser && !live.size && !story && !alfred.escalations.pending) break;
+      const busy = live.size > 0 || story > 0 || alfred.escalations.pending > 0;
+      if (stepAllowed({ killed, waitUser, busy, heldOver: o.hold !== undefined && over })) break;
       paused ||= killed || waitUser;
       await sleep(POLL_MS, signal);
     }
@@ -167,7 +169,7 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
     return paused;
   });
 
-  const end = () => { if (o.hold) clock.end(); finish(); };
+  const end = () => { over = true; if (o.hold) clock.end(); finish(); };
   const act = (what: () => Promise<void>) => { story++; void what().finally(() => { story--; }); };
   const approveStory = (id: string, kind: 'sunday' | 'midweek', at: number) => act(async () => {
     const tried = clock.now();
@@ -267,19 +269,7 @@ export async function demo(args: string[]): Promise<number> {
   // Held for the whole run, so Ctrl-C (and the supervisor's own re-raise) shuts down instead of exiting.
   const onSigint = () => ctrl.abort();
   process.on('SIGINT', onSigint);
-  const summary = (r: DemoReport) => {
-    const list = (m: Record<string, number>) => Object.entries(m).map(([k, v]) => `${k} ${v}`).join(', ') || 'none';
-    console.log('\nSummary');
-    console.log(`  runs        ${list(r.runs)}`);
-    console.log(`  check-ins   ${r.runs.checkin ?? 0}, ${r.nothingNew} nothing_new; model calls ${r.modelCalls}`);
-    console.log(`  orders      first Sunday: ${list(r.orders.sunday)}; mid-week: ${list(r.orders.midweek)} (${r.midweek.filter((m) => m.ordered).length} of ${r.midweek.length} top-ups approved)`);
-    console.log(`  signals     queued ${list(r.queued)}; folded into the next Sunday ${r.folded}`);
-    console.log(`  traces      ${r.traces.total - r.traces.broken} of ${r.traces.total} intact`);
-    console.log(`  time        ${(r.ms / 1000).toFixed(1)} s`);
-    for (const p of r.explained) console.log(`  kill switch ${p}`);
-    for (const p of r.problems) console.log(`  PROBLEM     ${p}`);
-    console.log(r.problems.length ? '\ndemo: the story did not happen' : r.explained.length ? '\ndemo: the week happened as planned, up to where Alfred was switched off' : '\ndemo: the week happened as planned');
-  };
+  const summary = (r: DemoReport) => { for (const line of summaryLines(r)) console.log(line); };
   // After the week the dashboard stays up on the final state until Ctrl-C.
   const hold = async (r: DemoReport) => {
     summary(r);
@@ -289,10 +279,9 @@ export async function demo(args: string[]): Promise<number> {
   };
   try {
     const r = await runDemo({ speed, auto: !values['no-auto'], persona: values.persona, traps: values.trap, print: (line) => console.log(line), signal: ctrl.signal, hold });
-    // Only a week cut short skips the hold and its summary. Ctrl-C during the hold exits with the week's result.
-    const interrupted = r.problems.includes('interrupted');
-    if (interrupted) summary(r);
-    return interrupted ? 130 : r.problems.length ? 1 : 0;
+    // Only a week cut short skips the hold, and with it the summary.
+    if (r.problems.includes('interrupted')) summary(r);
+    return exitCode(r);
   } finally {
     process.off('SIGINT', onSigint);
   }

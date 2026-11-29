@@ -1,4 +1,5 @@
-// The demo week's end-of-week check: orders from the saved sessions, and which unmet steps a kill explains.
+// The demo week's end-of-week check (orders from the saved sessions, and which unmet steps a kill explains),
+// when its clock may move, and what it prints and returns at the end.
 import type { Session } from '../domain/schemas.ts';
 
 export interface DemoReport {
@@ -76,3 +77,27 @@ export function checkWeek(f: WeekFacts): Pick<DemoReport, 'problems' | 'explaine
   if (f.traces.broken || !f.traces.total) problems.push(`${f.traces.broken} of ${f.traces.total} traces failed to verify`);
   return { problems, explained };
 }
+
+/**
+ * Time moves on only once nothing is in flight, and not while Alfred is off or waiting for you.
+ * A held week that is over stops time even while he is off, or the hold would never start.
+ */
+export const stepAllowed = (s: { killed: boolean; waitUser: boolean; busy: boolean; heldOver: boolean }) => !s.busy && (s.heldOver || (!s.killed && !s.waitUser));
+
+/** The summary `alfred demo` prints once the week is over or cut short. */
+export function summaryLines(r: DemoReport): string[] {
+  const list = (m: Record<string, number>) => Object.entries(m).map(([k, v]) => `${k} ${v}`).join(', ') || 'none';
+  return ['', 'Summary',
+    `  runs        ${list(r.runs)}`,
+    `  check-ins   ${r.runs.checkin ?? 0}, ${r.nothingNew} nothing_new; model calls ${r.modelCalls}`,
+    `  orders      first Sunday: ${list(r.orders.sunday)}; mid-week: ${list(r.orders.midweek)} (${r.midweek.filter((m) => m.ordered).length} of ${r.midweek.length} top-ups approved)`,
+    `  signals     queued ${list(r.queued)}; folded into the next Sunday ${r.folded}`,
+    `  traces      ${r.traces.total - r.traces.broken} of ${r.traces.total} intact`,
+    `  time        ${(r.ms / 1000).toFixed(1)} s`,
+    ...r.explained.map((p) => `  kill switch ${p}`),
+    ...r.problems.map((p) => `  PROBLEM     ${p}`),
+    '', r.problems.length ? 'demo: the story did not happen' : r.explained.length ? 'demo: the week happened as planned, up to where Alfred was switched off' : 'demo: the week happened as planned'];
+}
+
+/** 130 only for a week cut short by Ctrl-C. A finished week, even one held open and then stopped, exits with its result. */
+export const exitCode = (r: DemoReport): number => (r.problems.includes('interrupted') ? 130 : r.problems.length ? 1 : 0);
