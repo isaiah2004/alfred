@@ -246,6 +246,13 @@ export class Db {
     ).map((r) => JSON.parse(r.json));
   }
 
+  /** The newest checkout results and order-status checks, oldest first; callers parse `data`. */
+  orderEvents(limit: number): Array<{ ts: string; type: string; data: string }> {
+    return this.all<{ ts: string; type: string; data: string }>(
+      "SELECT ts, type, data FROM events WHERE type = 'trace.store_result' OR (type = 'trace.step' AND json_extract(data, '$.title') = 'order_status') ORDER BY id DESC LIMIT ?", limit,
+    ).reverse();
+  }
+
   // ---- spend ledger (weekly caps) --------------------------------------
   addSpend(runId: string, orderId: string, amount: number): void {
     this.run('INSERT INTO spend(run_id,order_id,amount,ts) VALUES(?,?,?,?)', runId, orderId, amount, new Date().toISOString());

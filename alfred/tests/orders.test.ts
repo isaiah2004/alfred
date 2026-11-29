@@ -41,5 +41,5 @@ test('GET /api/orders is served read-only and a POST to it is refused', async (t
   assert.equal(res.status, 200);
   const body = await res.json() as { orders: Array<{ orderId: string }> };
   assert.deepEqual(body.orders.map((o) => o.orderId), ['im_1']);
-  assert.notEqual((await fetch(`${base}/api/orders`, { method: 'POST', headers: { origin: base } })).status, 200);
+  assert.equal((await fetch(`${base}/api/orders`, { method: 'POST', headers: { origin: base } })).status, 403);
 });

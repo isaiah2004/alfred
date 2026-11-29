@@ -26,10 +26,7 @@ export interface OrderUpdate {
  * A row that fails validation is skipped, never shown.
  */
 export function orderUpdates(db: Db, shown: (wall: string) => string = (w) => w): { orders: OrderUpdate[] } {
-  const rows = db.all<{ ts: string; type: string; data: string }>(
-    "SELECT ts, type, data FROM events WHERE type = 'trace.store_result' OR (type = 'trace.step' AND json_extract(data, '$.title') = 'order_status') ORDER BY id DESC LIMIT ?",
-    SCAN_EVENTS,
-  ).reverse();
+  const rows = db.orderEvents(SCAN_EVENTS);
   const orders = new Map<string, OrderUpdate>();
   const tracking = new Map<string, { status: string; at: string }>();
   for (const row of rows) {

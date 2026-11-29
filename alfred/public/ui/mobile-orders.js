@@ -4,14 +4,17 @@ import { clock, money, plural, storeName } from './format.js';
 import { div, hero, icon, pill, span, stats } from './kit.js';
 import { thumb } from './mobile-kit.js';
 
-// The follow-up times come from their own read-only route, fetched at most every 15 s.
-const cache = { at: 0, orders: [] };
+// The follow-up times come from their own read-only route: fetched at most every 15 s, and after a failure not for a minute.
+const EVERY_MS = 15_000;
+const BACKOFF_MS = 60_000;
+const cache = { next: 0, orders: [] };
+const usable = (o) => o && typeof o === 'object' && typeof o.sessionId === 'string' && typeof o.storeId === 'string';
 function refresh(paint) {
-  if (Date.now() - cache.at < 15_000) return;
-  cache.at = Date.now();
+  if (Date.now() < cache.next) return;
+  cache.next = Date.now() + EVERY_MS;
   fetch('/api/orders', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : Promise.reject()))
-    .then((body) => { cache.orders = Array.isArray(body?.orders) ? body.orders : []; paint(); })
-    .catch(() => { cache.at = 0; });
+    .then((body) => { cache.orders = (Array.isArray(body?.orders) ? body.orders : []).filter(usable); paint(); })
+    .catch(() => { cache.next = Date.now() + BACKOFF_MS; });
 }
 
 const when = (iso) => {
@@ -32,20 +35,23 @@ function standing(r, store, tracking) {
 
 /** One row per store result that was sent, newest first. */
 function rows(ctx) {
-  const sessions = [ctx.data.week, ...(ctx.data.recentMidweek ?? [])].filter(Boolean);
+  const sessions = [ctx.data.week, ...(ctx.data.recentMidweek ?? [])].filter((s) => s && typeof s === 'object');
   const seen = new Map(cache.orders.map((o) => [`${o.sessionId}\n${o.storeId}`, o]));
-  return sessions.flatMap((s) => s.results.filter((r) => r.status !== 'pending').map((r) => {
-    const cart = s.carts.find((c) => c.storeId === r.storeId);
+  const all = sessions.flatMap((s) => (s.results ?? []).filter((r) => r && r.status !== 'pending').map((r) => {
+    const cart = (s.carts ?? []).find((c) => c.storeId === r.storeId);
     const follow = seen.get(`${s.id}\n${r.storeId}`);
     const [tone, label, line] = standing(r, storeName(r.storeId), follow?.orderId === r.orderId ? follow?.tracking : undefined);
-    return { s, r, cart, tone, label, line, at: follow?.at ?? '' };
-  })).sort((a, b) => b.at.localeCompare(a.at));
+    return { s, r, cart, items: cart?.lines?.length ?? 0, tone, label, line, at: typeof follow?.at === 'string' ? follow.at : '' };
+  }));
+  // A row with no time yet was most likely just placed, so it goes first; ties keep the sessions' newest-first order.
+  const key = (o) => o.at || '￿';
+  return all.map((o, i) => ({ o, i })).sort((a, b) => key(b.o).localeCompare(key(a.o)) || a.i - b.i).map(({ o }) => o);
 }
 
-function card({ s, r, cart, tone, label, line, at }) {
+function card({ s, r, cart, items, tone, label, line, at }) {
   const what = s.id.startsWith('mid_') ? 'Mid-week top-up' : 'Sunday order';
   const node = div('card order', div('row', thumb(r.storeId),
-    div('grow', el('strong', {}, `${storeName(r.storeId)} · ${plural(cart?.lines.length ?? 0, 'item')}`), el('small', {}, [what, when(at)].filter(Boolean).join(' · '))),
+    div('grow', el('strong', {}, `${storeName(r.storeId)} · ${plural(items, 'item')}`), el('small', {}, [what, when(at)].filter(Boolean).join(' · '))),
     div('end', el('b', { className: 'price num' }, money(cart?.total ?? 0)), pill(tone, tone === 'ok' && icon('check'), label))),
   el('p', { className: 'sub' }, line));
   if (r.status === 'needs_reapproval') node.append(el('a', { href: '#session', className: 'raise white' }, 'Review and approve'));
@@ -58,7 +64,7 @@ function summary(all) {
   const title = placed.length ? `${plural(placed.length, 'order')} placed` : all.some((o) => o.label.startsWith('Handed')) ? 'Your carts are ready to pay' : 'Your orders need a look';
   return hero(div('eyebrow', 'Alfred follows up · Orders'), el('h2', {}, title),
     el('p', {}, delivered === placed.length && placed.length ? 'Everything I ordered has arrived.' : 'I keep checking each store until your order arrives.'),
-    stats([['bag', 'Orders', String(all.length)], ['wallet', 'Spent', money(placed.reduce((t, o) => t + (o.cart?.total ?? 0), 0))], ['check', 'Delivered', `${delivered} of ${placed.length}`]]));
+    stats([['bag', 'Placed', String(placed.length)], ['wallet', 'Spent', money(placed.reduce((t, o) => t + (o.cart?.total ?? 0), 0))], ['check', 'Delivered', `${delivered} of ${placed.length}`]]));
 }
 
 function body(ctx) {
