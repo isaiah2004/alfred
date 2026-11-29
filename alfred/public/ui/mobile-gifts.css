@@ -1,0 +1,6 @@
+/* Gifts (#gifts): occasion rows with a date tile, and gift pick cards. */
+.occasion .chip, .gift .chip { white-space: nowrap; }
+.gift strong, .occasion strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font: 600 14.5px/20px var(--f-body); color: var(--ink); }
+.gift .grow small, .occasion .grow small { white-space: normal; }
+.gift .tile { width: 46px; height: 46px; border-radius: 14px; }
+.gift > .sub { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
