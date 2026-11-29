@@ -33,11 +33,31 @@ follow. `npm run demo -- --persona <name>` runs the same simulated week on anoth
 |---|---|
 | `default` | Today's week: guests, a Goa trip, the whey deal mid-week |
 | `host` | Dinner for 6 on Saturday: `guests_scale_up` on perishables; Rohan's birthday: gift options all within ₹1,500 |
+| `runner` | Half marathon on Sunday: `race_carb_load` adds pasta and dates; 430 training minutes: `training_load_protein` 100 → 120 g; sync flags Sunday's long run as a `workload_spike`; Tuesday the foam roller drops to ₹999, under its ₹1,099 target (a `deal_hit`) |
+| `traveller` | Goa Wed–Sat: `away_pause_perishables` cuts perishables to the 3 days at home; Wednesday's whey deal (ends that night) is not ordered: `away_no_midweek` |
 | `saver` | Weekly cap ₹3,800: `budget_trim` drops the wishlist watch and shoes first; the whey deal ending Wednesday opens a mid-week approval that fits in what is left |
 
+## Rules added with the runner and traveller
+- `race_carb_load` (`domain/race.ts`, a `WEEK_STAGES.extraNeeds` stage): an `other` event in the planned week whose
+  title names a half marathon, marathon or ultra adds 2 days of carb loading (250 g pasta, 100 g dates a day). The
+  title is matched as data only.
+- `away_no_midweek` (`domain/checkin.ts` `awayOn`, applied in `agent/jobs/checkin.ts`): while an `away` event
+  covers today (IST), `midweek` is removed from the allowed actions and a step names the trip. The check-in reads
+  the calendar from `dataDir` (`agent/jobs.ts`); an unreadable calendar holds mid-week orders too (fails closed),
+  with its own reason. The default week's Goa trip (3-6 Dec) has no signal that could go mid-week, so the default
+  demo is unchanged: on `main` and on this branch it writes the same 372 traces with the same step sequence once
+  ids and wall-clock fields are removed, and no `away_no_midweek` step.
+- Customer sentences (`public/ui/activity-words.js`): `race_carb_load` and `away_no_midweek` each read as one line.
+
+## Determinism and printed output
+- Trace hashes include `ts`, so a deterministic demo means `alfred verify` passes and the step sequence is the
+  same once `ts` (and random ids) are removed, not that hashes repeat.
+- Since the personas PR, each printed approval line ends with `₹… left this week`.
+
 ## Owned files
-`src/agent/persona.ts`, `src/commands/demo.ts`, `tests/personas.test.ts`, `data/personas/**`, this spec,
-the README demo section.
+`src/agent/persona.ts`, `src/commands/demo.ts`, `src/domain/race.ts`, `tests/personas.test.ts`,
+`data/personas/**`, this spec, the README demo section. Small additions: `domain/week.ts` (one stage),
+`domain/checkin.ts` (`awayOn`), `agent/jobs/checkin.ts` (`away` dep), `agent/jobs.ts` (passes `away`).
 
 ## Tests
 `tests/personas.test.ts`: names and caps; one test per persona asserting its outcome by running its first

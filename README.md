@@ -61,6 +61,8 @@ For recorded walkthroughs, pick a persona and a pace. Each persona is a folder o
 ```sh
 npm run demo -- --persona host           # dinner for 6 on Saturday, a friend's birthday gift within budget
 npm run demo -- --persona saver          # ₹3,800 weekly cap trims by priority; Wednesday deal mid-week
+npm run demo -- --persona runner         # half marathon Sunday: carb loading, more protein, foam roller deal
+npm run demo -- --persona traveller      # Goa Wed-Sat: perishables for the days at home, nothing ordered away
 npm run demo -- --persona saver --pace slow   # the same week over about 5 minutes, for a camera
 ```
 

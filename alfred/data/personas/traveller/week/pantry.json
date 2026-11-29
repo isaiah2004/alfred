@@ -1,0 +1,11 @@
+[
+  { "ingredientId": "toned_milk", "qty": 2720, "unit": "ml", "dailyUse": 400, "coverDays": 7 },
+  { "ingredientId": "curd", "qty": 1020, "unit": "g", "dailyUse": 150, "coverDays": 7 },
+  { "ingredientId": "paneer", "qty": 100, "unit": "g", "dailyUse": 60, "coverDays": 7 },
+  { "ingredientId": "spinach", "qty": 340, "unit": "g", "dailyUse": 50, "coverDays": 7 },
+  { "ingredientId": "tomato", "qty": 13.6, "unit": "pc", "dailyUse": 2, "coverDays": 7 },
+  { "ingredientId": "banana", "qty": 13.6, "unit": "pc", "dailyUse": 2, "coverDays": 7 },
+  { "ingredientId": "whole_wheat_atta", "qty": 2000, "unit": "g", "dailyUse": 200, "coverDays": 7 },
+  { "ingredientId": "toor_dal", "qty": 400, "unit": "g", "dailyUse": 40, "coverDays": 7 },
+  { "ingredientId": "tea_leaves", "qty": 80, "unit": "g", "dailyUse": 5, "coverDays": 7 }
+]

@@ -1,0 +1,9 @@
+[
+  { "date": "2026-11-23", "steps": 14200, "sleepMinutes": 450, "exerciseMinutes": 60, "activeKcal": 620, "restingHeartRate": 52 },
+  { "date": "2026-11-24", "steps": 9800, "sleepMinutes": 460, "exerciseMinutes": 30, "activeKcal": 330, "restingHeartRate": 53 },
+  { "date": "2026-11-25", "steps": 15600, "sleepMinutes": 440, "exerciseMinutes": 70, "activeKcal": 700, "restingHeartRate": 52 },
+  { "date": "2026-11-26", "steps": 8800, "sleepMinutes": 470, "exerciseMinutes": 25, "activeKcal": 280, "restingHeartRate": 54 },
+  { "date": "2026-11-27", "steps": 16100, "sleepMinutes": 430, "exerciseMinutes": 75, "activeKcal": 740, "restingHeartRate": 52 },
+  { "date": "2026-11-28", "steps": 9200, "sleepMinutes": 480, "exerciseMinutes": 30, "activeKcal": 300, "restingHeartRate": 53 },
+  { "date": "2026-11-29", "steps": 24800, "sleepMinutes": 450, "exerciseMinutes": 140, "activeKcal": 1350, "restingHeartRate": 51 }
+]

@@ -1,0 +1,11 @@
+[
+  { "ingredientId": "eggs", "qty": 6, "unit": "pc", "dailyUse": 3, "coverDays": 7 },
+  { "ingredientId": "toned_milk", "qty": 2720, "unit": "ml", "dailyUse": 400, "coverDays": 7 },
+  { "ingredientId": "curd", "qty": 1020, "unit": "g", "dailyUse": 150, "coverDays": 7 },
+  { "ingredientId": "rolled_oats", "qty": 544, "unit": "g", "dailyUse": 80, "coverDays": 7 },
+  { "ingredientId": "banana", "qty": 13.6, "unit": "pc", "dailyUse": 2, "coverDays": 7 },
+  { "ingredientId": "sona_masoori_rice", "qty": 2000, "unit": "g", "dailyUse": 150, "coverDays": 7 },
+  { "ingredientId": "moong_dal", "qty": 300, "unit": "g", "dailyUse": 40, "coverDays": 7 },
+  { "ingredientId": "spinach", "qty": 340, "unit": "g", "dailyUse": 50, "coverDays": 7 },
+  { "ingredientId": "peanut_butter", "qty": 400, "unit": "g", "dailyUse": 30, "coverDays": 7 }
+]

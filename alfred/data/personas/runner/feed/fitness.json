@@ -1,0 +1,13 @@
+[
+  { "date": "2026-11-26", "steps": 8800, "sleepMinutes": 470, "exerciseMinutes": 25, "activeKcal": 280, "restingHeartRate": 54 },
+  { "date": "2026-11-27", "steps": 16100, "sleepMinutes": 430, "exerciseMinutes": 75, "activeKcal": 740, "restingHeartRate": 52 },
+  { "date": "2026-11-28", "steps": 9200, "sleepMinutes": 480, "exerciseMinutes": 30, "activeKcal": 300, "restingHeartRate": 53 },
+  { "date": "2026-11-29", "steps": 24800, "sleepMinutes": 450, "exerciseMinutes": 140, "activeKcal": 1350, "restingHeartRate": 51 },
+  { "date": "2026-11-30", "steps": 7200, "sleepMinutes": 470, "exerciseMinutes": 20, "activeKcal": 240, "restingHeartRate": 53 },
+  { "date": "2026-12-01", "steps": 13800, "sleepMinutes": 450, "exerciseMinutes": 60, "activeKcal": 600, "restingHeartRate": 52 },
+  { "date": "2026-12-02", "steps": 8100, "sleepMinutes": 480, "exerciseMinutes": 25, "activeKcal": 270, "restingHeartRate": 53 },
+  { "date": "2026-12-03", "steps": 11900, "sleepMinutes": 470, "exerciseMinutes": 40, "activeKcal": 420, "restingHeartRate": 52 },
+  { "date": "2026-12-04", "steps": 6900, "sleepMinutes": 490, "exerciseMinutes": 15, "activeKcal": 200, "restingHeartRate": 52 },
+  { "date": "2026-12-05", "steps": 6200, "sleepMinutes": 500, "exerciseMinutes": 10, "activeKcal": 170, "restingHeartRate": 51 },
+  { "date": "2026-12-06", "steps": 31500, "sleepMinutes": 420, "exerciseMinutes": 125, "activeKcal": 1500, "restingHeartRate": 50 }
+]
