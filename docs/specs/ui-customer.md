@@ -71,7 +71,7 @@ Raised button (green, white, ghost, glass; 52 px, a 4 px ledge it presses onto);
 
 ## On/off switch (`switch_not_kill`)
 
-The centre button. On: raised green with the power icon and "Alfred is on". Off: calm grey with "Alfred is off". Turning off asks once: "Turn Alfred off? He'll stop right away and won't order anything until you turn him back on." and then calls `api.kill()` unchanged. Turning on calls `api.resume()` unchanged, no confirm. Server behaviour does not change. `/d` gets the same switch.
+The centre button. On: raised green with the power icon and "Alfred is on". Off: calm grey with "Alfred is off". Turning off asks once: "Turn Alfred off? He’ll stop right away and won’t order anything until you turn him back on." and then calls `api.kill()` unchanged. Turning on calls `api.resume()` unchanged, no confirm. Server behaviour does not change. `/d` gets the same switch.
 
 ## Read-only API (`read_only_routes`)
 
