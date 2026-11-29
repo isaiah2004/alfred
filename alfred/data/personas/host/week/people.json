@@ -1,0 +1,4 @@
+[
+  { "id": "p_rohan", "name": "Rohan", "relation": "friend", "interests": ["coffee", "board_game"], "giftBudget": 1500 },
+  { "id": "p_tara", "name": "Tara", "relation": "cousin", "interests": ["plants"], "giftBudget": 1000 }
+]

@@ -1,0 +1,13 @@
+[
+  { "ingredientId": "paneer", "qty": 200, "unit": "g", "dailyUse": 80, "coverDays": 7 },
+  { "ingredientId": "curd", "qty": 400, "unit": "g", "dailyUse": 200, "coverDays": 7 },
+  { "ingredientId": "toned_milk", "qty": 1000, "unit": "ml", "dailyUse": 500, "coverDays": 7 },
+  { "ingredientId": "tomato", "qty": 4, "unit": "pc", "dailyUse": 2, "coverDays": 7 },
+  { "ingredientId": "onion", "qty": 3, "unit": "pc", "dailyUse": 2, "coverDays": 7 },
+  { "ingredientId": "coriander_leaves", "qty": 20, "unit": "g", "dailyUse": 15, "coverDays": 7 },
+  { "ingredientId": "basmati_rice", "qty": 800, "unit": "g", "dailyUse": 200, "coverDays": 7 },
+  { "ingredientId": "whole_wheat_atta", "qty": 3000, "unit": "g", "dailyUse": 250, "coverDays": 7 },
+  { "ingredientId": "toor_dal", "qty": 600, "unit": "g", "dailyUse": 50, "coverDays": 7 },
+  { "ingredientId": "ghee", "qty": 400, "unit": "g", "dailyUse": 10, "coverDays": 7 },
+  { "ingredientId": "tea_leaves", "qty": 150, "unit": "g", "dailyUse": 6, "coverDays": 7 }
+]

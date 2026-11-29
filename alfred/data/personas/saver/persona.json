@@ -1,0 +1,6 @@
+{
+  "title": "Saver: a tight weekly cap and a whey deal that ends on Wednesday",
+  "capPerWeek": 3800,
+  "deal": { "productId": "D2015", "price": 2799, "dropped": 2299, "dropAt": "2026-11-29T18:30:00.000Z", "backAt": "2026-12-02T18:30:00.000Z", "midweek": true },
+  "sundayStores": ["instamart"]
+}
