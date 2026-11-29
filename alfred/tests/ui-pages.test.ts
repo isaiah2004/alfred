@@ -7,7 +7,7 @@ import { startDashboard } from '../src/server/http.ts';
 // @ts-expect-error: a browser module without types; its functions are pure.
 import { money, perUnit, usd } from '../public/ui/format.js';
 // @ts-expect-error: a browser module without types; its functions are pure.
-import { reviewNote, standing } from '../public/ui/mobile-model.js';
+import { orderStanding, promise, reviewNote, standing } from '../public/ui/mobile-model.js';
 
 test('the redesigned pages carry the guard token and their assets are served, nothing else', async (t) => {
   const db = new Db(':memory:');
@@ -43,4 +43,25 @@ test('the headline counts only picks with nothing chosen, and suggested picks ar
   const s = { status: 'ready', results: [], carts: [{ storeId: 'instamart', lines: [{}] }], decisions: [taste(), taste('P1'), taste('P1'), { kind: 'rule' }] };
   assert.equal(standing(s).title, '1 pick needs you');
   assert.match(reviewNote(s, standing(s)), /^I settled 1 by rule and suggested 2 picks for you to check\./);
+});
+
+const THU = '2031-01-09T12:00:00.000Z';
+
+test('a placed order with a due time is on its way, and arrives by that weekday', () => {
+  const placed = { status: 'submitted', orderId: 'dm_1' };
+  assert.deepEqual(orderStanding(placed, 'DealsMart', { tracking: 'confirmed', dueAt: THU }), ['info', 'On its way', 'Latest from DealsMart: confirmed. It arrives by Thu.']);
+  assert.deepEqual(orderStanding(placed, 'DealsMart', { dueAt: THU }), ['info', 'On its way', 'It arrives by Thu.']);
+  assert.deepEqual(orderStanding(placed, 'DealsMart', { tracking: 'confirmed' }), ['info', 'Placed', 'Latest from DealsMart: confirmed.']);
+  assert.deepEqual(orderStanding(placed, 'DealsMart'), ['info', 'Placed', 'I’m following it until it’s delivered.']);
+  assert.deepEqual(orderStanding(placed, 'DealsMart', { tracking: 'delivered', dueAt: THU }).slice(0, 2), ['ok', 'Delivered']);
+});
+
+test('the Orders promise stays true once the follow-up has stopped checking', () => {
+  const row = (label: string, more: object = {}) => ({ label, ...more });
+  assert.equal(promise([row('Delivered'), row('Delivered')]), 'Everything I ordered has arrived.');
+  assert.equal(promise([row('Delivered'), row('On its way', { dueAt: THU })]), 'I keep checking each store until your order arrives.');
+  assert.equal(promise([row('Delivered'), row('On its way', { dueAt: THU, stillOpen: true })]), 'I’ll keep an eye on it; it’s due by Thu.');
+  assert.equal(promise([row('Placed', { stillOpen: true })]), 'I’ll keep an eye on it until it arrives.');
+  assert.equal(promise([row('On its way', { dueAt: '2031-01-07T12:00:00.000Z', stillOpen: true }), row('On its way', { dueAt: THU, stillOpen: true })]), 'I’ll keep an eye on them; the last is due by Thu.');
+  assert.equal(promise([row('Placed', { stillOpen: true }), row('Placed', { stillOpen: true })]), 'I’ll keep an eye on them until they arrive.');
 });

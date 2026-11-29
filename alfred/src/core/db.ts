@@ -246,10 +246,10 @@ export class Db {
     ).map((r) => JSON.parse(r.json));
   }
 
-  /** The newest checkout results and order-status checks, oldest first; callers parse `data`. */
+  /** The newest checkout results, order-status checks and follow-up ends, oldest first; callers parse `data`. */
   orderEvents(limit: number): Array<{ ts: string; type: string; data: string }> {
     return this.all<{ ts: string; type: string; data: string }>(
-      "SELECT ts, type, data FROM events WHERE type = 'trace.store_result' OR (type = 'trace.step' AND json_extract(data, '$.title') = 'order_status') ORDER BY id DESC LIMIT ?", limit,
+      "SELECT ts, type, data FROM events WHERE type = 'trace.store_result' OR (type = 'trace.step' AND json_extract(data, '$.title') IN ('order_status', 'followup_poll_limit')) ORDER BY id DESC LIMIT ?", limit,
     ).reverse();
   }
 

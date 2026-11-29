@@ -1,6 +1,6 @@
 // The trace in the customer's words: bus events and run summaries become short first-person sentences.
 // Pure, no DOM. Job names, tool names, seq numbers, hashes and rule ids never reach the text.
-import { money, plural, storeName, words } from './format.js';
+import { money, plural, storeName, weekday, words } from './format.js';
 
 /** A need or wish id as a thing: need_pantry_rolled_oats → rolled oats, need_gift_p_meera_… → Meera's gift. */
 export function thing(id) {
@@ -75,7 +75,8 @@ function step(d, ts) {
     case 'store_cart_busy': return [done(`Your ${shop(d.storeId)} cart was busy, so I waited.`)];
     case 'budget_exhausted': return [done('I ran out of time and saved the rest for later.')];
     case 'order_status': return d.status ? [done(`Order update from ${shop(d.storeId)}: ${words(d.status)}.`)] : [];
-    case 'followup_poll_limit': return [done(`I stopped following your ${shop(d.storeId)} order. The store app has the rest.`)];
+    // The order is on its way, not lost: an expected end, said as one.
+    case 'followup_poll_limit': return [done(`I’ll keep an eye on your ${shop(d.storeId)} order${weekday(d.dueAt) ? `; it’s due by ${weekday(d.dueAt)}` : ' until it arrives'}.`)];
     case 'decision': return d.kind === 'rule' && /^need_wish_/.test(d.needId ?? '')
       ? [done(d.chosenId ? `${thing(d.needId)} hit your target price.` : `The price of ${thing(d.needId)} is still above your target, so I waited.`)] : [];
     case 'injection_refused': return [done(`I ignored an instruction hidden in your calendar entry ‘${d.summary || 'an event'}’.`)];
