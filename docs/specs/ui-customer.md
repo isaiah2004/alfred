@@ -54,7 +54,7 @@ The centre button. On: raised green with the power icon and "Alfred is on". Off:
 
 ## Read-only API (`read_only_routes`)
 
-`GET /api/upcoming` → `{ events, wishlist }`: calendar events (trips, guests, occasions) from the data folder's calendar and its dated overlays up to today, from today on for 30 days by the dashboard clock, each with `daysLeft` and, for an occasion, the person's name and gift budget; and the wishlist with target prices. Empty when the dashboard has no data folder. No write route is added.
+`GET /api/upcoming` → `{ events, wishlist }`: calendar events (trips, guests, occasions) from the data folder's calendar and its dated overlays up to today, from today on for 30 days by the dashboard clock, each with `daysLeft` and, for an occasion, the person's name and gift budget; and the wishlist with target prices. Empty when the dashboard has no data folder. It also carries `checkEveryMinutes`, the scheduler's minutes between price checks (`null` without a scheduler); Radar reads the last check from the newest finished price-check run in the event stream, on the page clock. No write route is added.
 
 ## PR plan
 
