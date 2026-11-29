@@ -83,7 +83,7 @@ function comingUp(all) {
 /** Wishlist items Alfred found at or under their target this week, one card each. Radar shows them too. */
 export function findRows(s, wishlist) {
   if (!s) return [];
-  const targets = new Map((wishlist ?? []).map((w) => [`need_wish_${w.id}`, w.targetPrice]));
+  const targets = new Map((Array.isArray(wishlist) ? wishlist.filter(Boolean) : []).map((w) => [`need_wish_${w.id}`, w.targetPrice]));
   const finds = (s.decisions ?? []).flatMap((d) => {
     const need = (s.needs ?? []).find((n) => n.id === d.needId);
     const o = (d.options ?? []).find((x) => x.id === d.chosenId);
