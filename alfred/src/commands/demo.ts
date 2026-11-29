@@ -18,7 +18,7 @@ import { Session } from '../domain/schemas.ts';
 import { loadCatalog } from '../stores/dealsmart/catalog.ts';
 import { DealsMartState } from '../stores/dealsmart/state.ts';
 import { bump, checkWeek, type DemoReport, exitCode, stepAllowed, summaryLines, tallyOrders, type WeekFacts } from './demoweek.ts';
-import { startAlfred } from './start.ts';
+import { interruptible, startAlfred } from './start.ts';
 
 const HOUR_MS = 3_600_000;
 const START = '2026-11-29T03:30:00.000Z'; // Sunday 09:00 IST
@@ -266,8 +266,8 @@ export async function demo(args: string[]): Promise<number> {
   const speed = values.speed === undefined ? PACE_SPEED[values.pace ?? 'fast']! : Number(values.speed);
   if (!(speed > 0)) { console.error('--speed must be a positive number'); return 2; }
   const ctrl = new AbortController();
-  // Held for the whole run, so Ctrl-C (and the supervisor's own re-raise) shuts down instead of exiting.
-  const onSigint = () => ctrl.abort();
+  // Held for the whole run, so the first Ctrl-C shuts down cleanly; a second exits at once if that hangs.
+  const onSigint = interruptible(() => ctrl.abort());
   process.on('SIGINT', onSigint);
   const summary = (r: DemoReport) => { for (const line of summaryLines(r)) console.log(line); };
   // After the week the dashboard stays up on the final state until Ctrl-C.
