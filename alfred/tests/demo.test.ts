@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PacedClock, tallyOrders } from '../src/commands/demo.ts';
+import { checkWeek, PacedClock, tallyOrders, type WeekFacts } from '../src/commands/demo.ts';
 import { storeCart } from '../src/domain/cart.ts';
 import { Session } from '../src/domain/schemas.ts';
 import { sleep } from '../src/core/util.ts';
@@ -60,4 +60,39 @@ test('a failed or handed-off store is not counted as ordered', () => {
 
 test('no Sunday session means no Sunday orders', () => {
   assert.deepEqual(tallyOrders(undefined, []), { orders: { sunday: {}, midweek: {} }, midweek: [] });
+});
+
+const FINAL_SUNDAY = Date.parse('2026-12-06T03:30:00.000Z');
+const week = (over: Partial<WeekFacts> = {}): WeekFacts => ({
+  sundayStores: ['instamart', 'dealsmart'], deal: { productId: 'D2015', midweek: true, from: Date.parse('2026-11-29T18:30:00.000Z'), to: Date.parse('2026-12-02T18:30:00.000Z') },
+  orders: { sunday: { instamart: 1, dealsmart: 1 }, midweek: { dealsmart: 1 } }, midweek: [{ sessionId: 'mid_1', productIds: ['D2015'], ordered: true }],
+  queued: { calendar_changed: 1 }, folded: 1, queuedLeft: [], traces: { total: 300, broken: 0 }, failedApprovals: [], kills: [], finalKilled: false, ...over,
+});
+
+test('a kill during the final Sunday run is explained, not failed, and counts the orders that stand', () => {
+  // The killed weekly run saved no session, so nothing was folded and the calendar change is still queued.
+  const r = checkWeek(week({ folded: 0, queuedLeft: ['calendar_changed'], kills: [FINAL_SUNDAY], finalKilled: true }));
+  assert.deepEqual(r.problems, []);
+  assert.deepEqual(r.explained, ["Alfred was switched off during Sunday's run. Nothing was saved, as designed. 3 orders from earlier in the week stand."]);
+});
+
+test('a kill does not hide a failure it cannot explain', () => {
+  const r = checkWeek(week({ queued: {}, folded: 0, traces: { total: 300, broken: 2 }, kills: [FINAL_SUNDAY], finalKilled: true }));
+  assert.deepEqual(r.problems, ['the calendar change was never queued', '2 of 300 traces failed to verify']);
+  assert.equal(r.explained.length, 1);
+});
+
+test('a missed deal top-up fails unless Alfred was switched off while the deal was on', () => {
+  const missed = { midweek: [], orders: { sunday: { instamart: 1, dealsmart: 1 }, midweek: {} } };
+  assert.deepEqual(checkWeek(week({ ...missed, kills: [FINAL_SUNDAY] })).problems, ['expected one ordered mid-week session for D2015, got 0 staged, 0 ordered']);
+  const r = checkWeek(week({ ...missed, kills: [Date.parse('2026-12-01T06:00:00.000Z')] }));
+  assert.deepEqual(r, { problems: [], explained: ['Alfred was switched off while the D2015 deal was on. That top-up was stopped, as designed.'] });
+});
+
+test('missing first-Sunday orders and a failed approval are explained only by a kill that day', () => {
+  const lost = { orders: { sunday: {}, midweek: { dealsmart: 1 } }, failedApprovals: [{ id: 'ses_1', error: 'kill_all is on', byKill: true }] };
+  assert.deepEqual(checkWeek(week({ ...lost, kills: [Date.parse('2026-11-29T04:00:00.000Z')] })).problems, []);
+  assert.deepEqual(checkWeek(week({ ...lost, failedApprovals: [{ id: 'ses_1', error: 'store down', byKill: false }] })).problems, [
+    'approving ses_1 failed: store down', 'expected one first-Sunday order at instamart, got 0', 'expected one first-Sunday order at dealsmart, got 0',
+  ]);
 });

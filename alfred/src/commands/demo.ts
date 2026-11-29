@@ -88,6 +88,19 @@ export interface DemoReport {
   traces: { total: number; broken: number };
   ms: number;
   problems: string[];
+  /** Checks the kill switch made impossible, said plainly. They do not fail the demo. */
+  explained: string[];
+}
+
+/** What the end-of-week check reads. `kills` are the simulated times Alfred was found switched off. */
+export interface WeekFacts extends Pick<DemoReport, 'orders' | 'midweek' | 'queued' | 'folded' | 'traces'> {
+  sundayStores: string[];
+  deal?: { productId: string; midweek: boolean; from: number; to: number };
+  queuedLeft: string[];
+  failedApprovals: Array<{ id: string; error: string; byKill: boolean }>;
+  kills: number[];
+  /** The next Sunday's weekly run ended `killed`, so by design it saved no session. */
+  finalKilled: boolean;
 }
 
 const ist = (ms: number) => new Date(ms + 330 * 60_000).toUTCString().slice(0, 22).replace(' 2026', '');
@@ -103,6 +116,33 @@ export function tallyOrders(sunday: Session | undefined, midweek: Session[]): Pi
   for (const store of sunday ? placed(sunday) : []) bump(orders.sunday, store);
   for (const s of midweek) for (const store of placed(s)) bump(orders.midweek, store);
   return { orders, midweek: midweek.map((s) => ({ sessionId: s.id, productIds: s.carts.flatMap((c) => c.lines.map((l) => l.productId)), ordered: placed(s).length > 0 })) };
+}
+
+/**
+ * The story's checks. A check the kill switch made impossible is explained, not failed, but only
+ * when Alfred was off in that check's own window; anything a kill does not explain stays a problem.
+ */
+export function checkWeek(f: WeekFacts): Pick<DemoReport, 'problems' | 'explained'> {
+  const problems: string[] = [];
+  const explained: string[] = [];
+  const offIn = (from: number, to: number) => f.kills.some((t) => t >= from && t <= to);
+  for (const a of f.failedApprovals) if (!a.byKill) problems.push(`approving ${a.id} failed: ${a.error}`);
+  const missing = f.sundayStores.filter((id) => f.orders.sunday[id] !== 1);
+  if (missing.length && offIn(-Infinity, APPROVE_BY_MS)) explained.push(`Alfred was switched off during the first Sunday. No order went to ${missing.join(' or ')}, as designed.`);
+  else for (const id of missing) problems.push(`expected one first-Sunday order at ${id}, got ${f.orders.sunday[id] ?? 0}`);
+  const bought = f.deal?.midweek ? f.midweek.filter((m) => m.productIds.includes(f.deal!.productId)) : [];
+  if (f.deal?.midweek && (bought.length !== 1 || !bought[0]!.ordered)) {
+    if (offIn(f.deal.from, f.deal.to)) explained.push(`Alfred was switched off while the ${f.deal.productId} deal was on. That top-up was stopped, as designed.`);
+    else problems.push(`expected one ordered mid-week session for ${f.deal.productId}, got ${bought.length} staged, ${bought.filter((m) => m.ordered).length} ordered`);
+  }
+  if (!f.queued.calendar_changed) problems.push('the calendar change was never queued');
+  else if ((!f.folded || f.queuedLeft.includes('calendar_changed')) && !f.finalKilled) problems.push('the calendar change was queued but not folded into the next Sunday');
+  if (f.finalKilled) {
+    const n = [f.orders.sunday, f.orders.midweek].flatMap(Object.values).reduce((a, b) => a + b, 0);
+    explained.push(`Alfred was switched off during Sunday's run. Nothing was saved, as designed. ${n} ${n === 1 ? 'order' : 'orders'} from earlier in the week ${n === 1 ? 'stands' : 'stand'}.`);
+  }
+  if (f.traces.broken || !f.traces.total) problems.push(`${f.traces.broken} of ${f.traces.total} traces failed to verify`);
+  return { problems, explained };
 }
 
 /** Answers each pending taste decision with its first option, then approves and submits. */
@@ -130,7 +170,11 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
   // Demo-only store admin: the deal opens and closes on the story's dates, never by a job.
   const deals = new DealsMartState(join(varDir, 'mock-dealsmart.db'), loadCatalog(join(cfg.dataDir, 'catalog', 'deals.json')));
   if (deal) deals.setPrice(deal.productId, deal.price);
-  const r: DemoReport = { url: '', runs: {}, nothingNew: 0, modelCalls: 0, orders: { sunday: {}, midweek: {} }, midweek: [], queued: {}, folded: 0, traces: { total: 0, broken: 0 }, ms: 0, problems: [] };
+  const r: DemoReport = { url: '', runs: {}, nothingNew: 0, modelCalls: 0, orders: { sunday: {}, midweek: {} }, midweek: [], queued: {}, folded: 0, traces: { total: 0, broken: 0 }, ms: 0, problems: [], explained: [] };
+  const kills: number[] = [];
+  const failedApprovals: WeekFacts['failedApprovals'] = [];
+  let off = false;
+  let finalKilled = false;
   const live = new Set<string>();
   let story = 0;
   let sunday: string | undefined;
@@ -139,6 +183,7 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
   let finish!: () => void;
   const finished = new Promise<void>((resolve) => { finish = resolve; });
   const handled = new Map<string, string[]>();
+  const foldedBy = new Map<string, number>();
   const midweekIds: string[] = [];
   const flushSyncs = () => { if (syncs) print(`${syncDay.padEnd(17)}  sync        x${syncs}`); syncs = 0; };
   const say = (ms: number, text: string) => { flushSyncs(); print(`${ist(ms)}  ${text}`); };
@@ -148,6 +193,8 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
     let told = false;
     for (;;) {
       const killed = alfred.supervisor.db.getControl('kill_all') === 'on';
+      if (killed && !off) kills.push(clock.now());
+      off = killed;
       const status = sunday && Session.parse(alfred.supervisor.db.getSession(sunday)).status;
       const waitUser = !auto && next >= APPROVE_BY_MS && (status === 'ready' || status === 'approved');
       if (waitUser && !told) { say(next, `waiting for you to approve the Sunday session at ${r.url}`); told = true; }
@@ -170,18 +217,19 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
       const left = cfg.capPerWeek - alfred.supervisor.db.spendSince(new Date(Date.now() - SPEND_WINDOW_MS).toISOString());
       say(at, `approved  ${kind} ${id}: ${s.status}, ${placed.map((x) => `${x.storeId} ${x.orderId}`).join(', ') || 'no order'}; ₹${left} left this week`);
     } catch (e) {
-      r.problems.push(`approving ${id} failed: ${asToolError(e).message}`);
+      failedApprovals.push({ id, error: asToolError(e).message, byKill: alfred.supervisor.db.getControl('kill_all') === 'on' });
       say(at, `approve   ${id} failed: ${asToolError(e).message}`);
     }
   });
 
   const onEvent = (e: BusEvent) => {
     const d = e.data;
+    if (e.type === 'kill_requested') kills.push(clock.now());
     if (e.type === 'run_started' && SCHEDULED.has(String(d.job)) && e.runId) live.add(e.runId);
     if (e.type === 'run_start_failed' || e.type === 'scheduler_error') say(clock.now(), `${e.type} ${String(d.error ?? '')}`);
     if (e.type === 'trace.step' && d.title === 'signal_handled' && d.action === 'queue') bump(r.queued, String(d.kind));
     if (e.type === 'trace.step' && (d.title === 'signal_handled' || d.title === 'signal_noted') && e.runId) handled.set(e.runId, [...handled.get(e.runId) ?? [], `${String(d.action)} ${String(d.kind)}`]);
-    if (e.type === 'trace.step' && d.title === 'signals_folded') r.folded += Number(d.count);
+    if (e.type === 'trace.step' && d.title === 'signals_folded') { r.folded += Number(d.count); if (e.runId) foldedBy.set(e.runId, Number(d.count)); }
     if (e.type === 'trace.step' && d.title === 'session_ready' && !sunday) sunday = String(d.sessionId);
     const at = Date.parse(String(d.startedAt));
     if (e.type === 'trace.step' && d.title === 'midweek_ready') midweekIds.push(String(d.sessionId));
@@ -192,6 +240,9 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
     bump(r.runs, job);
     if (d.usedModel) r.modelCalls++;
     if (d.outcome === 'nothing_new') r.nothingNew++;
+    // A killed run saves nothing, so its folds do not count. Its kill time is now: the clock holds while killed.
+    if (d.outcome === 'killed') { kills.push(clock.now()); r.folded -= (e.runId && foldedBy.get(e.runId)) || 0; }
+    if (d.outcome === 'killed' && job === 'weekly' && at >= NEXT_SUNDAY_MS) finalKilled = true;
     if (job === 'sync' && d.outcome === 'done') {
       if (ist(at).slice(0, 11) !== syncDay) { flushSyncs(); syncDay = ist(at).slice(0, 11); }
       syncs++;
@@ -226,11 +277,11 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
   const traces = listTraces(cfg.tracesDir);
   r.traces = { total: traces.length, broken: traces.filter((t) => !verifyTrace(t).ok).length };
   r.ms = Date.now() - started;
-  for (const id of persona.sundayStores ?? alfred.supervisor.stores.map((s) => s.id)) if (r.orders.sunday[id] !== 1) r.problems.push(`expected one first-Sunday order at ${id}, got ${r.orders.sunday[id] ?? 0}`);
-  const bought = deal?.midweek ? r.midweek.filter((m) => m.productIds.includes(deal.productId)) : [];
-  if (deal?.midweek && (bought.length !== 1 || !bought[0]!.ordered)) r.problems.push(`expected one ordered mid-week session for ${deal.productId}, got ${bought.length} staged, ${bought.filter((m) => m.ordered).length} ordered`);
-  if (!r.queued.calendar_changed || !r.folded || queuedLeft.includes('calendar_changed')) r.problems.push('the calendar change was not queued and folded into the next Sunday');
-  if (r.traces.broken || !r.traces.total) r.problems.push(`${r.traces.broken} of ${r.traces.total} traces failed to verify`);
+  const sundayStores = persona.sundayStores ?? alfred.supervisor.stores.map((s) => s.id);
+  const dealWindow = deal && { productId: deal.productId, midweek: deal.midweek, from: Date.parse(deal.dropAt), to: deal.backAt ? Date.parse(deal.backAt) : NEXT_SUNDAY_MS };
+  const checked = checkWeek({ ...r, sundayStores, deal: dealWindow, queuedLeft, failedApprovals, kills, finalKilled });
+  r.problems.push(...checked.problems);
+  r.explained = checked.explained;
   return r;
 }
 
@@ -254,8 +305,9 @@ export async function demo(args: string[]): Promise<number> {
     console.log(`  signals     queued ${list(r.queued)}; folded into the next Sunday ${r.folded}`);
     console.log(`  traces      ${r.traces.total - r.traces.broken} of ${r.traces.total} intact`);
     console.log(`  time        ${(r.ms / 1000).toFixed(1)} s`);
+    for (const p of r.explained) console.log(`  kill switch ${p}`);
     for (const p of r.problems) console.log(`  PROBLEM     ${p}`);
-    console.log(r.problems.length ? '\ndemo: the story did not happen' : '\ndemo: the week happened as planned');
+    console.log(r.problems.length ? '\ndemo: the story did not happen' : r.explained.length ? '\ndemo: the week happened as planned, up to where Alfred was switched off' : '\ndemo: the week happened as planned');
     return ctrl.signal.aborted ? 130 : r.problems.length ? 1 : 0;
   } finally {
     process.off('SIGINT', onSigint);
