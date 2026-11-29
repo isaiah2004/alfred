@@ -1,6 +1,6 @@
 import { loadConfig } from '../config.ts';
 import { Db } from '../core/db.ts';
-import { requestKill } from '../proc/supervisor.ts';
+import { requestKill } from '../proc/killrequest.ts';
 
 /**
  * alfred kill [runId|all] : stops one run, or everything. Works from any terminal through the database.

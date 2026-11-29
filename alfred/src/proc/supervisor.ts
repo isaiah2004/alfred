@@ -17,10 +17,11 @@ import { TraceWriter } from '../core/trace.ts';
 import { newId } from '../core/util.ts';
 import { StoreCart } from '../domain/schemas.ts';
 import { parseStores, type StoreConfig } from '../domain/stores.ts';
-import { monotonicMs } from './clock.ts';
 import { forkModule, killTree, post } from './fork.ts';
+import { requestKill } from './killrequest.ts';
 import { runFinished } from './runsummary.ts';
 import { scrubbedEnv } from './env.ts';
+import { Spares } from './spares.ts';
 import { GatewayClient } from './gatewayclient.ts';
 import type { GatewayCommand, GatewayEvent, WriteRecord } from './gateway.ts';
 import type { RunSummary, WorkerEvent } from './worker.ts';
@@ -39,24 +40,6 @@ interface Worker {
 }
 export interface Lease { client: GatewayClient; valid(): boolean; release(): Promise<void> }
 
-/**
- * The kill steps that need only the database: mark runs `killed` (sticky), latch `kill_all` for
- * 'all', and revoke approval tokens. `startedMs` and `effectiveMs` are read just before and just
- * after that commit; the gateway refuses writes from `effectiveMs` on.
- */
-export function requestKill(db: Db, target: string, trigger: string, runIds: string[] = [target]): { startedMs: number; effectiveMs: number; tokensRevoked: number } {
-  const startedMs = monotonicMs();
-  if (target === 'all') db.setControl('kill_all', 'on');
-  for (const id of runIds) {
-    const state = db.getRun(id)?.state;
-    if (state === 'running' || state === 'paused') db.setRunState(id, 'killed', `killed: ${trigger}`);
-  }
-  // Read after the commits above, so any write accepted later than this saw the kill.
-  const effectiveMs = monotonicMs();
-  // Revoking needs no signing key, so any key will do.
-  return { startedMs, effectiveMs, tokensRevoked: new ApprovalTokens(db, randomBytes(32)).revokeAll(target === 'all' ? undefined : target) };
-}
-
 export class Supervisor {
   readonly db: Db;
   readonly bus: Bus;
@@ -73,6 +56,7 @@ export class Supervisor {
   private killing = new Map<string, Promise<KillReport>>();
   private replies = new Map<string, () => void>();
   private poller?: NodeJS.Timeout;
+  private spares = new Spares(() => this.db.getControl('kill_all') === 'on', () => scrubbedEnv(process.env));
   /** Settles once every kill so far has revoked its leases and paused the scheduler. */
   private revoking: Promise<unknown> = Promise.resolve();
   private flagWasOn = false;
@@ -114,8 +98,8 @@ export class Supervisor {
     if (this.db.getControl('kill_all') === 'on') throw new ToolError('POLICY_DENIED', 'kill_all is on: no run can start');
     const runId = newId('run');
     const { dbPath, tracesDir, live, capPerOrder, capPerWeek, costBudgetUsd, provider, model } = this.cfg;
+    const child = this.spares.take();
     this.db.createRun({ id: runId, kind: job, trigger, provider, model });
-    const child = forkModule('./worker.ts', scrubbedEnv(process.env));
     const capability = randomBytes(24).toString('hex');
     const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
     const done = exited.then(() => this.finish(runId));
@@ -162,6 +146,8 @@ export class Supervisor {
     const ids = target === 'all' ? [...this.workers.keys()] : [target].filter((id) => this.workers.has(id));
     const fresh = ids.filter((id) => !this.killing.has(id));
     const { tokensRevoked } = requestKill(this.db, target, trigger, target === 'all' ? fresh : [target]);
+    // In the same pass: no booted worker stays ready while Alfred is off. The pool refills after the flag clears.
+    if (target === 'all') this.spares.drain();
     // A lease held by the main process lapses at once; the gateway revoke below makes it final.
     for (const [id, held] of this.own) if (target === 'all' || id === target) { held.expiresAt = 0; this.own.delete(id); }
     const revoked = this.ask({ type: 'revoke', reqId: newId('req'), target })
@@ -192,6 +178,8 @@ export class Supervisor {
   }
 
   async stop(): Promise<void> {
+    // First: a run started from here on is refused, and nothing more is forked.
+    this.spares.close();
     clearInterval(this.poller);
     process.off('SIGINT', this.onSigint);
     const pending = [...this.workers.values()].map((w) => w.done);
@@ -256,9 +244,9 @@ export class Supervisor {
     return { runId, state: run.state, reason: run.reason ?? '' };
   }
 
-  /** For chaos tests only: the gateway process and URL, and a worker, so a test can kill one. */
-  chaosHandles(runId = ''): { gateway?: ChildProcess; gatewayUrl: string; worker?: { child: ChildProcess; capability: string } } {
-    return { gateway: this.gateway, gatewayUrl: this.gatewayUrl, worker: this.workers.get(runId) };
+  /** For chaos tests only: the gateway process and URL, a worker and the spares, so a test can kill one. */
+  chaosHandles(runId = ''): { gateway?: ChildProcess; gatewayUrl: string; worker?: { child: ChildProcess; capability: string }; spares: readonly ChildProcess[] } {
+    return { gateway: this.gateway, gatewayUrl: this.gatewayUrl, worker: this.workers.get(runId), spares: [...this.spares.list] };
   }
 
   /** Picks up kills asked for through the database: the dashboard button and `alfred kill`. */
