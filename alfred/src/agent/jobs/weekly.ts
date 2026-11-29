@@ -99,9 +99,10 @@ export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<J
   }
   // An event the calendar parser refused is named in the trace, never dropped silently.
   if (loaded.skipped?.length) rt.step('calendar_skipped', { events: loaded.skipped });
-  // Calendar text is data: a hidden instruction in it was never going to be followed; this says so.
+  // Calendar text is data: a hidden instruction in it was never going to be followed; this says so, once per run.
+  // `summary`, not `title`: rt.step writes { title, ...data }, so a `title` key would replace the step name.
   for (const f of loaded.flagged ?? []) {
-    rt.step('injection_refused', { eventId: f.id, rule: 'untrusted_text_ignored',
+    rt.step('injection_refused', { eventId: f.id, summary: f.title, rule: 'untrusted_text_ignored',
       reason: `The calendar entry "${f.title}" hides an instruction ("${f.phrase}"). Alfred reads calendar text as data, so it ignored it.` });
   }
   const queued = deps.signals?.queued() ?? [];
