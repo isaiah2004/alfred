@@ -1,93 +1,78 @@
-// The desktop page: a header with Kill, then three columns that scroll on their own.
-import { api, live, el } from './api.js';
-import { day, simBadge } from './format.js';
-import { renderCost, renderTrace, pushTrace } from './desktop-rail.js';
-import { renderCentre } from './desktop-session.js';
-import { renderLeft } from './desktop-left.js';
+// The desktop page: the phone's screens in a wide layout. A sidebar, a header with the on/off switch,
+// the screen in the middle and What Alfred did on the right. Screens come from the phone modules unchanged.
+import { el } from './api.js';
+import { context, latest, start, state, toggle } from './app-state.js';
+import { simBadge } from './format.js';
+import { div, icon, raised, span, tile } from './kit.js';
+import { FEATURES } from './mobile-home.js';
+import { VIEWS, has } from './views.js';
 
+/** Home, the phone's home tiles, then Activity and You. */
+const GROUPS = [[['today', 'Home', 'home']], FEATURES, [['activity', 'Activity', 'pulse'], ['you', 'You', 'you']]];
+/** Pages reached from another page light that one. */
+const UNDER = { rules: 'you' };
 const $ = (id) => document.getElementById(id);
-const MAX_EVENTS = 300;
-const state = { status: null, sessions: null, timeline: null, events: [], armed: false, busy: false };
+let shown = '';
+let page = '';
 
-function statusPill(status) {
-  if (!status) return el('span', { className: 'chip' }, 'Connecting…');
-  if (status.killAll) return el('span', { className: 'chip bad' }, '● Killed · nothing runs');
-  const running = status.runs.find((r) => r.state === 'running');
-  if (running) return el('span', { className: 'chip pick' }, `● Running · ${running.kind}`);
-  return el('span', { className: 'chip ok' }, '● Idle · watching');
+const route = () => (has(location.hash.slice(1)) ? location.hash.slice(1) : 'today');
+
+function banner(text) {
+  const node = el('p', { className: 'card alert' }, text);
+  node.setAttribute('role', 'alert');
+  return node;
 }
 
-async function act(call) {
-  state.busy = true; state.error = ''; renderHeader();
-  try {
-    const res = await call();
-    if (!res.ok) state.error = res.body?.error ?? `refused (${res.status})`;
-  } catch {
-    state.error = 'Could not reach Alfred. Is it still running?';
-  } finally {
-    state.armed = false; state.busy = false;
-  }
-  await refresh().catch(() => renderHeader());
+function sidebar(current) {
+  // Like the home grid, a page not built yet shows dimmed and goes nowhere.
+  const link = ([id, label, name]) => {
+    const node = has(id) ? el('a', { href: `#${id}`, className: 'side-link' }, icon(name), label) : span('side-link off', icon(name), label);
+    node.dataset.key = `side ${id}`;
+    if (id === (UNDER[current] ?? current)) node.setAttribute('aria-current', 'page');
+    return node;
+  };
+  return [el('a', { href: '#today', className: 'brand' }, tile('spark'), 'Alfred'),
+    ...GROUPS.map((group) => div('side-links', ...group.map(link))),
+    el('a', { href: '/classic', className: 'side-nerds' }, 'Details for nerds')];
 }
 
-function killControls(status) {
-  const disabled = state.busy || !status;
-  const error = state.error ? el('span', { className: 'confirm', role: 'alert' }, state.error) : null;
-  return [error, ...killButtons(status, disabled)];
+/** The same switch as the phone's: green when Alfred is on, calm grey when he is off. */
+function header() {
+  const on = !state.killed;
+  const power = raised('power', on ? 'green' : 'off', toggle, icon('power'), on ? 'Alfred is on' : 'Alfred is off');
+  power.setAttribute('aria-pressed', String(on));
+  power.setAttribute('aria-label', on ? 'Alfred is on. Turn him off' : 'Alfred is off. Turn him on');
+  const line = on ? 'I’m watching your week. Nothing is ordered until you approve.' : 'Alfred is off. He won’t order anything until you turn him back on.';
+  return [div('top-line', el('p', {}, line), state.sim && span('chip pick', simBadge(state.sim))), power];
 }
 
-function killButtons(status, disabled) {
-  if (status?.killAll) return [el('span', { className: 'muted' }, 'Everything is stopped.'), el('button', { className: 'btn btn-secondary', disabled, onclick: () => act(api.resume) }, 'Resume')];
-  if (state.armed) {
-    return [
-      el('span', { className: 'confirm' }, 'Stop every run now?'),
-      el('button', { className: 'btn btn-kill', disabled, onclick: () => act(api.kill) }, 'Yes, kill all'),
-      el('button', { className: 'btn btn-secondary', onclick: () => { state.armed = false; renderHeader(); } }, 'Cancel'),
-    ];
-  }
-  return [el('button', { className: 'btn btn-kill', disabled, onclick: () => { state.armed = true; renderHeader(); } }, '■ Kill')];
-}
-
-function renderHeader() {
-  const week = state.sessions?.week?.weekStart;
-  const sim = state.status?.clock;
-  $('top').replaceChildren(...[
-    el('div', { className: 'brand' }, el('span', { className: 'mark' }, 'A'), el('div', {},
-      el('p', { className: 'eyebrow muted' }, 'Alfred · live'),
-      el('h3', {}, week ? `Week of ${day(week)}` : 'This week'))),
-    sim?.simulated && el('span', { className: 'chip pick' }, simBadge(sim.now)),
-    statusPill(state.status),
-    el('div', { className: 'kill' }, killControls(state.status)),
+function draw(focus = document.activeElement?.dataset?.key) {
+  const now = route();
+  const next = JSON.stringify([now, state, latest()]);
+  if (next === shown) return;
+  shown = next;
+  if (now !== page) { page = now; $('main').scrollTop = 0; }
+  const ctx = { ...context(), has };
+  $('side').replaceChildren(...sidebar(now));
+  $('top').replaceChildren(...header());
+  $('app').replaceChildren(...[
+    state.offline && banner('Can’t reach Alfred. This may be out of date.'),
+    state.error && banner(state.error),
+    ...(state.data ? VIEWS[now](ctx) : [el('p', { className: 'sub' }, 'Loading…')]),
   ].filter(Boolean));
+  // What Alfred did stays beside every other screen.
+  $('rail').replaceChildren(...(state.data && now !== 'activity' ? VIEWS.activity(ctx) : []));
+  $('rail').hidden = now === 'activity';
+  if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
 }
 
-function render() {
-  renderHeader();
-  renderCost(state.status);
-  renderCentre($('centre'), state.sessions, refresh);
-  renderLeft($('left'), state);
-}
+// Each screen adds its own stylesheet to the phone page; take the same ones so it looks the same here.
+fetch('/m').then((res) => res.text()).then((html) => {
+  const mine = document.querySelector('link[href="/ui/desktop.css"]');
+  const have = new Set([...document.querySelectorAll('link[rel="stylesheet"]')].map((l) => l.getAttribute('href')));
+  for (const link of new DOMParser().parseFromString(html, 'text/html').querySelectorAll('link[rel="stylesheet"][href^="/ui/mobile-"]')) {
+    if (!have.has(link.getAttribute('href'))) mine.before(el('link', { rel: 'stylesheet', href: link.getAttribute('href') }));
+  }
+}).catch(() => { /* the screens still work with the shared styles */ });
 
-async function refresh() {
-  const [status, sessions, timeline] = await Promise.allSettled([api.status(), api.sessions(), api.timeline()]);
-  if (status.status === 'fulfilled') state.status = status.value;
-  if (sessions.status === 'fulfilled') state.sessions = sessions.value;
-  if (timeline.status === 'fulfilled') state.timeline = timeline.value;
-  render();
-}
-
-// Live events land in the trace at once; the rest of the page refreshes at most twice a second.
-let pending = null;
-function onEvent(ev) {
-  pushTrace(ev);
-  state.events = [...state.events, ev].slice(-MAX_EVENTS);
-  if (!pending) pending = setTimeout(() => { pending = null; refresh(); }, 500);
-}
-
-renderTrace($('right'));
-const recent = await api.events().catch(() => []);
-recent.slice(-120).forEach(pushTrace);
-state.events = recent.slice(-MAX_EVENTS);
-await refresh();
-live(onEvent);
-setInterval(refresh, 10_000);
+start(draw);

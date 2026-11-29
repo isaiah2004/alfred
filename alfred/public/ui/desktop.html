@@ -4,26 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="alfred-token" content="__ALFRED_TOKEN__">
-<title>Alfred · live</title>
+<title>Alfred</title>
+<link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/ui/tokens.css">
+<link rel="stylesheet" href="/ui/kit.css">
+<link rel="stylesheet" href="/ui/mobile.css">
 <link rel="stylesheet" href="/ui/desktop.css">
 </head>
 <body>
-<div class="narrow card">
-  <h2>This view needs a wider screen</h2>
-  <p class="muted">The desktop view is built for 1100 px and wider. On a phone or a small window, the phone view fits better.</p>
-  <a class="btn btn-primary" href="/m">Open the phone view</a>
-</div>
 <div class="desk">
+  <nav id="side" class="side" aria-label="Pages"></nav>
   <header id="top" class="top"></header>
-  <main class="cols">
-    <aside id="left" class="col left"></aside>
-    <section id="centre" class="col centre"></section>
-    <aside id="right" class="col right"></aside>
-  </main>
+  <div id="main" class="main"><main id="app"><p class="sub">Loading…</p></main></div>
+  <aside id="rail" class="rail" aria-label="What Alfred did"></aside>
 </div>
 <script type="module" src="/ui/desktop.js"></script>
 </body>
