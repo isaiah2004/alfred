@@ -68,7 +68,7 @@ No `--persona` means `default`, the week above. `--pace fast` (the default) is a
 
 The demo prints its own dashboard URL. To approve the first session yourself, run `npm run demo -- --no-auto`; mid-week approvals do not pause the clock, so missing one ends the run as incomplete. The demo uses a temporary folder: stop it with Ctrl-C (turning Alfred off with the switch on `/m` only pauses him), because `alfred kill` and `alfred verify` look at `var/` and `traces/`.
 
-You can switch Alfred off at any point, from `/m` or the dashboard. The week's clock stands still until you switch him back on, and the run in progress stops and saves nothing, by design. The end-of-week check then says which steps the switch stopped instead of failing them, for example `kill switch Alfred was switched off during Sunday's run. Nothing was saved, as designed. 4 orders from earlier in the week stand.`, and the demo still exits 0. Anything a switch-off does not explain is still a `PROBLEM` and exits 1.
+You can switch Alfred off at any point, from `/m` or the dashboard. The week's clock stands still until you switch him back on, and the run in progress stops and saves nothing, by design. The end-of-week check then says which steps the switch stopped instead of failing them, for example `kill switch Alfred was switched off during Sunday's run. Nothing was saved, as designed. 4 orders from earlier in the week stand.`, and the demo still exits 0. Anything a switch-off does not explain is still a `PROBLEM` and exits 1. Ctrl-C stops the demo and exits 130.
 
 ## Architecture
 

@@ -40,10 +40,12 @@ in `scheduler.md` ("Simulated week") happened.
   on, or a run that finished `killed`), at simulated time. A check that kill made impossible is printed
   as a `kill switch` line, not a `PROBLEM`, and alone it still exits 0: the next Sunday's weekly run
   killed ("Alfred was switched off during Sunday's run. Nothing was saved, as designed. N orders from
-  earlier in the week stand.", N = submitted orders), first-Sunday orders missing after a kill before
-  Monday 00:00 IST, the deal top-up missing after a kill during the deal, and an approval refused while
-  `kill_all` is on. A killed run's folds do not count. Anything else, such as a calendar change never
-  queued or a broken trace, still fails. `checkWeek(facts)` holds these rules, pure, for the tests.
+  earlier in the week stand.", N = submitted orders); a store with no first-Sunday order after a kill at
+  or before the Sunday approval (with `--no-auto`, before Monday 00:00 IST); the deal top-up missing
+  after a kill during the deal; and an approval that failed with `kill_all` on and a kill stamped at the
+  moment it was tried. A store with more than one order is never excused. A killed run's folds do not
+  count. Anything else, such as a calendar change never queued or a broken trace, still fails.
+  `checkWeek(facts)` in `commands/demoweek.ts` holds these rules, pure, for the tests.
 - Output: one line per non-sync run (IST time, job, ms, model yes/no, outcome), syncs as a count per day,
   story events, then the summary: runs per job, `nothing_new` check-ins, model calls, orders per store,
   mid-week top-ups approved of staged, signals queued and folded, trace verify, total time.
@@ -58,7 +60,7 @@ in `scheduler.md` ("Simulated week") happened.
   injected), hands it to the dashboard and returns it, so `alfred start` and the demo approve through it.
 
 ## Owned files
-`commands/demo.ts`, `tests/demo.test.ts`, `scripts/demo-check.ts`, `data/week/pantry.json`, this spec; the one-line changes above.
+`commands/demo.ts`, `commands/demoweek.ts`, `tests/demo.test.ts`, `scripts/demo-check.ts`, `data/week/pantry.json`, this spec; the one-line changes above.
 
 ## Tests
 `tests/demo.test.ts` checks the paced clock, the order tally and `checkWeek` (a killed final Sunday

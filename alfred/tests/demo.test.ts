@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkWeek, PacedClock, tallyOrders, type WeekFacts } from '../src/commands/demo.ts';
+import { PacedClock } from '../src/commands/demo.ts';
+import { checkWeek, tallyOrders, type WeekFacts } from '../src/commands/demoweek.ts';
 import { storeCart } from '../src/domain/cart.ts';
 import { Session } from '../src/domain/schemas.ts';
 import { sleep } from '../src/core/util.ts';
@@ -63,10 +64,11 @@ test('no Sunday session means no Sunday orders', () => {
 });
 
 const FINAL_SUNDAY = Date.parse('2026-12-06T03:30:00.000Z');
+const SUNDAY_APPROVAL = Date.parse('2026-11-29T03:31:00.000Z');
 const week = (over: Partial<WeekFacts> = {}): WeekFacts => ({
   sundayStores: ['instamart', 'dealsmart'], deal: { productId: 'D2015', midweek: true, from: Date.parse('2026-11-29T18:30:00.000Z'), to: Date.parse('2026-12-02T18:30:00.000Z') },
   orders: { sunday: { instamart: 1, dealsmart: 1 }, midweek: { dealsmart: 1 } }, midweek: [{ sessionId: 'mid_1', productIds: ['D2015'], ordered: true }],
-  queued: { calendar_changed: 1 }, folded: 1, queuedLeft: [], traces: { total: 300, broken: 0 }, failedApprovals: [], kills: [], finalKilled: false, ...over,
+  queued: { calendar_changed: 1 }, folded: 1, queuedLeft: [], traces: { total: 300, broken: 0 }, failedApprovals: [], kills: [], finalKilled: false, sundayBy: SUNDAY_APPROVAL, ...over,
 });
 
 test('a kill during the final Sunday run is explained, not failed, and counts the orders that stand', () => {
@@ -89,10 +91,27 @@ test('a missed deal top-up fails unless Alfred was switched off while the deal w
   assert.deepEqual(r, { problems: [], explained: ['Alfred was switched off while the D2015 deal was on. That top-up was stopped, as designed.'] });
 });
 
-test('missing first-Sunday orders and a failed approval are explained only by a kill that day', () => {
-  const lost = { orders: { sunday: {}, midweek: { dealsmart: 1 } }, failedApprovals: [{ id: 'ses_1', error: 'kill_all is on', byKill: true }] };
-  assert.deepEqual(checkWeek(week({ ...lost, kills: [Date.parse('2026-11-29T04:00:00.000Z')] })).problems, []);
-  assert.deepEqual(checkWeek(week({ ...lost, failedApprovals: [{ id: 'ses_1', error: 'store down', byKill: false }] })).problems, [
-    'approving ses_1 failed: store down', 'expected one first-Sunday order at instamart, got 0', 'expected one first-Sunday order at dealsmart, got 0',
-  ]);
+const noSunday = { orders: { sunday: {}, midweek: { dealsmart: 1 } } };
+const refused = (byKill: boolean, error = 'kill_all is on') => ({ failedApprovals: [{ id: 'ses_1', error, at: SUNDAY_APPROVAL, byKill }] });
+
+test('a kill during the first Sunday approval explains the refused approval and the missing orders', () => {
+  const r = checkWeek(week({ ...noSunday, ...refused(true), kills: [SUNDAY_APPROVAL] }));
+  assert.deepEqual(r, { problems: [], explained: ["Alfred was switched off during the first Sunday's run. No order went to instamart or dealsmart, as designed."] });
+});
+
+test('missing first-Sunday orders still fail when the only kill came after the approval', () => {
+  const missing = ['expected 1 first-Sunday order at instamart, got 0', 'expected 1 first-Sunday order at dealsmart, got 0'];
+  assert.deepEqual(checkWeek(week({ ...noSunday, kills: [FINAL_SUNDAY], finalKilled: true })).problems, missing);
+  assert.deepEqual(checkWeek(week({ ...noSunday, kills: [Date.parse('2026-11-29T16:30:00.000Z')] })).problems, missing);
+});
+
+test('an approval that failed with kill_all on still fails if no kill was recorded at that moment', () => {
+  assert.deepEqual(checkWeek(week(refused(true))).problems, ['approving ses_1 failed: kill_all is on']);
+  assert.deepEqual(checkWeek(week({ ...refused(false, 'store down'), kills: [SUNDAY_APPROVAL] })).problems, ['approving ses_1 failed: store down']);
+});
+
+test('a kill never excuses a store that got more than one first-Sunday order', () => {
+  const r = checkWeek(week({ orders: { sunday: { instamart: 2 }, midweek: {} }, kills: [SUNDAY_APPROVAL] }));
+  assert.deepEqual(r.problems, ['expected 1 first-Sunday order at instamart, got 2']);
+  assert.deepEqual(r.explained, ["Alfred was switched off during the first Sunday's run. No order went to dealsmart, as designed."]);
 });

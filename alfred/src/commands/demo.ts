@@ -17,6 +17,7 @@ import { sleep } from '../core/util.ts';
 import { Session } from '../domain/schemas.ts';
 import { loadCatalog } from '../stores/dealsmart/catalog.ts';
 import { DealsMartState } from '../stores/dealsmart/state.ts';
+import { bump, checkWeek, type DemoReport, tallyOrders, type WeekFacts } from './demoweek.ts';
 import { startAlfred } from './start.ts';
 
 const HOUR_MS = 3_600_000;
@@ -76,75 +77,7 @@ export class PacedClock implements Clock {
   }
 }
 
-export interface DemoReport {
-  url: string;
-  runs: Record<string, number>;
-  nothingNew: number;
-  modelCalls: number;
-  orders: { sunday: Record<string, number>; midweek: Record<string, number> };
-  midweek: Array<{ sessionId: string; productIds: string[]; ordered: boolean }>;
-  queued: Record<string, number>;
-  folded: number;
-  traces: { total: number; broken: number };
-  ms: number;
-  problems: string[];
-  /** Checks the kill switch made impossible, said plainly. They do not fail the demo. */
-  explained: string[];
-}
-
-/** What the end-of-week check reads. `kills` are the simulated times Alfred was found switched off. */
-export interface WeekFacts extends Pick<DemoReport, 'orders' | 'midweek' | 'queued' | 'folded' | 'traces'> {
-  sundayStores: string[];
-  deal?: { productId: string; midweek: boolean; from: number; to: number };
-  queuedLeft: string[];
-  failedApprovals: Array<{ id: string; error: string; byKill: boolean }>;
-  kills: number[];
-  /** The next Sunday's weekly run ended `killed`, so by design it saved no session. */
-  finalKilled: boolean;
-}
-
 const ist = (ms: number) => new Date(ms + 330 * 60_000).toUTCString().slice(0, 22).replace(' 2026', '');
-const bump = (m: Record<string, number>, k: string, by = 1) => { m[k] = (m[k] ?? 0) + by; };
-
-/**
- * Orders placed, read from the saved sessions: whoever approved them (this script, the phone or the
- * dashboard), a submitted store result is an order.
- */
-export function tallyOrders(sunday: Session | undefined, midweek: Session[]): Pick<DemoReport, 'orders' | 'midweek'> {
-  const orders: DemoReport['orders'] = { sunday: {}, midweek: {} };
-  const placed = (s: Session) => s.results.filter((x) => x.status === 'submitted').map((x) => x.storeId);
-  for (const store of sunday ? placed(sunday) : []) bump(orders.sunday, store);
-  for (const s of midweek) for (const store of placed(s)) bump(orders.midweek, store);
-  return { orders, midweek: midweek.map((s) => ({ sessionId: s.id, productIds: s.carts.flatMap((c) => c.lines.map((l) => l.productId)), ordered: placed(s).length > 0 })) };
-}
-
-/**
- * The story's checks. A check the kill switch made impossible is explained, not failed, but only
- * when Alfred was off in that check's own window; anything a kill does not explain stays a problem.
- */
-export function checkWeek(f: WeekFacts): Pick<DemoReport, 'problems' | 'explained'> {
-  const problems: string[] = [];
-  const explained: string[] = [];
-  const offIn = (from: number, to: number) => f.kills.some((t) => t >= from && t <= to);
-  for (const a of f.failedApprovals) if (!a.byKill) problems.push(`approving ${a.id} failed: ${a.error}`);
-  const missing = f.sundayStores.filter((id) => f.orders.sunday[id] !== 1);
-  if (missing.length && offIn(-Infinity, APPROVE_BY_MS)) explained.push(`Alfred was switched off during the first Sunday. No order went to ${missing.join(' or ')}, as designed.`);
-  else for (const id of missing) problems.push(`expected one first-Sunday order at ${id}, got ${f.orders.sunday[id] ?? 0}`);
-  const bought = f.deal?.midweek ? f.midweek.filter((m) => m.productIds.includes(f.deal!.productId)) : [];
-  if (f.deal?.midweek && (bought.length !== 1 || !bought[0]!.ordered)) {
-    if (offIn(f.deal.from, f.deal.to)) explained.push(`Alfred was switched off while the ${f.deal.productId} deal was on. That top-up was stopped, as designed.`);
-    else problems.push(`expected one ordered mid-week session for ${f.deal.productId}, got ${bought.length} staged, ${bought.filter((m) => m.ordered).length} ordered`);
-  }
-  if (!f.queued.calendar_changed) problems.push('the calendar change was never queued');
-  else if ((!f.folded || f.queuedLeft.includes('calendar_changed')) && !f.finalKilled) problems.push('the calendar change was queued but not folded into the next Sunday');
-  if (f.finalKilled) {
-    const n = [f.orders.sunday, f.orders.midweek].flatMap(Object.values).reduce((a, b) => a + b, 0);
-    explained.push(`Alfred was switched off during Sunday's run. Nothing was saved, as designed. ${n} ${n === 1 ? 'order' : 'orders'} from earlier in the week ${n === 1 ? 'stands' : 'stand'}.`);
-  }
-  if (f.traces.broken || !f.traces.total) problems.push(`${f.traces.broken} of ${f.traces.total} traces failed to verify`);
-  return { problems, explained };
-}
-
 /** Answers each pending taste decision with its first option, then approves and submits. */
 async function approve(actions: SessionActions, db: Db, id: string): Promise<Session> {
   for (const d of Session.parse(db.getSession(id)).decisions) {
@@ -175,6 +108,8 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
   const failedApprovals: WeekFacts['failedApprovals'] = [];
   let off = false;
   let finalKilled = false;
+  // When the first-Sunday orders went in: the auto approval, or with --no-auto any time before Monday.
+  let sundayBy = auto ? undefined : APPROVE_BY_MS;
   const live = new Set<string>();
   let story = 0;
   let sunday: string | undefined;
@@ -193,6 +128,9 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
     let told = false;
     for (;;) {
       const killed = alfred.supervisor.db.getControl('kill_all') === 'on';
+      // Kills are stamped with clock.now(), the simulated minute in progress, which can lag the real
+      // kill. The clock holds while runs, story steps or the kill itself are live, so the stamp is
+      // the minute of whatever the kill interrupted, never later.
       if (killed && !off) kills.push(clock.now());
       off = killed;
       const status = sunday && Session.parse(alfred.supervisor.db.getSession(sunday)).status;
@@ -211,13 +149,15 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
 
   const act = (what: () => Promise<void>) => { story++; void what().finally(() => { story--; }); };
   const approveStory = (id: string, kind: 'sunday' | 'midweek', at: number) => act(async () => {
+    const tried = clock.now();
+    if (kind === 'sunday') sundayBy = tried;
     try {
       const s = await approve(alfred.actions, alfred.supervisor.db, id);
       const placed = s.results.filter((x) => x.status === 'submitted');
       const left = cfg.capPerWeek - alfred.supervisor.db.spendSince(new Date(Date.now() - SPEND_WINDOW_MS).toISOString());
       say(at, `approved  ${kind} ${id}: ${s.status}, ${placed.map((x) => `${x.storeId} ${x.orderId}`).join(', ') || 'no order'}; ₹${left} left this week`);
     } catch (e) {
-      failedApprovals.push({ id, error: asToolError(e).message, byKill: alfred.supervisor.db.getControl('kill_all') === 'on' });
+      failedApprovals.push({ id, error: asToolError(e).message, at: tried, byKill: alfred.supervisor.db.getControl('kill_all') === 'on' });
       say(at, `approve   ${id} failed: ${asToolError(e).message}`);
     }
   });
@@ -249,6 +189,7 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
       return;
     }
     say(at, `${job.padEnd(12)}${String(d.ms).padStart(6)} ms  model ${d.usedModel ? 'yes' : 'no '}  ${String(d.outcome)}${e.runId && handled.has(e.runId) ? `: ${handled.get(e.runId)!.join(', ')}` : ''}`);
+    if (job === 'weekly' && at < APPROVE_BY_MS && auto) sundayBy = clock.now();
     if (job === 'weekly' && at < APPROVE_BY_MS && sunday && auto) approveStory(sunday, 'sunday', at);
     if (job === 'weekly' && at >= NEXT_SUNDAY_MS) finish();
   };
@@ -279,7 +220,7 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
   r.ms = Date.now() - started;
   const sundayStores = persona.sundayStores ?? alfred.supervisor.stores.map((s) => s.id);
   const dealWindow = deal && { productId: deal.productId, midweek: deal.midweek, from: Date.parse(deal.dropAt), to: deal.backAt ? Date.parse(deal.backAt) : NEXT_SUNDAY_MS };
-  const checked = checkWeek({ ...r, sundayStores, deal: dealWindow, queuedLeft, failedApprovals, kills, finalKilled });
+  const checked = checkWeek({ ...r, sundayStores, deal: dealWindow, queuedLeft, failedApprovals, kills, finalKilled, sundayBy });
   r.problems.push(...checked.problems);
   r.explained = checked.explained;
   return r;
