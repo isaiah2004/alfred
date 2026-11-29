@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PacedClock, runDemo } from '../src/commands/demo.ts';
+import { interruptible } from '../src/commands/start.ts';
 import { checkWeek, exitCode, stepAllowed, summaryLines, tallyOrders, type WeekFacts } from '../src/commands/demoweek.ts';
 import { storeCart } from '../src/domain/cart.ts';
 import { Session } from '../src/domain/schemas.ts';
@@ -78,6 +79,17 @@ test('Ctrl-C exits 130 only for a week cut short; a finished week exits with its
   const report = (problems: string[], explained: string[] = []) => ({ url: '', runs: {}, nothingNew: 0, modelCalls: 0, orders: { sunday: {}, midweek: {} }, midweek: [], queued: {}, folded: 0, traces: { total: 0, broken: 0 }, ms: 0, problems, explained });
   assert.deepEqual([exitCode(report(['interrupted', 'the calendar change was never queued'])), exitCode(report(['2 of 300 traces failed to verify'])), exitCode(report([], ['switched off']))], [130, 1, 0]);
   assert.deepEqual(summaryLines(report([], ['switched off'])).slice(-3), ['  kill switch switched off', '', 'demo: the week happened as planned, up to where Alfred was switched off']);
+});
+
+test('the first Ctrl-C stops cleanly once, and a second exits 130 at once', () => {
+  let stops = 0;
+  const exits: number[] = [];
+  const onSigint = interruptible(() => { stops++; }, (code) => { exits.push(code); });
+  onSigint();
+  assert.deepEqual([stops, exits], [1, []]);
+  onSigint();
+  onSigint();
+  assert.deepEqual([stops, exits], [1, [130, 130]]);
 });
 
 test('runDemo returns without a hold, and a week stopped before its end never holds', async (t) => {

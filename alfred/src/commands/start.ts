@@ -60,12 +60,22 @@ export async function startAlfred(cfg: Config, o: { clock: Clock; actions?: Sess
   };
 }
 
+/** A SIGINT listener: the first Ctrl-C runs `first`, the clean stop; another, while that hangs, exits 130 at once. */
+export function interruptible(first: () => void, exit: (code: number) => void = (code) => process.exit(code)): () => void {
+  let pressed = false;
+  return () => {
+    if (pressed) return exit(130);
+    pressed = true;
+    first();
+  };
+}
+
 /** alfred start : runs Alfred until Ctrl-C, then stops everything cleanly. */
 export async function start(_args: string[]): Promise<number> {
-  // Held for the whole run, so neither a second Ctrl-C nor the supervisor's own re-raise ends the process mid-shutdown.
+  // Held for the whole run, so the first Ctrl-C shuts down cleanly; a second exits at once if that hangs.
   let interrupted!: () => void;
   const stopping = new Promise<void>((resolve) => { interrupted = resolve; });
-  const onSigint = () => interrupted();
+  const onSigint = interruptible(() => interrupted());
   process.on('SIGINT', onSigint);
   try {
     const alfred = await startAlfred(loadConfig(), { clock: realClock });
