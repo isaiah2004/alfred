@@ -106,11 +106,16 @@ async function stopOrStart(what, request) {
   }
 }
 let asking = false;
+// After "Turn off" the sheet is gone and the switch sits under the finger: a second tap that lands just
+// after must not turn him straight back on. The old native confirm() swallowed that tap.
+const QUIET_MS = 600;
+let quietUntil = 0;
 async function turnOff() {
   if (switching || asking) return; // a second tap while the sheet is up does nothing
   asking = true;
   try {
     if (!(await ask.off())) return;
+    quietUntil = Date.now() + QUIET_MS;
   } finally {
     asking = false;
   }
@@ -118,7 +123,7 @@ async function turnOff() {
 }
 const resume = () => stopOrStart('Alfred didn’t turn back on. Try again', api.resume);
 /** The switch: off asks first, on does not. */
-export const toggle = () => (state.killed ? resume() : turnOff());
+export const toggle = () => (Date.now() < quietUntil ? undefined : state.killed ? resume() : turnOff());
 
 /** What every screen gets: the state plus the changes it may make. */
 export const context = () => ({ ...state, open, events, pick, approve, resume });

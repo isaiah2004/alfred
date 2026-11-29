@@ -48,7 +48,8 @@ export function rulePick(d) {
   const picked = d.options.find((o) => o.id === d.chosenId)?.label;
   if (picked) return `${topic(d.topic)}: ${picked}`;
   const target = /above your target (₹[\d,.]+)/.exec(d.reason ?? '')?.[1];
-  const why = target ? `waiting for the price to drop to ${tidy(target)}` : tidy(String(d.reason ?? '').trim()).replace(/\.$/, '');
+  const unset = /above your target unset/.test(d.reason ?? '');
+  const why = target ? `waiting for the price to drop to ${tidy(target)}` : unset ? 'no target price is set for it' : tidy(String(d.reason ?? '').trim()).replace(/\.$/, '');
   return `${topic(d.topic)}: ${why ? `not bought, ${why}.` : 'not bought this week'}`;
 }
 

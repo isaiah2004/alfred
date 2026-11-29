@@ -35,6 +35,10 @@ test('a double tap on the switch asks once and sends one request, and turning hi
   asked.length = 0;
   await Promise.all([app.toggle(), app.toggle()]);
   assert.deepEqual([posts, asked.length, app.state.killed], [['/api/kill'], 1, true]);
+  // A tap landing right after the sheet closes is the one that confirmed: it must not turn him back on.
+  await app.toggle();
+  assert.deepEqual(posts, ['/api/kill']);
+  await new Promise((r) => setTimeout(r, 650));
   await Promise.all([app.toggle(), app.toggle()]);
   assert.deepEqual([posts, asked.length, app.state.killed], [['/api/kill', '/api/kill/clear'], 1, false]);
 });
@@ -46,10 +50,12 @@ test('a rule pick in What I did says what was bought, or why not in plain words,
     rulePick(d(undefined, 'above your target ₹1,399 (now ₹1,499)')),
     rulePick(d(undefined, 'not available at any store this week')),
     rulePick(d(undefined, '')),
+    rulePick(d(undefined, 'above your target unset (now ₹1,499)')),
   ], [
     'Foam roller: Grid foam roller',
     'Foam roller: not bought, waiting for the price to drop to ₹1,399.',
     'Foam roller: not bought, not available at any store this week.',
     'Foam roller: not bought this week',
+    'Foam roller: not bought, no target price is set for it.',
   ]);
 });

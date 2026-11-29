@@ -142,14 +142,16 @@ export function checklist(title, rows, max = 5) {
  */
 export function confirmSheet({ title, body, yes, no }) {
   return new Promise((resolve) => {
-    const back = document.activeElement;
+    // A tap does not focus a button on every phone (iOS Safari), so fall back to the switch itself.
+    const back = document.activeElement?.closest?.('[data-key]') ?? document.querySelector('[data-key="power"]');
     const keep = raised('sheet no', 'white', () => dialog.close(), no);
     keep.autofocus = true;
     const dialog = el('dialog', { className: 'sheet' }, div('sheet-body',
-      el('h2', { id: 'sheet-title' }, title), el('p', {}, body),
+      el('h2', { id: 'sheet-title' }, title), el('p', { id: 'sheet-body' }, body),
       div('sheet-actions', raised('sheet yes', 'stop', () => dialog.close('yes'), icon('power'), yes), keep)));
     dialog.setAttribute('aria-modal', 'true');
     dialog.setAttribute('aria-labelledby', 'sheet-title');
+    dialog.setAttribute('aria-describedby', 'sheet-body');
     dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
     // Tab goes round the two buttons and never leaves the sheet.
     dialog.addEventListener('keydown', (e) => {
