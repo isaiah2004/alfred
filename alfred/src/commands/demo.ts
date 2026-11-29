@@ -93,6 +93,18 @@ export interface DemoReport {
 const ist = (ms: number) => new Date(ms + 330 * 60_000).toUTCString().slice(0, 22).replace(' 2026', '');
 const bump = (m: Record<string, number>, k: string, by = 1) => { m[k] = (m[k] ?? 0) + by; };
 
+/**
+ * Orders placed, read from the saved sessions: whoever approved them (this script, the phone or the
+ * dashboard), a submitted store result is an order.
+ */
+export function tallyOrders(sunday: Session | undefined, midweek: Session[]): Pick<DemoReport, 'orders' | 'midweek'> {
+  const orders: DemoReport['orders'] = { sunday: {}, midweek: {} };
+  const placed = (s: Session) => s.results.filter((x) => x.status === 'submitted').map((x) => x.storeId);
+  for (const store of sunday ? placed(sunday) : []) bump(orders.sunday, store);
+  for (const s of midweek) for (const store of placed(s)) bump(orders.midweek, store);
+  return { orders, midweek: midweek.map((s) => ({ sessionId: s.id, productIds: s.carts.flatMap((c) => c.lines.map((l) => l.productId)), ordered: placed(s).length > 0 })) };
+}
+
 /** Answers each pending taste decision with its first option, then approves and submits. */
 async function approve(actions: SessionActions, db: Db, id: string): Promise<Session> {
   for (const d of Session.parse(db.getSession(id)).decisions) {
@@ -127,6 +139,7 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
   let finish!: () => void;
   const finished = new Promise<void>((resolve) => { finish = resolve; });
   const handled = new Map<string, string[]>();
+  const midweekIds: string[] = [];
   const flushSyncs = () => { if (syncs) print(`${syncDay.padEnd(17)}  sync        x${syncs}`); syncs = 0; };
   const say = (ms: number, text: string) => { flushSyncs(); print(`${ist(ms)}  ${text}`); };
 
@@ -154,8 +167,6 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
     try {
       const s = await approve(alfred.actions, alfred.supervisor.db, id);
       const placed = s.results.filter((x) => x.status === 'submitted');
-      for (const x of placed) bump(r.orders[kind], x.storeId);
-      if (kind === 'midweek') r.midweek.push({ sessionId: id, productIds: s.carts.flatMap((c) => c.lines.map((l) => l.productId)), ordered: placed.length > 0 });
       const left = cfg.capPerWeek - alfred.supervisor.db.spendSince(new Date(Date.now() - SPEND_WINDOW_MS).toISOString());
       say(at, `approved  ${kind} ${id}: ${s.status}, ${placed.map((x) => `${x.storeId} ${x.orderId}`).join(', ') || 'no order'}; ₹${left} left this week`);
     } catch (e) {
@@ -173,6 +184,7 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
     if (e.type === 'trace.step' && d.title === 'signals_folded') r.folded += Number(d.count);
     if (e.type === 'trace.step' && d.title === 'session_ready' && !sunday) sunday = String(d.sessionId);
     const at = Date.parse(String(d.startedAt));
+    if (e.type === 'trace.step' && d.title === 'midweek_ready') midweekIds.push(String(d.sessionId));
     if (e.type === 'trace.step' && d.title === 'midweek_ready' && auto) approveStory(String(d.sessionId), 'midweek', clock.now());
     if (e.type !== 'run_finished') return;
     if (e.runId) live.delete(e.runId);
@@ -205,6 +217,8 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
   flushSyncs();
   if (o.signal?.aborted) r.problems.push('interrupted');
   const queuedLeft = alfred.supervisor.db.queuedSignals().map((s) => s.kind);
+  const saved = (id: string) => Session.parse(alfred.supervisor.db.getSession(id));
+  Object.assign(r, tallyOrders(sunday === undefined ? undefined : saved(sunday), midweekIds.map(saved)));
   alfred.supervisor.bus.off('event', onEvent);
   await alfred.stop();
   deals.close();
@@ -214,7 +228,7 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
   r.ms = Date.now() - started;
   for (const id of persona.sundayStores ?? alfred.supervisor.stores.map((s) => s.id)) if (r.orders.sunday[id] !== 1) r.problems.push(`expected one first-Sunday order at ${id}, got ${r.orders.sunday[id] ?? 0}`);
   const bought = deal?.midweek ? r.midweek.filter((m) => m.productIds.includes(deal.productId)) : [];
-  if (deal?.midweek && (bought.length !== 1 || !bought[0]!.ordered)) r.problems.push(`expected one ordered mid-week session for ${deal.productId}, got ${bought.length}`);
+  if (deal?.midweek && (bought.length !== 1 || !bought[0]!.ordered)) r.problems.push(`expected one ordered mid-week session for ${deal.productId}, got ${bought.length} staged, ${bought.filter((m) => m.ordered).length} ordered`);
   if (!r.queued.calendar_changed || !r.folded || queuedLeft.includes('calendar_changed')) r.problems.push('the calendar change was not queued and folded into the next Sunday');
   if (r.traces.broken || !r.traces.total) r.problems.push(`${r.traces.broken} of ${r.traces.total} traces failed to verify`);
   return r;
@@ -236,7 +250,7 @@ export async function demo(args: string[]): Promise<number> {
     console.log('\nSummary');
     console.log(`  runs        ${list(r.runs)}`);
     console.log(`  check-ins   ${r.runs.checkin ?? 0}, ${r.nothingNew} nothing_new; model calls ${r.modelCalls}`);
-    console.log(`  orders      first Sunday: ${list(r.orders.sunday)}; mid-week: ${list(r.orders.midweek)} (${r.midweek.length} approvals)`);
+    console.log(`  orders      first Sunday: ${list(r.orders.sunday)}; mid-week: ${list(r.orders.midweek)} (${r.midweek.filter((m) => m.ordered).length} of ${r.midweek.length} top-ups approved)`);
     console.log(`  signals     queued ${list(r.queued)}; folded into the next Sunday ${r.folded}`);
     console.log(`  traces      ${r.traces.total - r.traces.broken} of ${r.traces.total} intact`);
     console.log(`  time        ${(r.ms / 1000).toFixed(1)} s`);
