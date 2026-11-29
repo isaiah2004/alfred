@@ -13,7 +13,7 @@ import { household } from './household.ts';
 import { orderUpdates } from './orders.ts';
 
 /** Starts the bounded local monitoring server. */
-export async function startDashboard(o: { db: Db; bus: Bus; port: number; publicDir: string; costBudgetUsd?: number; caps?: { capPerOrder: number; capPerWeek: number }; dataDir?: string; clock?: Clock; checkEveryMinutes?: number; actions?: Parameters<typeof handleSession>[3]['actions'] }): Promise<{ port: number; close(): Promise<void> }> {
+export async function startDashboard(o: { db: Db; bus: Bus; port: number; publicDir: string; costBudgetUsd?: number; caps?: { capPerOrder: number; capPerWeek: number }; dataDir?: string; clock?: Clock & { done?(): boolean }; checkEveryMinutes?: number; actions?: Parameters<typeof handleSession>[3]['actions'] }): Promise<{ port: number; close(): Promise<void> }> {
   // Pages get the guard token. `/` is the judge portal; `/classic` keeps the original page.
   const pages: Record<string, string> = { '/': 'ui/portal.html', '/classic': 'index.html', '/portal': 'ui/portal.html', '/m': 'ui/mobile.html', '/d': 'ui/desktop.html' };
   const files: Record<string, string> = { '/app.js': 'app.js', '/style.css': 'style.css', '/session.js': 'session.js', '/session.css': 'session.css', '/timeline.js': 'timeline.js', '/timeline.css': 'timeline.css' };
@@ -39,7 +39,7 @@ export async function startDashboard(o: { db: Db; bus: Bus; port: number; public
         runs: o.db.listRuns(20).map((r) => ({ ...r, started_at: shown(r.started_at), ended_at: r.ended_at && shown(r.ended_at) })), killAll: o.db.getControl('kill_all') === 'on', session: o.db.latestSession() ?? null, costBudgetUsd: o.costBudgetUsd ?? null,
         // Read-only: the caps come from config, and `weekSpend` is the sum policy holds against the weekly one.
         capPerOrder: o.caps?.capPerOrder ?? null, capPerWeek: o.caps?.capPerWeek ?? null,
-        weekSpend: o.db.spendSince(new Date(Date.now() - SPEND_WINDOW_MS).toISOString()), clock: { simulated: at !== undefined, now: new Date(o.clock?.now() ?? Date.now()).toISOString() },
+        weekSpend: o.db.spendSince(new Date(Date.now() - SPEND_WINDOW_MS).toISOString()), clock: { simulated: at !== undefined, now: new Date(o.clock?.now() ?? Date.now()).toISOString(), ...(o.clock?.done?.() && { done: true }) },
       });
       if (req.method === 'GET' && url.pathname === '/api/events') { const after = Number(url.searchParams.get('after') ?? 0); return json(200, o.bus.recent(300).filter((e) => (e.id ?? 0) > after).map(stamp)); }
       if (req.method === 'GET' && url.pathname === '/api/goals') return json(200, goals(o.dataDir));

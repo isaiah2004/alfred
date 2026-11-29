@@ -54,7 +54,7 @@ async function load() {
       : { cap: status.capPerWeek, spent: status.weekSpend, perOrder: status.capPerOrder, left: Math.max(0, status.capPerWeek - status.weekSpend) };
     const pending = [sessions.week, ...(sessions.midweek ?? [])].filter(Boolean).map(standing).filter((n) => n.open);
     const waiting = pending.flatMap((n) => n.left).reduce((t, c) => t + c.total, 0);
-    Object.assign(state, { data: { ...sessions, running }, upcoming, killed: status.killAll, offline: false, sim, budget, weekLeft: budget?.left ?? null, waiting });
+    Object.assign(state, { data: { ...sessions, running }, upcoming, killed: status.killAll, offline: false, sim, simDone: status.clock?.done === true, budget, weekLeft: budget?.left ?? null, waiting });
   } catch {
     state.offline = true;
   }

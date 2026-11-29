@@ -24,7 +24,7 @@ function draw(focus = document.activeElement?.dataset?.key) {
   shown = next;
   const view = state.data ? VIEWS[page]({ ...context(), has }) : [el('p', { className: 'sub' }, 'Loading…')];
   root.replaceChildren(...[
-    state.sim && el('p', { className: 'chip pick simclock' }, simBadge(state.sim)),
+    state.sim && el('p', { className: 'chip pick simclock' }, simBadge(state.sim, state.simDone)),
     state.offline && banner('alert', 'Can’t reach Alfred. This may be out of date.'),
     state.error && banner('alert', state.error),
     ...view,

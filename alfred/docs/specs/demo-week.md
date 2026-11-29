@@ -32,7 +32,7 @@ in `scheduler.md` ("Simulated week") happened.
 - `demo_story_checked`: exit 0 only if: an order at each store for the first Sunday, exactly one
   mid-week session for `D2015` with an order, a queued `calendar_changed` folded by the next Sunday,
   and every trace verifies. Otherwise exit 1 with each reason, unless `demo_kill_explained` covers it.
-  Ctrl-C stops everything and exits 130.
+  Ctrl-C during the week stops everything and exits 130; after it, see `demo-hold.md`.
 - `demo_orders_from_sessions`: orders are counted at the end from the saved sessions (the first
   `session_ready` and every `midweek_ready`), not from the demo's own approvals, so an approval made in
   the browser with `--no-auto` counts the same as an automatic one.

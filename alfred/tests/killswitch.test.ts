@@ -112,6 +112,39 @@ test('SIGINT kills the active run', { timeout: 30_000 }, async (t) => {
   assert.equal(readTrace(trace).at(-1)?.data.trigger, 'sigint');
 });
 
+/** A started supervisor with no run, its own SIGINT listener, and a count of the SIGINTs it raised. */
+async function idle(t: TestContext) {
+  const dir = tempDir();
+  const sup = new Supervisor(loadConfig({ varDir: dir, tracesDir: dir, dbPath: join(dir, 'alfred.db'), live: false }));
+  const kill = process.kill;
+  const raised = { count: 0 };
+  process.kill = () => { raised.count++; return true; };
+  t.after(async () => { process.kill = kill; await sup.stop(); remove(dir); });
+  const before = process.listeners('SIGINT');
+  await sup.start();
+  const onSigint = process.listeners('SIGINT').find((l) => !before.includes(l)) as () => void;
+  return { onSigint, raised };
+}
+
+test('with no active run, SIGINT is left to the command that handles it instead of raised again', { timeout: 30_000 }, async (t) => {
+  const ours = () => {};
+  process.on('SIGINT', ours);
+  t.after(() => { process.off('SIGINT', ours); });
+  const { onSigint, raised } = await idle(t);
+  onSigint();
+  assert.deepEqual([raised.count, process.listeners('SIGINT').includes(onSigint)], [0, false]);
+});
+
+test('with no active run and no other SIGINT listener, the supervisor raises SIGINT again to end the process', { timeout: 30_000 }, async (t) => {
+  // Whatever else listens (the test runner, say) is set aside, as a command without its own handler would have none.
+  const others = process.listeners('SIGINT');
+  for (const l of others) process.off('SIGINT', l);
+  t.after(() => { for (const l of others) process.on('SIGINT', l); });
+  const { onSigint, raised } = await idle(t);
+  onSigint();
+  assert.deepEqual([raised.count, process.listenerCount('SIGINT')], [1, 0]);
+});
+
 test('a kill that fails after a trigger is recorded, not dropped', { timeout: 30_000 }, async (t) => {
   const { sup } = await churning(t);
   const kill = sup.kill;

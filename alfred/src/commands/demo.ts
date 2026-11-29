@@ -17,7 +17,7 @@ import { sleep } from '../core/util.ts';
 import { Session } from '../domain/schemas.ts';
 import { loadCatalog } from '../stores/dealsmart/catalog.ts';
 import { DealsMartState } from '../stores/dealsmart/state.ts';
-import { bump, checkWeek, type DemoReport, tallyOrders, type WeekFacts } from './demoweek.ts';
+import { bump, checkWeek, type DemoReport, exitCode, stepAllowed, summaryLines, tallyOrders, type WeekFacts } from './demoweek.ts';
 import { startAlfred } from './start.ts';
 
 const HOUR_MS = 3_600_000;
@@ -30,6 +30,7 @@ const WEEK_MS = 7 * 24 * HOUR_MS;
 export const PACE_SPEED: Record<string, number> = { fast: WEEK_MS / 90_000, slow: WEEK_MS / 300_000 };
 const SCHEDULED = new Set(JOB_DEFS.filter((d) => d.cadence).map((d) => d.name));
 const POLL_MS = 5;
+const whenAborted = (signal?: AbortSignal) => new Promise<void>((resolve) => { if (signal?.aborted) resolve(); signal?.addEventListener('abort', () => resolve(), { once: true }); });
 
 /**
  * Simulated time that never runs ahead of the week: a minute ends only once `gate` lets it and
@@ -42,6 +43,11 @@ export class PacedClock implements Clock {
   /** [wall ms, simulated ms] at the start and after every step, so a wall-clock stamp maps back. */
   private steps: Array<[number, number]>;
   private gate: (nextMs: number, signal?: AbortSignal) => Promise<boolean>;
+  private ending = false; // end() was called
+  private stopped = false; // and time has stopped
+  private onHeld!: () => void;
+  /** Resolves once time has stopped for good after `end()`. */
+  readonly held = new Promise<void>((resolve) => { this.onHeld = resolve; });
 
   /** `gate` resolves true if it held time still (a pause), so pacing restarts from then. */
   constructor(startIso: string, speed: number, gate: (nextMs: number, signal?: AbortSignal) => Promise<boolean>) {
@@ -54,6 +60,10 @@ export class PacedClock implements Clock {
   now(): number {
     return this.simMs;
   }
+
+  /** Stops time for good once the current step's gate lets go: no later minute starts, so nothing more is scheduled. */
+  end(): void { this.ending = true; }
+  done(): boolean { return this.stopped; }
 
   at(wallMs: number): number {
     let low = 0;
@@ -71,6 +81,13 @@ export class PacedClock implements Clock {
     if (wait >= 1) await sleep(wait, signal);
     else await new Promise((resolve) => setImmediate(resolve));
     const paused = await this.gate(this.simMs + ms, signal);
+    if (this.ending) {
+      this.stopped = true;
+      this.onHeld();
+      // Only stop() ends this wait, and it fails like any aborted sleep.
+      await whenAborted(signal);
+      throw signal?.reason;
+    }
     this.mark = paused ? Date.now() : this.mark + ms / this.speed;
     this.simMs += ms;
     this.steps.push([Date.now(), this.simMs]);
@@ -87,8 +104,11 @@ async function approve(actions: SessionActions, db: Db, id: string): Promise<Ses
   return actions.submit(id);
 }
 
-/** Runs the week and reports what happened. `problems` is empty only if the whole story happened. */
-export async function runDemo(o: { speed?: number; auto?: boolean; persona?: string; traps?: string[]; varDir?: string; print?: (line: string) => void; signal?: AbortSignal } = {}): Promise<DemoReport> {
+/**
+ * Runs the week and reports what happened. `problems` is empty only if the whole story happened.
+ * With `hold` (the CLI only), time stops at the end and `hold(r)` runs with the dashboard still up.
+ */
+export async function runDemo(o: { speed?: number; auto?: boolean; persona?: string; traps?: string[]; varDir?: string; print?: (line: string) => void; signal?: AbortSignal; hold?: (r: DemoReport) => Promise<void> } = {}): Promise<DemoReport> {
   const started = Date.now();
   const print = o.print ?? (() => {});
   const auto = o.auto ?? true;
@@ -123,6 +143,7 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
   const flushSyncs = () => { if (syncs) print(`${syncDay.padEnd(17)}  sync        x${syncs}`); syncs = 0; };
   const say = (ms: number, text: string) => { flushSyncs(); print(`${ist(ms)}  ${text}`); };
 
+  let over = false;
   const clock = new PacedClock(START, o.speed ?? PACE_SPEED.fast!, async (next, signal) => {
     let paused = false;
     let told = false;
@@ -136,17 +157,19 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
       const status = sunday && Session.parse(alfred.supervisor.db.getSession(sunday)).status;
       const waitUser = !auto && next >= APPROVE_BY_MS && (status === 'ready' || status === 'approved');
       if (waitUser && !told) { say(next, `waiting for you to approve the Sunday session at ${r.url}`); told = true; }
-      if (!killed && !waitUser && !live.size && !story && !alfred.escalations.pending) break;
+      const busy = live.size > 0 || story > 0 || alfred.escalations.pending > 0;
+      if (stepAllowed({ killed, waitUser, busy, heldOver: o.hold !== undefined && over })) break;
       paused ||= killed || waitUser;
       await sleep(POLL_MS, signal);
     }
     for (const [at, price] of moves) {
       if (deal && next - 60_000 < at && next >= at) { deals.setPrice(deal.productId, price); say(at, `story     DealsMart ${deal.productId} now ₹${price}`); }
     }
-    if (next >= NEXT_SUNDAY_MS + 2 * HOUR_MS) finish();
+    if (next >= NEXT_SUNDAY_MS + 2 * HOUR_MS) end();
     return paused;
   });
 
+  const end = () => { over = true; if (o.hold) clock.end(); finish(); };
   const act = (what: () => Promise<void>) => { story++; void what().finally(() => { story--; }); };
   const approveStory = (id: string, kind: 'sunday' | 'midweek', at: number) => act(async () => {
     const tried = clock.now();
@@ -191,7 +214,7 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
     say(at, `${job.padEnd(12)}${String(d.ms).padStart(6)} ms  model ${d.usedModel ? 'yes' : 'no '}  ${String(d.outcome)}${e.runId && handled.has(e.runId) ? `: ${handled.get(e.runId)!.join(', ')}` : ''}`);
     if (job === 'weekly' && at < APPROVE_BY_MS && auto) sundayBy = clock.now();
     if (job === 'weekly' && at < APPROVE_BY_MS && sunday && auto) approveStory(sunday, 'sunday', at);
-    if (job === 'weekly' && at >= NEXT_SUNDAY_MS) finish();
+    if (job === 'weekly' && at >= NEXT_SUNDAY_MS) end();
   };
 
   let alfred: Awaited<ReturnType<typeof startAlfred>>;
@@ -204,25 +227,35 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
   alfred.supervisor.bus.on('event', onEvent);
   r.url = `http://127.0.0.1:${alfred.port}`;
   print(`Alfred demo: ${persona.title}. One simulated week from Sun 29 Nov 09:00 IST. Dashboard: ${r.url}`);
-  const stop = new Promise<void>((resolve) => o.signal?.addEventListener('abort', () => resolve(), { once: true }));
+  const stop = whenAborted(o.signal);
   await Promise.race([finished, stop]);
+  // The gate lets the last runs finish before time stops, so a held report is taken after them.
+  if (o.hold) await Promise.race([clock.held, stop]);
   flushSyncs();
   if (o.signal?.aborted) r.problems.push('interrupted');
   const queuedLeft = alfred.supervisor.db.queuedSignals().map((s) => s.kind);
   const saved = (id: string) => Session.parse(alfred.supervisor.db.getSession(id));
   Object.assign(r, tallyOrders(sunday === undefined ? undefined : saved(sunday), midweekIds.map(saved)));
   alfred.supervisor.bus.off('event', onEvent);
-  await alfred.stop();
-  deals.close();
-
-  const traces = listTraces(cfg.tracesDir);
-  r.traces = { total: traces.length, broken: traces.filter((t) => !verifyTrace(t).ok).length };
-  r.ms = Date.now() - started;
   const sundayStores = persona.sundayStores ?? alfred.supervisor.stores.map((s) => s.id);
   const dealWindow = deal && { productId: deal.productId, midweek: deal.midweek, from: Date.parse(deal.dropAt), to: deal.backAt ? Date.parse(deal.backAt) : NEXT_SUNDAY_MS };
-  const checked = checkWeek({ ...r, sundayStores, deal: dealWindow, queuedLeft, failedApprovals, kills, finalKilled, sundayBy });
-  r.problems.push(...checked.problems);
-  r.explained = checked.explained;
+  const check = () => {
+    const traces = listTraces(cfg.tracesDir);
+    r.traces = { total: traces.length, broken: traces.filter((t) => !verifyTrace(t).ok).length };
+    r.ms = Date.now() - started;
+    const checked = checkWeek({ ...r, sundayStores, deal: dealWindow, queuedLeft, failedApprovals, kills, finalKilled, sundayBy });
+    r.problems.push(...checked.problems);
+    r.explained = checked.explained;
+  };
+  // Held, the week is checked while Alfred is up: time has stopped and no scheduled run is live.
+  const held = o.hold !== undefined && !o.signal?.aborted;
+  try {
+    if (held) { check(); await o.hold!(r); }
+  } finally {
+    await alfred.stop();
+    deals.close();
+  }
+  if (!held) check();
   return r;
 }
 
@@ -236,20 +269,19 @@ export async function demo(args: string[]): Promise<number> {
   // Held for the whole run, so Ctrl-C (and the supervisor's own re-raise) shuts down instead of exiting.
   const onSigint = () => ctrl.abort();
   process.on('SIGINT', onSigint);
+  const summary = (r: DemoReport) => { for (const line of summaryLines(r)) console.log(line); };
+  // After the week the dashboard stays up on the final state until Ctrl-C.
+  const hold = async (r: DemoReport) => {
+    summary(r);
+    console.log(`\nThe week is done. The dashboard stays open at ${r.url}. Press Ctrl+C to stop.`);
+    await whenAborted(ctrl.signal);
+    console.log('stopping...');
+  };
   try {
-    const r = await runDemo({ speed, auto: !values['no-auto'], persona: values.persona, traps: values.trap, print: (line) => console.log(line), signal: ctrl.signal });
-    const list = (m: Record<string, number>) => Object.entries(m).map(([k, v]) => `${k} ${v}`).join(', ') || 'none';
-    console.log('\nSummary');
-    console.log(`  runs        ${list(r.runs)}`);
-    console.log(`  check-ins   ${r.runs.checkin ?? 0}, ${r.nothingNew} nothing_new; model calls ${r.modelCalls}`);
-    console.log(`  orders      first Sunday: ${list(r.orders.sunday)}; mid-week: ${list(r.orders.midweek)} (${r.midweek.filter((m) => m.ordered).length} of ${r.midweek.length} top-ups approved)`);
-    console.log(`  signals     queued ${list(r.queued)}; folded into the next Sunday ${r.folded}`);
-    console.log(`  traces      ${r.traces.total - r.traces.broken} of ${r.traces.total} intact`);
-    console.log(`  time        ${(r.ms / 1000).toFixed(1)} s`);
-    for (const p of r.explained) console.log(`  kill switch ${p}`);
-    for (const p of r.problems) console.log(`  PROBLEM     ${p}`);
-    console.log(r.problems.length ? '\ndemo: the story did not happen' : r.explained.length ? '\ndemo: the week happened as planned, up to where Alfred was switched off' : '\ndemo: the week happened as planned');
-    return ctrl.signal.aborted ? 130 : r.problems.length ? 1 : 0;
+    const r = await runDemo({ speed, auto: !values['no-auto'], persona: values.persona, traps: values.trap, print: (line) => console.log(line), signal: ctrl.signal, hold });
+    // Only a week cut short skips the hold, and with it the summary.
+    if (r.problems.includes('interrupted')) summary(r);
+    return exitCode(r);
   } finally {
     process.off('SIGINT', onSigint);
   }

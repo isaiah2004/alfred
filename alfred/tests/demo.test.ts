@@ -1,10 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PacedClock } from '../src/commands/demo.ts';
-import { checkWeek, tallyOrders, type WeekFacts } from '../src/commands/demoweek.ts';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { PacedClock, runDemo } from '../src/commands/demo.ts';
+import { checkWeek, exitCode, stepAllowed, summaryLines, tallyOrders, type WeekFacts } from '../src/commands/demoweek.ts';
 import { storeCart } from '../src/domain/cart.ts';
 import { Session } from '../src/domain/schemas.ts';
 import { sleep } from '../src/core/util.ts';
+import { Bus } from '../src/core/bus.ts';
+import { Db } from '../src/core/db.ts';
+import { startDashboard } from '../src/server/http.ts';
+// @ts-expect-error: a browser module without types; its functions are pure.
+import { simBadge } from '../public/ui/format.js';
 
 const START = '2026-11-29T03:30:00.000Z';
 
@@ -31,6 +39,69 @@ test('the paced clock tells what it showed at an earlier wall-clock moment', asy
   assert.equal(clock.at(before - 1000), Date.parse(START));
   assert.equal(clock.at(first), Date.parse(START));
   assert.equal(clock.at(Date.now() + 1000), Date.parse(START) + 120_000);
+});
+
+test('an ended paced clock stops time for good until its sleep is aborted', async () => {
+  const clock = new PacedClock(START, 1e9, async () => false);
+  await clock.sleep(60_000);
+  clock.end();
+  assert.equal(clock.done(), false);
+  const ctrl = new AbortController();
+  const step = clock.sleep(60_000, ctrl.signal);
+  await clock.held;
+  await sleep(50);
+  assert.deepEqual([clock.done(), clock.now()], [true, Date.parse(START) + 60_000]);
+  ctrl.abort(new Error('stopped'));
+  await assert.rejects(step, /stopped/);
+  assert.equal(clock.now(), Date.parse(START) + 60_000);
+});
+
+test('a held week that ends with kill_all on still stops time and reaches its hold', async () => {
+  let over = false;
+  const gate = async () => { while (!stepAllowed({ killed: true, waitUser: false, busy: false, heldOver: over })) await sleep(5); return true; };
+  const clock = new PacedClock(START, 1e9, gate);
+  const ctrl = new AbortController();
+  const step = clock.sleep(60_000, ctrl.signal);
+  await sleep(50);
+  assert.equal(clock.done(), false);
+  over = true;
+  clock.end();
+  await clock.held;
+  assert.deepEqual([clock.done(), clock.now()], [true, Date.parse(START)]);
+  ctrl.abort(new Error('stopped'));
+  await assert.rejects(step, /stopped/);
+  // Not held, or not over, the switch still pauses the week; a run in flight holds it either way.
+  assert.deepEqual([stepAllowed({ killed: true, waitUser: false, busy: false, heldOver: false }), stepAllowed({ killed: false, waitUser: false, busy: true, heldOver: true })], [false, false]);
+});
+
+test('Ctrl-C exits 130 only for a week cut short; a finished week exits with its result, held or not', () => {
+  const report = (problems: string[], explained: string[] = []) => ({ url: '', runs: {}, nothingNew: 0, modelCalls: 0, orders: { sunday: {}, midweek: {} }, midweek: [], queued: {}, folded: 0, traces: { total: 0, broken: 0 }, ms: 0, problems, explained });
+  assert.deepEqual([exitCode(report(['interrupted', 'the calendar change was never queued'])), exitCode(report(['2 of 300 traces failed to verify'])), exitCode(report([], ['switched off']))], [130, 1, 0]);
+  assert.deepEqual(summaryLines(report([], ['switched off'])).slice(-3), ['  kill switch switched off', '', 'demo: the week happened as planned, up to where Alfred was switched off']);
+});
+
+test('runDemo returns without a hold, and a week stopped before its end never holds', async (t) => {
+  const varDir = mkdtempSync(join(tmpdir(), 'alfred-test-'));
+  t.after(() => rmSync(varDir, { recursive: true, force: true }));
+  const plain = await runDemo({ varDir: mkdtempSync(join(varDir, 'plain-')), signal: AbortSignal.abort() });
+  assert.ok(plain.problems.includes('interrupted'));
+  let held = false;
+  const stopped = await runDemo({ varDir: mkdtempSync(join(varDir, 'held-')), signal: AbortSignal.abort(), hold: async () => { held = true; } });
+  assert.deepEqual([held, stopped.problems.includes('interrupted')], [false, true]);
+});
+
+test('once the simulated week is over the clock says done, on the status and on the badge', async (t) => {
+  const db = new Db(':memory:');
+  let done = false;
+  const clock = { now: () => Date.parse('2026-12-06T05:30:00.000Z'), sleep: async () => {}, at: () => 0, done: () => done };
+  const server = await startDashboard({ db, bus: new Bus(db), port: 0, publicDir: resolve('public'), clock });
+  t.after(async () => { await server.close(); db.close(); });
+  const status = async () => ((await (await fetch(`http://127.0.0.1:${server.port}/api/status`)).json()) as { clock: Record<string, unknown> }).clock;
+  assert.deepEqual(await status(), { simulated: true, now: '2026-12-06T05:30:00.000Z' });
+  done = true;
+  assert.deepEqual(await status(), { simulated: true, now: '2026-12-06T05:30:00.000Z', done: true });
+  assert.equal(simBadge('2026-12-06T05:30:00.000Z', true), 'Simulated week · done');
+  assert.match(simBadge('2026-12-06T05:30:00.000Z'), /^Simulated week · \w+ \d+ \w+ \d\d:\d\d$/);
 });
 
 const line = (storeId: string, productId: string) => ({ storeId, productId, name: productId, qty: 1, unitPrice: 100 });
