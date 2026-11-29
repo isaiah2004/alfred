@@ -3,11 +3,14 @@ import type { SessionActions } from '../agent/checkout.ts';
 import { createCheckout } from '../agent/checkoutrun.ts';
 import { JOB_DEFS } from '../agent/registry.ts';
 import { loadConfig, type Config } from '../config.ts';
-import { realClock, type Clock } from '../core/clock.ts';
+import { CLOCK_MARK, nextMark, realClock, type Clock } from '../core/clock.ts';
 import { escalateUrgent } from '../proc/escalate.ts';
 import { Scheduler } from '../proc/scheduler.ts';
 import { Supervisor } from '../proc/supervisor.ts';
 import { startDashboard } from '../server/http.ts';
+
+/** How often the clock is published for the gateway's mock stores and the jobs, in real ms. */
+const MARK_EVERY_MS = 250;
 
 /** How often the scheduler checks prices, from its config: the minutes between `sync` runs (they include the deal watch). */
 export function priceCheckEvery(): number | undefined {
@@ -26,6 +29,10 @@ export async function startAlfred(cfg: Config, o: { clock: Clock; actions?: Sess
   });
   let dashboard: Awaited<ReturnType<typeof startDashboard>>;
   let actions: SessionActions;
+  // One clock for every process: the gateway and the workers follow these marks, in real or simulated time.
+  let mark = nextMark(o.clock);
+  const publish = () => supervisor.db.setControl(CLOCK_MARK, JSON.stringify(mark = nextMark(o.clock, mark)));
+  publish();
   try {
     await supervisor.start();
     actions = o.actions ?? createCheckout({ supervisor, db: supervisor.db, cfg });
@@ -35,6 +42,7 @@ export async function startAlfred(cfg: Config, o: { clock: Clock; actions?: Sess
     throw e;
   }
   const escalations = escalateUrgent({ bus: supervisor.bus, db: supervisor.db, requestCheckin: (reason) => scheduler.requestCheckin(reason) });
+  const marks = setInterval(publish, MARK_EVERY_MS);
   scheduler.start();
   return {
     supervisor, scheduler, escalations, actions, port: dashboard.port,
@@ -42,6 +50,7 @@ export async function startAlfred(cfg: Config, o: { clock: Clock; actions?: Sess
     async stop(): Promise<void> {
       escalations.stop();
       await scheduler.stop();
+      clearInterval(marks);
       await dashboard.close();
       await supervisor.stop();
     },

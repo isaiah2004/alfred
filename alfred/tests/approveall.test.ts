@@ -8,12 +8,14 @@ import { createCheckout, type CheckoutDeps } from '../src/agent/checkoutrun.ts';
 import { cartArgs, toCandidates } from '../src/agent/normalise.ts';
 import { JOB_DEFS } from '../src/agent/registry.ts';
 import { loadConfig, ROOT, type Config } from '../src/config.ts';
+import { CLOCK_MARK } from '../src/core/clock.ts';
 import { readTrace, verifyTrace } from '../src/core/trace.ts';
 import { comboHash, storeCart } from '../src/domain/cart.ts';
 import { StoreCart, type Session } from '../src/domain/schemas.ts';
 import { Supervisor } from '../src/proc/supervisor.ts';
 
 const signal = AbortSignal.timeout(60_000);
+const WEEK_NOW = '2031-01-05T03:30:00.000Z';
 
 /** Stages a real cart in both mock stores and saves it as a ready session with one taste decision. */
 async function boot(t: TestContext, over: Partial<Config> = {}, followUp?: CheckoutDeps['followUp']) {
@@ -61,13 +63,15 @@ test('approve all then submit places one order per store, records the spend and 
   const started: unknown[] = [];
   const startRun = w.sup.startRun.bind(w.sup);
   w.sup.startRun = (...args) => { started.push(args); return startRun(...args); };
+  // A held simulated clock, published as startAlfred does: the follow-up starts at its time.
+  w.sup.db.setControl(CLOCK_MARK, JSON.stringify({ simMs: Date.parse(WEEK_NOW), wallMs: Date.now(), rate: 0 }));
   const done = await w.approve();
   assert.equal(done.status, 'submitted');
   await w.actions.submit(w.session.id);
   assert.deepEqual(w.placed(), ['dealsmart.checkout', 'instamart.checkout']);
   assert.deepEqual(w.sup.db.all('SELECT order_id, amount FROM spend ORDER BY id').map((r) => ({ ...r })),
     w.session.carts.map((c) => ({ order_id: done.results.find((r) => r.storeId === c.storeId)!.orderId, amount: c.total })));
-  assert.deepEqual(started, [['followup', { sessionId: w.session.id, budget: JOB_DEFS.find((d) => d.name === 'followup')!.budget }, 'checkout']]);
+  assert.deepEqual(started, [['followup', { sessionId: w.session.id, budget: JOB_DEFS.find((d) => d.name === 'followup')!.budget, now: WEEK_NOW }, 'checkout']]);
   assert.equal(w.sup.db.listRuns(50).filter((r) => r.kind === 'followup').length, 1);
   assert.ok(w.traces().every((x) => verifyTrace(x.path).ok && x.run.state === 'completed'));
   // The agent sends no address: the gateway adds the configured one.
