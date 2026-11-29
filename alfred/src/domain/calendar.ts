@@ -2,7 +2,7 @@ import { CalendarEvent } from './schemas.ts';
 import type { Need, Adjustment } from './schemas.ts';
 
 /** Races and events by title, matched as data only: marathons, races, 5K and 10K runs, triathlons. */
-const RACE = /\b(half[ -]?marathon|marathon|ultra|race|\d{1,2} ?k|triathlon|duathlon)\b/i;
+const RACE = /\b(half[ -]?marathon|marathon|ultra[ -]?(?:marathon|run|trail)|races?|\d{1,2} ?ks?|triathlon|duathlon)\b/i;
 
 function addDays(date: string, days: number): string {
   const value = new Date(`${date}T00:00:00Z`);

@@ -41,7 +41,9 @@ test('races are their own kind, by category or title, and show in upcoming with 
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'week'));
   writeFileSync(join(dir, 'week', 'calendar.ics'), ics(event('h', '20261206', '', 'City half marathon'), event('k', '20261202', '', 'Parkrun 5K'),
-    event('t', '20261210', 'RACE', 'Sprint tri'), event('w', '20261201', '', 'Weekly work planning'), event('n', '20261203', '', 'Track intervals')));
+    event('t', '20261210', 'RACE', 'Sprint tri'), event('w', '20261201', '', 'Weekly work planning'), event('n', '20261203', '', 'Track intervals'),
+    // Words that only contain a race word are not races.
+    event('b', '20261204', '', 'Bracelet pickup'), event('g', '20261205', '', "Grace's party"), event('u', '20261208', '', 'Ultra-processed food talk')));
   const r = upcoming(dir, SUNDAY);
   assert.deepEqual(r.events.map((e) => [e.title, e.kind, e.daysLeft, e.carbLoadFrom]), [
     ['Parkrun 5K', 'race', 3, undefined], ['City half marathon', 'race', 7, '2026-12-04'], ['Sprint tri', 'race', 11, undefined]]);
