@@ -42,7 +42,7 @@ function draw(focus = document.activeElement?.dataset?.key) {
   const next = JSON.stringify([page, state, page === 'activity' && latest]);
   if (next === shown) return;
   shown = next;
-  const view = state.data ? VIEWS[page]({ ...state, open, events, pick, approve, resume }) : [el('p', { className: 'sub' }, 'Loading…')];
+  const view = state.data ? VIEWS[page]({ ...state, open, events, pick, approve, resume, has: (r) => Object.hasOwn(VIEWS, r) }) : [el('p', { className: 'sub' }, 'Loading…')];
   root.replaceChildren(...[
     state.sim && el('p', { className: 'chip pick simclock' }, simBadge(state.sim)),
     state.offline && banner('alert', 'Can’t reach Alfred. This may be out of date.'),

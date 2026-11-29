@@ -1,13 +1,13 @@
-// Today: the greeting, the navy hero with what Alfred needs, what is coming up and fresh finds.
+// Today: the greeting, the navy hero with what Alfred needs, the feature grid and what is coming up.
 import { el } from './api.js';
-import { money, plural, storeName, words } from './format.js';
-import { dateTile, div, hero, icon, pill, raised, ring, section, span, stats, tile } from './kit.js';
+import { money, plural, words } from './format.js';
+import { dateTile, div, hero, icon, pill, raised, ring, section, span, stats } from './kit.js';
+import { featureGrid } from './mobile-home.js';
 import { sum } from './mobile-kit.js';
-import { lineFor, standing } from './mobile-model.js';
+import { standing } from './mobile-model.js';
 import { midweekCards } from './mobile-midweek.js';
 
 const go = (hash) => () => { location.hash = hash; };
-const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const labelled = (node, text) => { node.setAttribute('aria-label', text); return node; };
 
 /** What a pick is about, in words: "the gift for Meera's birthday", "rolled oats". */
@@ -80,30 +80,6 @@ function comingUp(all) {
     }))];
 }
 
-/** Wishlist items Alfred found at or under their target this week, one card each. Radar shows them too. */
-export function findRows(s, wishlist) {
-  if (!s) return [];
-  const targets = new Map((Array.isArray(wishlist) ? wishlist.filter(Boolean) : []).map((w) => [`need_wish_${w.id}`, w.targetPrice]));
-  const finds = (s.decisions ?? []).flatMap((d) => {
-    const need = (s.needs ?? []).find((n) => n.id === d.needId);
-    const o = (d.options ?? []).find((x) => x.id === d.chosenId);
-    const target = targets.get(d.needId);
-    return need?.source === 'wishlist' && o?.price !== undefined && !(o.price > target) ? [{ need, o, target }] : [];
-  });
-  return finds.map(({ need, o, target }) => div('card find', tile('tag'),
-    div('grow', el('strong', {}, `${capital(need.item)} · ${storeName(o.storeId ?? '')}`),
-      span('sub', target ? `${money(o.price)}, under your ${money(target)} target.` : `Found at ${money(o.price)}.`),
-      lineFor(s, need.id) ? pill('ok', icon('check'), 'In your cart') : pill('warn', 'Left out to fit your budget')),
-    el('b', { className: 'price num' }, money(o.price))));
-}
-
-function freshFinds(s, wishlist) {
-  if (!s) return [];
-  const rows = findRows(s, wishlist);
-  return [section('Fresh finds', '#radar', 'Open radar'),
-    rows.length ? div('stack', ...rows) : div('card empty', 'Nothing under your targets yet. I’ll tell you when a price drops.')];
-}
-
 export function todayView(ctx) {
   const now = new Date(ctx.sim ?? Date.now());
   const hour = now.getHours();
@@ -111,6 +87,7 @@ export function todayView(ctx) {
   const top = el('header', { className: 'greet' },
     div('grow', span('sub', now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })),
       el('h1', {}, hour < 12 ? 'Morning' : hour < 17 ? 'Afternoon' : 'Evening')), you);
-  return [top, weekHero(ctx), ...midweekCards(ctx),
-    ...comingUp(ctx.upcoming?.events), ...freshFinds(ctx.data.week, ctx.upcoming?.wishlist)];
+  // The grid sits right under the hero so all of it shows without scrolling; Coming up peeks below it.
+  // Fresh finds moved to the Deals tile: its badge counts them and Radar lists them.
+  return [top, weekHero(ctx), featureGrid(ctx), ...midweekCards(ctx), ...comingUp(ctx.upcoming?.events)];
 }

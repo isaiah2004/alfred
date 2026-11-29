@@ -1,13 +1,31 @@
 // Radar: the wishlist Alfred watches, how often he checks prices, and the deals he found this week.
 import { el } from './api.js';
 import { money, plural, storeName } from './format.js';
-import { div, pill, section, span, tile } from './kit.js';
+import { div, icon, pill, section, span, tile } from './kit.js';
+import { lineFor } from './mobile-model.js';
 import { page } from './mobile-tabs.js';
-import { findRows } from './mobile-today.js';
 
 const MINUTE_MS = 60_000;
 const DONE = new Set(['done', 'nothing_new']);
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Wishlist items Alfred found at or under their target this week, one card each. */
+function findRows(s, wishlist) {
+  if (!s) return [];
+  const targets = new Map((Array.isArray(wishlist) ? wishlist.filter(Boolean) : []).map((w) => [`need_wish_${w.id}`, w.targetPrice]));
+  const finds = (s.decisions ?? []).flatMap((d) => {
+    const need = (s.needs ?? []).find((n) => n.id === d.needId);
+    const o = (d.options ?? []).find((x) => x.id === d.chosenId);
+    const target = targets.get(d.needId);
+    return need?.source === 'wishlist' && o?.price !== undefined && !(o.price > target) ? [{ need, o, target }] : [];
+  });
+  return finds.map(({ need, o, target }) => div('card find', tile('tag'),
+    div('grow', el('strong', {}, `${capital(need.item)} · ${storeName(o.storeId ?? '')}`),
+      span('sub', target ? `${money(o.price)}, under your ${money(target)} target.` : `Found at ${money(o.price)}.`),
+      lineFor(s, need.id) ? pill('ok', icon('check'), 'In your cart') : pill('warn', 'Left out to fit your budget')),
+    el('b', { className: 'price num' }, money(o.price))));
+}
+
 
 /** When the last price check that ran to the end finished, on the page clock. Each one looks at every wishlist item. */
 function lastCheck(events) {
