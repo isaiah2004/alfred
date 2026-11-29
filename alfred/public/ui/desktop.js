@@ -3,7 +3,7 @@
 import { el } from './api.js';
 import { context, latest, start, state, toggle } from './app-state.js';
 import { simBadge } from './format.js';
-import { div, icon, raised, span, tile } from './kit.js';
+import { div, icon, raised, settle, span, tile } from './kit.js';
 import { FEATURES } from './mobile-home.js';
 import { VIEWS, has } from './views.js';
 
@@ -41,12 +41,13 @@ function sidebar(current) {
 function header() {
   const on = !state.killed;
   const power = raised('power', on ? 'green' : 'off', toggle, icon('power'), on ? 'Alfred is on' : 'Alfred is off');
+  settle(power, 'power-header', on);
   power.setAttribute('aria-pressed', String(on));
   power.setAttribute('aria-label', on ? 'Alfred is on. Turn him off' : 'Alfred is off. Turn him on');
   // One line at every width: the part in `.more` drops out first when the header gets narrow.
   const line = on ? el('p', {}, span('more', 'I’m watching your week. '), 'Nothing is ordered until you approve.')
     : el('p', {}, 'Alfred is off.', span('more', ' He won’t order anything until you turn him back on.'));
-  return [div('top-line', line, state.sim && span('chip pick', simBadge(state.sim))), power];
+  return [div('top-line', settle(line, 'line', on), state.sim && span('chip pick', simBadge(state.sim))), power];
 }
 
 function draw(focus = document.activeElement?.dataset?.key) {

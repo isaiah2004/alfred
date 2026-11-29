@@ -1,7 +1,7 @@
 // The Sunday session in the chat style: a summary, what Alfred did, the picks, the carts and Approve all.
 import { el } from './api.js';
 import { day, money, plural, storeName, words } from './format.js';
-import { raised, section } from './kit.js';
+import { raised, section, settle } from './kit.js';
 import { button, chip, div, fold, icon, span, sum, thumb, tidy, topic } from './mobile-kit.js';
 import { lineFor, resultFor, reviewNote, standing, trims } from './mobile-model.js';
 import { bubble, eyebrow, storeCarts, totalCard, whatIDid } from './mobile-review-kit.js';
@@ -78,7 +78,7 @@ function finished(s, now, ctx) {
   // Only stores that actually ordered count toward the total, so a failed store never inflates it.
   const placed = s.carts.filter((c) => c.lines.length && ['submitted', 'handed_off'].includes(resultFor(s, c.storeId)?.status));
   return [
-    bubble(now.title, `${plural(placed.length, 'order')} for ${money(sum(placed))}. That’s about ${Math.round(s.minutesSaved)}\u00a0min of shopping you didn’t have to do.`),
+    settle(bubble(now.title, `${plural(placed.length, 'order')} for ${money(sum(placed))}. That’s about ${Math.round(s.minutesSaved)}\u00a0min of shopping you didn’t have to do.`), 'session', 'done'),
     section('Your orders'), div('stack', ...storeCarts(s)),
     ...whatIDid(s, ctx),
   ];
@@ -101,7 +101,7 @@ export function sessionView(ctx) {
   const yours = shown.filter((d) => d.chosenId === undefined || d.rule === 'gift_needs_you');
   const mine = shown.filter((d) => !yours.includes(d));
   return [head,
-    bubble(now.title, ...intro(s, now)),
+    settle(bubble(now.title, ...intro(s, now)), 'session', 'open'),
     ...whatIDid(s, ctx),
     yours.length > 0 && section(now.blocked.length ? 'Picks that need you' : 'Your picks'),
     ...yours.map((d) => choice(s, d, ctx)),
