@@ -34,7 +34,7 @@ function badges(ctx) {
   const found = deals(s, ctx.upcoming?.wishlist).length;
   const items = (n, word) => (n ? ['', word(n)] : null);
   return {
-    you: !Number.isFinite(ctx.weekLeft) ? null : ctx.weekLeft > 0 ? ['ok', `${money(ctx.weekLeft)} left`] : ['warn', 'Used up'],
+    you: !ctx.budget ? null : ctx.budget.left > 0 ? ['ok', `${money(ctx.budget.left)} left`] : ['warn', 'Used up'],
     radar: found ? ['ok', plural(found, 'deal')] : null,
     week: next ? ['', inDays(next.daysLeft)] : null,
     pantry: items(count(s, 'pantry'), (n) => `${n} low`),
@@ -76,11 +76,14 @@ export function featureGrid(ctx) {
 /** The desktop's Home in place of the grid (its sidebar lists the same screens): budget left, deals found and pantry running low. */
 export function weekGlance(ctx) {
   const said = badges(ctx);
-  const cell = (route, name, variant, label, none) => {
-    const link = el('a', { href: `#${route}`, className: 'glance-cell' }, tile(name, variant), div('', span('sub', label), el('b', {}, said[route]?.[1] ?? none)));
+  const cell = (route, name, variant, label, none, note) => {
+    const link = el('a', { href: `#${route}`, className: 'glance-cell' }, tile(name, variant),
+      div('', span('sub', label), el('b', { className: 'num' }, said[route]?.[1] ?? none), note && span('sub num', note)));
     link.dataset.key = `glance ${route}`;
     return link;
   };
-  return div('card glance', cell('you', 'wallet', 'green', 'Budget', 'No budget set'), cell('radar', 'tag', '', 'Deals found', 'None yet'),
+  // Beside what is left, what already waits for your approval, so the two figures on Home never read as one.
+  const waiting = ctx.budget && ctx.waiting > 0 ? `${money(ctx.waiting)} to approve` : '';
+  return div('card glance', cell('you', 'wallet', 'green', 'Budget', 'No budget set', waiting), cell('radar', 'tag', '', 'Deals found', 'None yet'),
     cell('pantry', 'pantry', '', 'Pantry', 'Nothing running low'));
 }

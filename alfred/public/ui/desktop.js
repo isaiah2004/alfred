@@ -43,8 +43,10 @@ function header() {
   const power = raised('power', on ? 'green' : 'off', toggle, icon('power'), on ? 'Alfred is on' : 'Alfred is off');
   power.setAttribute('aria-pressed', String(on));
   power.setAttribute('aria-label', on ? 'Alfred is on. Turn him off' : 'Alfred is off. Turn him on');
-  const line = on ? 'I’m watching your week. Nothing is ordered until you approve.' : 'Alfred is off. He won’t order anything until you turn him back on.';
-  return [div('top-line', el('p', {}, line), state.sim && span('chip pick', simBadge(state.sim))), power];
+  // One line at every width: the part in `.more` drops out first when the header gets narrow.
+  const line = on ? el('p', {}, span('more', 'I’m watching your week. '), 'Nothing is ordered until you approve.')
+    : el('p', {}, 'Alfred is off.', span('more', ' He won’t order anything until you turn him back on.'));
+  return [div('top-line', line, state.sim && span('chip pick', simBadge(state.sim))), power];
 }
 
 function draw(focus = document.activeElement?.dataset?.key) {
