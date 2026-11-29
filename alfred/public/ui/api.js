@@ -28,6 +28,8 @@ export const api = {
   upcoming: () => getJson('/api/upcoming'),
   /** { diet } : the diet goals Alfred plans around, or null. */
   goals: () => getJson('/api/goals'),
+  /** { pantry, fitness, workouts } : what is at home and when it runs out, the synced training days and races ahead. */
+  household: () => getJson('/api/household'),
   pick: (sessionId, decisionId, optionId) => post(`/api/session/${encodeURIComponent(sessionId)}/pick`, { decisionId, optionId }),
   approve: (sessionId, comboHash) => post(`/api/session/${encodeURIComponent(sessionId)}/approve`, { comboHash }),
   kill: () => post('/api/kill'),

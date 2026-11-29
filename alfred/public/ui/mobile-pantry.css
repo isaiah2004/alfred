@@ -1,0 +1,12 @@
+/* Pantry and Fitness share the back link and the column; the pantry adds the shelf list. */
+.homelink { display: inline-flex; align-items: center; gap: 4px; margin: 2px 0 10px; padding: 6px 12px 6px 8px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--card); font: 600 13px/18px var(--f-body); color: var(--ink2); text-decoration: none; }
+.homelink .icon { width: 16px; height: 16px; }
+.household { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
+.household > .section { margin: 14px 4px 0; }
+.household .find { align-items: flex-start; }
+.shelf { padding: 4px 14px; }
+.shelf ul { margin: 0; padding: 0; list-style: none; }
+.shelf li { display: flex; align-items: center; gap: 12px; padding: 11px 0; }
+.shelf li + li { border-top: 1px solid var(--line); }
+.shelf strong { display: block; font: 600 14.5px/20px var(--f-body); color: var(--ink); }
