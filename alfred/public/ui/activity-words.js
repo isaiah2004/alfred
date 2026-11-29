@@ -4,6 +4,7 @@ import { money, plural, storeName, words } from './format.js';
 
 /** A need or wish id as a thing: need_pantry_rolled_oats → rolled oats, need_gift_p_meera_… → Meera's gift. */
 export function thing(id) {
+  if (!id) return 'something';
   const gift = /gift_p_([a-z]+)/.exec(String(id));
   if (gift) return `${gift[1].charAt(0).toUpperCase()}${gift[1].slice(1)}’s gift`;
   return words(String(id).replace(/^need_/, '').replace(/^(pantry|diet|wish|calendar|fitness|wishlist)_/, ''));
@@ -14,65 +15,69 @@ export function when(ts, days) {
   if (days < 1) return 'today';
   if (days < 2) return 'tomorrow';
   const at = new Date(Date.parse(ts) + days * 86_400_000);
+  if (Number.isNaN(at.getTime())) return 'soon';
   return `on ${at.toLocaleDateString('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' })}`;
 }
 
-const stores = (ids) => [...new Set(ids)].map(storeName).join(' and ');
+const shop = (id) => (id ? storeName(String(id).split('.')[0]) : 'store');
+const stores = (ids) => [...new Set(ids)].map(shop).join(' and ');
+const cash = (n) => (Number.isFinite(n) ? money(n) : '');
+const sum = (sep, n) => (cash(n) && `${sep}${cash(n)}`);
+/** A row of a lookup table, never a key the table merely inherits. */
+const from = (table, key) => (typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined);
 const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const done = (text) => ({ text: cap(text), state: 'done' });
 const bad = (text) => ({ text: cap(text), state: 'bad' });
 
+const INJECTION = 'I left a product out: its listing had a hidden instruction.';
+const TRIPWIRES = { injection: INJECTION, tool_loop: 'I stopped a check that kept repeating itself.', spending_anomaly: 'I stopped an unusual spend.', cost_budget: 'I stopped because I reached my AI spending limit.' };
+
 const ADJUSTED = {
-  budget_trim: (a) => `I took ${thing(a.needId)} out to stay within your budget.`,
-  away_pause_perishables: (a) => `You’re away, so I bought less ${thing(a.needId)}.`,
-  guests_scale_up: (a) => `You have guests, so I added more ${thing(a.needId)}.`,
-  diet_filter: (a) => `I left out ${thing(a.needId)}: it doesn’t fit your diet.`,
-  protein_gap_fill: () => 'I added protein to reach your daily goal.',
-  kcal_check: () => 'I added food so you eat enough this week.',
-  training_load_protein: () => 'You trained a lot, so I raised your protein.',
-  active_kcal_topup: () => 'You were active, so I raised your calories.',
-  short_sleep_less_caffeine: () => 'You slept little, so I went easy on caffeine.',
-  gift_person_unknown: () => 'I couldn’t tell who a birthday was for, so I skipped that gift.',
-  stock_substitute: (a) => `${thing(a.needId)} was sold out, so I picked a close swap.`,
-  stock_skip: (a) => `${thing(a.needId)} was sold out, so I left it out.`,
+  budget_trim: 'I took %s out to stay within your budget.', away_pause_perishables: 'You’re away, so I bought less %s.',
+  guests_scale_up: 'You have guests, so I added more %s.', diet_filter: 'I left out %s: it doesn’t fit your diet.',
+  protein_gap_fill: 'I added protein to reach your daily goal.', kcal_check: 'I added food so you eat enough this week.',
+  training_load_protein: 'You trained a lot, so I raised your protein.', active_kcal_topup: 'You were active, so I raised your calories.',
+  short_sleep_less_caffeine: 'You slept little, so I went easy on caffeine.', gift_person_unknown: 'I couldn’t tell who a birthday was for, so I skipped that gift.',
+  stock_substitute: '%s was sold out, so I picked a close swap.', stock_skip: '%s was sold out, so I left it out.',
 };
 
 const SIGNALS = { runs_out_before_sunday: 'something running low', deal_hit: 'a good deal', workload_spike: 'your busier training', calendar_changed: 'a change in your calendar' };
 const SCRIPTS = { 'pantry.tick': (n) => `${plural(n, 'thing')} will run out before Sunday.`, 'calendar.sync': (n) => `I noticed ${plural(n, 'change')} in your calendar.`, 'fitness.sync': () => 'Your workouts picked up this week.' };
 const STORE_RESULT = { submitted: 'I placed your %s order.', handed_off: 'Your %s cart is ready for you to pay.', needs_reapproval: 'Your %s cart changed, so it needs your OK again.' };
+const signal = (kind) => from(SIGNALS, kind) ?? 'something new';
 
 /** The sentences for one step of a job, or none for bookkeeping. */
 function step(d, ts) {
   switch (d.title) {
-    case 'deal_checked': return d.targetMet ? [done(`I found ${thing(d.wishId)} at ${money(d.price)}, under your ${money(d.targetPrice)} target.`)] : [];
+    case 'deal_checked': return d.targetMet && cash(d.price) ? [done(`I found ${thing(d.wishId)} at ${cash(d.price)}${sum(', under your target of ', d.targetPrice)}.`)] : [];
     case 'deal_check_failed': return [bad(`I couldn’t check the price of ${thing(d.wishId)}.`)];
     case 'fake_discount_guard': return [done(`${thing(d.needId)} looks like a sale but costs more than usual, so I passed.`)];
-    case 'script': return d.error ? [bad('I couldn’t read part of your week. I’ll try again soon.')] : d.signals > 0 && SCRIPTS[d.name] ? [done(SCRIPTS[d.name](d.signals))] : [];
+    case 'script': return d.error ? [bad('I couldn’t read part of your week. I’ll try again soon.')] : d.signals > 0 && from(SCRIPTS, d.name) ? [done(SCRIPTS[d.name](d.signals))] : [];
     case 'calendar_skipped': return [bad(`I couldn’t read ${plural(d.events?.length ?? 1, 'calendar event')}.`)];
-    case 'needs_built': return (d.needs ?? []).flatMap((n) => {
-      const out = /runs out in ([\d.]+) days/.exec(n.reason ?? '');
-      if (n.source === 'pantry' && out) return [done(`You’ll run out of ${thing(n.id)} ${when(ts, Number(out[1]))}, so I added more.`)];
-      if (n.source === 'gift') return [done(`I looked for a gift for ${String(n.reason).split(' on ')[0]}.`)];
+    case 'needs_built': return (Array.isArray(d.needs) ? d.needs : []).flatMap((n) => {
+      const out = /runs out in ([\d.]+) days/.exec(n?.reason ?? '');
+      if (n?.source === 'pantry' && out) return [done(`You’ll run out of ${thing(n.id)} ${when(ts, Number(out[1]))}, so I added more.`)];
+      if (n?.source === 'gift' && n.reason) return [done(`I looked for a gift for ${String(n.reason).split(' on ')[0]}.`)];
       return [];
     });
-    case 'adjustment': return ADJUSTED[d.rule] ? [done(ADJUSTED[d.rule](d))] : [];
-    case 'signals_folded': return [done(`I brought in ${plural(d.count, 'thing')} I noticed during the week.`)];
+    case 'adjustment': return from(ADJUSTED, d.rule) ? [done(ADJUSTED[d.rule].replace('%s', thing(d.needId)))] : [];
+    case 'signals_folded': return Number.isFinite(d.count) ? [done(`I brought in ${plural(d.count, 'thing')} I noticed during the week.`)] : [];
     case 'need_skipped': return [bad(`I couldn’t find ${thing(d.needId)}, so I skipped it.`)];
-    case 'cart_written': return [done(`I filled your ${storeName(d.storeId)} cart: ${plural(d.lines, 'item')}, ${money(d.total)}.`)];
-    case 'cart_skipped': return [bad(`I couldn’t fill your ${storeName(d.storeId)} cart, so I left it out.`)];
-    case 'session_ready': return [done(`Your week is ready to review. That saved you about ${d.minutesSaved ?? 0} min.`)];
+    case 'cart_written': return [done(`I filled your ${shop(d.storeId)} cart${Number.isFinite(d.lines) ? `: ${plural(d.lines, 'item')}` : ''}${sum(', ', d.total)}.`)];
+    case 'cart_skipped': return [bad(`I couldn’t fill your ${shop(d.storeId)} cart, so I left it out.`)];
+    case 'session_ready': return [done(`Your week is ready to review.${Number.isFinite(d.minutesSaved) ? ` That saved you about ${d.minutesSaved} min.` : ''}`)];
     case 'recovery': return [done('A store hiccuped, so I worked around it.')];
     case 'run_stopped': case 'midweek_failed': return [bad(d.title === 'run_stopped' ? 'I stopped before finishing.' : 'Nothing could go out mid-week, so I saved it for Sunday.')];
-    case 'midweek_ready': return [done(`I lined up a mid-week ${storeName(d.storeId)} order, ${money(d.total)}. It needs your OK.`)];
-    case 'signal_handled': return d.action === 'queue' ? [done(`I saved ${SIGNALS[d.kind] ?? 'something new'} for Sunday’s plan.`)] : [];
-    case 'signal_noted': return [done(`I made a note of ${SIGNALS[d.kind] ?? 'something new'}.`)];
-    case 'store_cart_busy': return [done(`Your ${storeName(d.storeId)} cart was busy, so I waited.`)];
+    case 'midweek_ready': return [done(`I lined up a mid-week ${shop(d.storeId)} order${sum(', ', d.total)}. It needs your OK.`)];
+    case 'signal_handled': return d.action === 'queue' ? [done(`I saved ${signal(d.kind)} for Sunday’s plan.`)] : [];
+    case 'signal_noted': return [done(`I made a note of ${signal(d.kind)}.`)];
+    case 'store_cart_busy': return [done(`Your ${shop(d.storeId)} cart was busy, so I waited.`)];
     case 'budget_exhausted': return [done('I ran out of time and saved the rest for later.')];
-    case 'order_status': return [done(`Order update from ${storeName(d.storeId)}: ${words(d.status)}.`)];
-    case 'followup_poll_limit': return [done(`I stopped following your ${storeName(d.storeId)} order. The store app has the rest.`)];
+    case 'order_status': return d.status ? [done(`Order update from ${shop(d.storeId)}: ${words(d.status)}.`)] : [];
+    case 'followup_poll_limit': return [done(`I stopped following your ${shop(d.storeId)} order. The store app has the rest.`)];
     case 'decision': return d.kind === 'rule' && /^need_wish_/.test(d.needId ?? '')
       ? [done(d.chosenId ? `${thing(d.needId)} hit your target price.` : `The price of ${thing(d.needId)} is still above your target, so I waited.`)] : [];
-    default: return [];
+    default: return /injection/.test(`${d.title} ${d.rule}`) ? [bad(INJECTION)] : [];
   }
 }
 
@@ -80,17 +85,23 @@ function step(d, ts) {
 function sentences(e, searches) {
   const d = e.data ?? {};
   if (e.type === 'trace.step') return step(d, e.ts);
-  if (e.type === 'trace.tool_call' && /^check the price/.test(d.why ?? '')) { searches.push(String(d.tool).split('.')[0]); return []; }
-  if (e.type === 'trace.tool_result' && d.ok === false) return [bad(`${storeName(String(d.tool).split('.')[0])} didn’t answer.`)];
-  if (e.type === 'trace.policy' && d.verdict !== 'allow') return [bad('I stopped a step that broke your safety rules.')];
-  if (e.type === 'trace.taste_pick') return [done(`I put your pick in your ${stores(d.written ?? []) || 'store'} cart.`)];
-  if (e.type === 'trace.approval') return [done(d.mode === 'handoff' ? 'You approved. Your carts are ready for you to pay.' : `You approved the week: ${money((d.stores ?? []).reduce((s, c) => s + c.total, 0))}.`)];
+  if (e.type === 'trace.tool_call' && /^check the price/.test(d.why ?? '')) { searches.push(d.tool); return []; }
+  // A refusal or a stop is told once, by its policy line or the kill, not again as a store that didn't answer.
+  if (e.type === 'trace.tool_result' && d.ok === false) return /^(POLICY_DENIED|NEEDS_APPROVAL|ABORTED)$/.test(d.error?.code ?? '') ? [] : [bad(`${shop(d.tool)} didn’t answer.`)];
+  if (e.type === 'trace.policy' && d.verdict === 'needs_approval') return [done('I held a step back until you approve it.')];
+  if (e.type === 'trace.policy' && d.verdict === 'deny') return [bad(d.rule === 'injection_quarantine' ? INJECTION : from(TRIPWIRES, d.tripwire) ?? 'I stopped a step that broke your safety rules.')];
+  if (e.type === 'trace.taste_pick') return [done(`I put your pick in your ${stores(Array.isArray(d.written) ? d.written : []) || 'store'} cart.`)];
+  if (e.type === 'trace.approval') return [done(d.mode === 'handoff' ? 'You approved. Your carts are ready for you to pay.' : `You approved the week${sum(': ', (Array.isArray(d.stores) ? d.stores : []).reduce((s, c) => s + c?.total, 0))}.`)];
   if (e.type === 'trace.approval_refused') return [bad('I didn’t place the order. The carts changed or went over budget.')];
-  if (e.type === 'trace.store_result') return [STORE_RESULT[d.status] ? done(STORE_RESULT[d.status].replace('%s', storeName(d.storeId))) : bad(`Your ${storeName(d.storeId)} order didn’t go through.`)];
-  if (e.type === 'kill_requested' || e.type === 'run_killed') return [bad('Alfred turned off and stopped right away.')];
+  if (e.type === 'trace.store_result') return [from(STORE_RESULT, d.status) ? done(STORE_RESULT[d.status].replace('%s', shop(d.storeId))) : bad(`Your ${shop(d.storeId)} order didn’t go through.`)];
+  // Only a request here: each run that really stopped says so when it finishes as killed.
+  if (e.type === 'kill_requested') return [done('You turned Alfred off.')];
+  if (e.type === 'kill_failed') return [bad('Turning Alfred off didn’t fully go through.')];
+  if (e.type === 'request_refused') return [bad('I refused a request that broke a rule.')];
   if (e.type === 'scheduler_resumed') return [done('Alfred is back on.')];
   if (e.type === 'run_start_failed' || e.type === 'scheduler_error') return [bad('A check couldn’t start. I’ll try again.')];
-  if (e.type === 'tripwire') return [bad('I stopped something that looked unsafe.')];
+  // Worded like its policy line, so the pair shows once.
+  if (e.type === 'tripwire') return [bad(from(TRIPWIRES, d.kind) ?? 'I stopped something that looked unsafe.')];
   return [];
 }
 
@@ -98,12 +109,13 @@ const WORKING = { sync: 'Checking prices, your calendar and your workouts', 'pan
   weekly: 'Planning your week and filling the carts', followup: 'Following your orders', checkout: 'Placing your order' };
 const RAN = { weekly: 'I planned your week and filled the carts.', followup: 'I followed up on your orders.', checkin: 'I went through what changed.' };
 
-/** One finished run from the timeline as a sentence, or null when it found nothing worth telling. */
+/** One finished run (a timeline run or `run_finished` data) as a sentence, or null when it found nothing worth telling. */
 export function runSentence(run) {
+  if (!run) return null;
   if (run.outcome === 'killed') return bad('I stopped when you turned me off.');
   if (run.outcome === 'failed') return bad('A check didn’t finish. I’ll try again.');
   if (run.signalsOut > 0 && (run.job === 'sync' || run.job === 'pantry.tick')) return done(`I noticed ${plural(run.signalsOut, 'new thing')} to plan for.`);
-  return RAN[run.job] && run.outcome === 'done' ? done(RAN[run.job]) : null;
+  return run.outcome === 'done' && from(RAN, run.job) ? done(RAN[run.job]) : null;
 }
 
 /** A sentence said again (every half-hour price check) is kept once, where it was last said. */
@@ -114,19 +126,23 @@ const fresh = (rows) => rows.filter((r, i) => !rows.slice(i + 1).some((later) =>
  * `runs` are timeline runs from before the oldest event; `asks` are picks still open; `running` are live run ids.
  */
 export function activitySteps(events, { runs = [], asks = [], running = [] } = {}) {
-  const sorted = [...events].sort((a, b) => a.id - b.id);
+  const sorted = (events ?? []).filter(Boolean).sort((a, b) => a.id - b.id);
   const first = sorted[0]?.ts ?? '9999';
-  const rows = runs.filter((r) => r.startedAt < first).map(runSentence).filter(Boolean);
-  const byRun = Map.groupBy(sorted, (e) => e.runId ?? `bus ${e.id}`);
+  const rows = runs.filter((r) => r?.startedAt < first).map(runSentence).filter(Boolean);
+  const byRun = new Map();
+  for (const e of sorted) byRun.set(e.runId ?? e.id, [...(byRun.get(e.runId ?? e.id) ?? []), e]);
   for (const group of byRun.values()) {
     const searches = [];
     const said = group.flatMap((e) => sentences(e, searches));
     if (searches.length) rows.push(done(`I checked prices for ${plural(searches.length, 'wishlist item')} at ${stores(searches)}.`));
-    rows.push(...said);
+    // A finished run is summed up when it failed, or when nothing else it did was worth a line.
+    const end = runSentence(group.find((e) => e.type === 'run_finished')?.data);
+    rows.push(...said, ...(end && (end.state === 'bad' || !said.length) ? [end] : []));
   }
-  const live = sorted.filter((e) => e.type === 'run_started' && running.includes(e.runId)).map((e) => ({ text: `${WORKING[e.data?.job] ?? 'Working on it'}…`, state: 'wait' }));
+  const live = sorted.filter((e) => e.type === 'run_started' && running.includes(e.runId)).map((e) => ({ text: `${from(WORKING, e.data?.job) ?? 'Working on it'}…`, state: 'wait' }));
   return [...fresh(rows), ...asks.map((a) => ({ text: `I’m waiting for your pick on ${a}.`, state: 'ask' })), ...live];
 }
 
 /** What the current week still needs from you: picks with nothing chosen, while the week waits for approval. */
-export const openPicks = (week) => (week && week.status === 'ready' ? week.decisions.filter((d) => d.kind === 'taste' && d.status === 'pending' && !d.chosenId).map((d) => thing(d.needId ?? d.topic)) : []);
+export const openPicks = (week) => (week?.status === 'ready' && Array.isArray(week.decisions)
+  ? week.decisions.filter((d) => d.kind === 'taste' && d.status === 'pending' && !d.chosenId).map((d) => thing(d.needId ?? d.topic)) : []);

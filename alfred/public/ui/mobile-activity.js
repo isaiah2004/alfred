@@ -6,13 +6,14 @@ import { decided } from './mobile-kit.js';
 
 const SHOWN = 6;
 const EARLIER = 'activity earlier';
-// Run summaries from before the events this page holds: fetched when the app starts, then at most once a minute.
+// Older run summaries: fetched at start, then once a minute, backing off to 16 minutes while it fails.
 let runs = [];
 let runsAt = 0;
+let gap = 60_000;
 function loadRuns() {
-  if (Date.now() - runsAt < 60_000) return;
+  if (Date.now() - runsAt < gap) return;
   runsAt = Date.now();
-  api.timeline().then((t) => { runs = t.runs; }).catch(() => { runsAt = 0; });
+  api.timeline().then((t) => { runs = Array.isArray(t?.runs) ? t.runs : []; gap = 60_000; }).catch(() => { gap = Math.min(gap * 2, 960_000); });
 }
 loadRuns();
 
