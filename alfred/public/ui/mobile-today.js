@@ -59,7 +59,12 @@ const phase = (ctx) => (ctx.killed ? 'off' : !ctx.data.week ? 'none' : standing(
 
 const when = (n) => (n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `${n} days`);
 
+/** "Carb loading from Fri", from the race rule's start day when the server sends one, else "Race day". */
+export const raceDay = (e) => (e.carbLoadFrom
+  ? `Carb loading from ${new Date(`${e.carbLoadFrom}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })}` : 'Race day');
+
 function detail(e) {
+  if (e.kind === 'race') return raceDay(e);
   if (e.kind === 'occasion') return e.budget ? `Gift budget ${money(e.budget)}` : 'Gift to find';
   if (e.kind === 'guests') return e.guests ? `${plural(e.guests, 'guest')} coming` : 'Guests coming';
   const days = Math.round((Date.parse(e.end) - Date.parse(e.start)) / 86_400_000) + 1;
@@ -76,7 +81,7 @@ function comingUp(all) {
     div('soon', ...events.map((e) => {
       const tone = e.daysLeft <= 7 ? 'warn' : '';
       const card = el('a', { href: '#week', className: 'card upcoming' }, dateTile(e.start, tone),
-        div('grow', pill(tone, when(e.daysLeft)), el('h3', {}, String(e.title ?? '')), span('sub', detail(e))));
+        div('grow', pill(tone, e.kind === 'race' && icon('medal'), when(e.daysLeft)), el('h3', {}, String(e.title ?? '')), span('sub', detail(e))));
       card.dataset.key = `soon ${e.id}`;
       return card;
     }))];

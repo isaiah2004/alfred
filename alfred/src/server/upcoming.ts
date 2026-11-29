@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { parseIcs } from '../domain/calendar.ts';
+import { carbLoadFrom } from '../domain/race.ts';
 import { CalendarEvent, Person, WishItem } from '../domain/schemas.ts';
 import { istDate } from '../domain/signals.ts';
 
@@ -11,7 +12,7 @@ const AHEAD_DAYS = 30;
 const OVERLAY = /^calendar-(\d{4}-\d{2}-\d{2})\.ics$/;
 
 export interface Upcoming {
-  events: Array<CalendarEvent & { daysLeft: number; person?: string; budget?: number }>;
+  events: Array<CalendarEvent & { daysLeft: number; person?: string; budget?: number; carbLoadFrom?: string }>;
   wishlist: WishItem[];
 }
 
@@ -20,7 +21,7 @@ function read<T>(path: string, parse: (text: string) => T, fallback: T): T {
   try { return existsSync(path) ? parse(readFileSync(path, 'utf8')) : fallback; } catch { return fallback; }
 }
 
-/** Trips, guests and occasions from today for 30 days, soonest first, plus the wishlist targets. */
+/** Trips, guests, occasions and races from today for 30 days, soonest first, plus the wishlist targets. */
 export function upcoming(dataDir: string | undefined, nowMs: number): Upcoming {
   if (!dataDir) return { events: [], wishlist: [] };
   const today = istDate(new Date(nowMs).toISOString());
@@ -39,7 +40,8 @@ export function upcoming(dataDir: string | undefined, nowMs: number): Upcoming {
     .map((e) => {
       // A trip already under way counts as today.
       const p = people.find((x) => x.id === e.personId);
-      return { ...e, daysLeft: Math.max(0, e.daysLeft), ...(p && { person: p.name, budget: p.giftBudget }) };
+      const load = e.kind === 'race' ? carbLoadFrom(e) : undefined;
+      return { ...e, daysLeft: Math.max(0, e.daysLeft), ...(p && { person: p.name, budget: p.giftBudget }), ...(load && { carbLoadFrom: load }) };
     });
   return { events, wishlist };
 }

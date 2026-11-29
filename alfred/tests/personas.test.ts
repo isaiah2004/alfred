@@ -178,7 +178,7 @@ test('traveller persona buys perishables only for the days at home and orders no
 test('carb loading needs a half marathon or longer inside the planned week', () => {
   const week = { weekStart: '2026-11-30', fitness: [], pantry: [], wishlist: [], people: [],
     diet: { kcalPerDay: 2000, proteinGPerDay: 80, diet: 'vegetarian' as const, allergens: [], avoid: [], householdSize: 1, weeklyBudget: 0 } };
-  const race = (title: string, start: string) => ({ ...week, calendar: [{ id: 'r', title, start, end: start, kind: 'other' as const }] });
+  const race = (title: string, start: string) => ({ ...week, calendar: [{ id: 'r', title, start, end: start, kind: 'race' as const }] });
   assert.equal(carbLoadNeeds(race('Half Marathon', '2026-12-06')).needs.length, 2);
   assert.deepEqual(carbLoadNeeds(race('Half Marathon', '2026-12-07')), { needs: [], adjustments: [] });
   assert.deepEqual(carbLoadNeeds(race('Parkrun 5K', '2026-12-05')), { needs: [], adjustments: [] });

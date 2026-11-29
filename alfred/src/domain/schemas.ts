@@ -17,7 +17,8 @@ export const CalendarEvent = z.object({
   title: z.string(),
   start: isoDate,
   end: isoDate,
-  kind: z.enum(['away', 'guests', 'occasion', 'other']),
+  /** race: a running or multisport event, from CATEGORIES:RACE or its title. */
+  kind: z.enum(['away', 'guests', 'occasion', 'race', 'other']),
   /** Guests: extra people eating at home. */
   guests: z.number().int().nonnegative().optional(),
   /** Occasion: who it is for (Person.id). */

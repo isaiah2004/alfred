@@ -4,6 +4,7 @@ import { money, plural, words } from './format.js';
 import { dateTile, div, hero, icon, pill, section, span, stats, tile } from './kit.js';
 import { lineFor, trims } from './mobile-model.js';
 import { page } from './mobile-tabs.js';
+import { raceDay } from './mobile-today.js';
 
 const DAY_MS = 86_400_000;
 const CALENDAR_RULES = new Set(['away_pause_perishables', 'guests_scale_up']);
@@ -103,9 +104,17 @@ function workouts(s) {
   return out;
 }
 
-const LINES = { away: trip, guests, occasion: gift };
+/** A race this week: the carb loading the race rule added, if a spending cap kept it. */
+function race(e, s) {
+  if (!s || !startsIn(e, s)) return [LATER];
+  const load = s.adjustments.filter((a) => a.rule === 'race_carb_load' && !cutIds(s).has(a.needId));
+  return load.length ? [done(`I added ${list(names(s, load))} for your carb loading before the race.`)] : [];
+}
+
+const LINES = { away: trip, guests, occasion: gift, race };
 
 function detail(e) {
+  if (e.kind === 'race') return `${longDay(e.start)} · Race day${e.carbLoadFrom ? ` · ${raceDay(e).replace('Carb', 'carb')}` : ''}`;
   if (e.kind === 'away') return `${longDay(e.start)} to ${longDay(e.end)}`;
   if (e.kind === 'guests') return `${e.guests ? `${plural(e.guests, 'guest')} · ` : ''}${longDay(e.start)}`;
   return `${longDay(e.start)} · ${e.budget ? `Gift budget ${money(e.budget)}` : 'Gift to find'}`;
@@ -143,7 +152,7 @@ function calendar(events, today) {
   for (let m = `${events[0].start.slice(0, 7)}-01`; m.slice(0, 7) <= last && months.length < 3; m = `${plusDays(m, 32).slice(0, 7)}-01`) months.push(m);
   const key = (kind, text) => span('', span(`dot ${kind}`), text);
   return div('card month', ...months.flatMap((m) => month(m, events, today)),
-    div('legend', key('occasion', 'Birthdays'), key('', 'Trips and guests')));
+    div('legend', key('occasion', 'Birthdays'), key('', 'Trips, guests and races')));
 }
 
 export function weekView(ctx) {
@@ -159,7 +168,7 @@ export function weekView(ctx) {
   const next = events[0];
   const cards = events.map((e) => {
     const tone = e.daysLeft <= 7 ? 'warn' : '';
-    return card(`plan ${e.id}`, dateTile(e.start, tone), String(e.title ?? ''), detail(e), pill(tone, when(e.daysLeft)), (Object.hasOwn(LINES, e.kind) ? LINES[e.kind](e, s) : []));
+    return card(`plan ${e.id}`, dateTile(e.start, tone), String(e.title ?? ''), detail(e), pill(tone, e.kind === 'race' && icon('medal'), when(e.daysLeft)), (Object.hasOwn(LINES, e.kind) ? LINES[e.kind](e, s) : []));
   });
   if (fitness.length) cards.push(card('plan workouts', tile('fitness', 'green'), 'Your workouts', 'Last 7 days, from your fitness app', pill('info', 'This week'), fitness));
   return page('Plan ahead', 'Week', 'Trips, guests, birthdays and workouts, and how each one changed your cart.',

@@ -1,6 +1,9 @@
 import { CalendarEvent } from './schemas.ts';
 import type { Need, Adjustment } from './schemas.ts';
 
+/** Races and events by title, matched as data only: marathons, races, 5K and 10K runs, triathlons. */
+const RACE = /\b(half[ -]?marathon|marathon|ultra[ -]?(?:marathon|run|trail)|races?|\d{1,2} ?ks?|triathlon|duathlon)\b/i;
+
 function addDays(date: string, days: number): string {
   const value = new Date(`${date}T00:00:00Z`);
   value.setUTCDate(value.getUTCDate() + days);
@@ -51,7 +54,8 @@ export function parseIcs(text: string): { events: CalendarEvent[]; skipped: stri
       if (end < start) throw new Error('End precedes start');
       const categories = (get('CATEGORIES') ?? '').toUpperCase().split(',');
       const kind = categories.includes('AWAY') ? 'away' : categories.includes('GUESTS') ? 'guests'
-        : categories.some(c => c === 'BIRTHDAY' || c === 'ANNIVERSARY') ? 'occasion' : 'other';
+        : categories.some(c => c === 'BIRTHDAY' || c === 'ANNIVERSARY') ? 'occasion'
+        : categories.includes('RACE') || RACE.test(get('SUMMARY') ?? '') ? 'race' : 'other';
       const result = CalendarEvent.safeParse({
         id: get('UID'), title: get('SUMMARY') === undefined ? undefined : unescapeText(get('SUMMARY')!),
         start, end, kind, personId: get('X-ALFRED-PERSON'),
