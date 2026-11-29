@@ -46,7 +46,7 @@ function badges(ctx) {
 }
 
 // [route, label, icon, tile variant].
-const FEATURES = [
+export const FEATURES = [
   ['session', 'This week', 'list', 'green'],
   ['radar', 'Deals', 'tag'],
   ['week', 'Calendar', 'calendar'],

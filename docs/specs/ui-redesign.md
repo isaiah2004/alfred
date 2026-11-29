@@ -73,7 +73,7 @@ This fixes judge findings 3 and 4.
 |---|---|---|
 | `/` | portal | Judge portal: two big cards, Mobile (marked "main experience") and Desktop |
 | `/m` | mobile | Phone UI, max-width 430 px, centred on desktop |
-| `/d` | desktop | Desktop UI, min-width 1100 px; below that it links to `/m` |
+| `/d` | desktop | Desktop UI; superseded by `ui-desktop.md` (the customer app in a wide layout, with the on/off switch) |
 | `/classic` | foundation | The current page, kept unchanged as a fallback |
 
 - **Portal:**
@@ -87,10 +87,7 @@ This fixes judge findings 3 and 4.
   - **Mid-week cards.**
   - **Activity:** the live trace as a steps list, newest first.
   - **Bottom nav:** Today, Session, Kill (centre), Activity, Rules.
-- **Desktop `/d`:** three columns, each scrolling on its own, under one header bar. The header has the week, the run status pill and **Kill**, which is always visible.
-  - Left (300 px): recent signals (the newest 100 kept) and the job timeline. Each run shows its job, time, state and whether it used the model.
-  - Centre (fluid): the Sunday session review with **Approve all**, its finished state, and mid-week cards above it.
-  - Right (360 px): **cost so far** at the top, as a large number. It is the sum of `cost_usd` over the recent runs `/api/status` returns (the last 20), and is labelled that way, with the per-run model spend and the cost budget. Below it, the live trace stream.
+- **Desktop `/d`:** superseded by `ui-desktop.md`: the phone's screens in a wide layout, with a sidebar, the on/off switch in the header and What Alfred did beside the screen. The three engineer columns described here are gone; `/classic` keeps the technical view.
 - **Both:** follow `prefers-color-scheme` and keep working in dark mode. They use the existing APIs: `/api/status`, `/api/events`, `/api/stream`, `/api/timeline`, `/api/session/:id/pick|approve` (with the token header from the `alfred-token` meta), and `/api/session` for `week` and `recentMidweek`. Untrusted text only ever becomes `textContent`.
 
 ## PR plan
