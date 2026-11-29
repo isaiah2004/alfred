@@ -1,8 +1,10 @@
-// The floating bar: Today, Radar, Alfred's on/off switch, Week, You.
+// The floating bar: Home, This week, Alfred's on/off switch, Activity, You.
+// Topics (deals, calendar, pantry, …) live in the home grid; the bar keeps the places you return to every visit.
 import { bottomBar } from './kit.js';
 
-const TABS = [['today', 'Today', 'home'], ['radar', 'Radar', 'radar'], ['week', 'Week', 'calendar'], ['you', 'You', 'you']];
-/** Pages reached from a tab light that tab. */
-const UNDER = { session: 'today', activity: 'you', rules: 'you' };
+const TABS = [['today', 'Home', 'home'], ['session', 'This week', 'list'], ['activity', 'Activity', 'pulse'], ['you', 'You', 'you']];
+/** Pages reached from a tab light that tab: grid screens light Home, the rules light You. */
+const UNDER = { rules: 'you' };
+const TOP = new Set(TABS.map(([id]) => id));
 
-export const navBar = (route, killed, toggle) => bottomBar(TABS, UNDER[route] ?? route, !killed, toggle);
+export const navBar = (route, killed, toggle) => bottomBar(TABS, TOP.has(route) ? route : UNDER[route] ?? 'today', !killed, toggle);
