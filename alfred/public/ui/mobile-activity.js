@@ -1,40 +1,48 @@
-// Activity is the live trace as steps, newest first. Rules is everything code settled this week.
-import { el } from './api.js';
-import { clock, words } from './format.js';
-import { decided, div, steps, tidy, topic } from './mobile-kit.js';
+// What Alfred did: the trace as a checklist in plain words, newest last. Rules is everything code settled this week.
+import { api, el } from './api.js';
+import { activitySteps, openPicks } from './activity-words.js';
+import { div, icon, span } from './kit.js';
+import { decided } from './mobile-kit.js';
 
-const SHOWN = 80;
-const ALARMS = new Set(['kill_requested', 'kill_failed', 'run_killed', 'run_start_failed', 'scheduler_error', 'tripwire', 'request_refused']);
+const SHOWN = 6;
+const EARLIER = 'activity earlier';
+// Run summaries from before the events this page holds: fetched when the app starts, then at most once a minute.
+let runs = [];
+let runsAt = 0;
+function loadRuns() {
+  if (Date.now() - runsAt < 60_000) return;
+  runsAt = Date.now();
+  api.timeline().then((t) => { runs = t.runs; }).catch(() => { runsAt = 0; });
+}
+loadRuns();
 
-/** One event as `{ title, note, state }`, or null for bookkeeping nobody needs to read. */
-function describe({ type, data = {} }) {
-  data ??= {};
-  const say = (value) => tidy(String(value ?? ''));
-  if (type === 'trace.tool_call') return { state: 'done', title: say(data.why || data.tool), note: data.tool };
-  if (type === 'trace.tool_result') return data.ok === false ? { state: 'bad', title: `${data.tool} failed`, note: say(data.error?.message) } : null;
-  if (type === 'trace.policy') return data.verdict === 'allow' ? null : { state: 'bad', title: `Blocked ${data.tool}`, note: say(data.reason) };
-  if (type === 'trace.step') {
-    if (data.title === 'script' || data.title === 'budget') return null;
-    return { state: /failed|refused|stopped/.test(data.title) ? 'bad' : 'done', title: topic(say(data.title)), note: say(data.reason ?? data.status) };
-  }
-  if (type.startsWith('trace.')) return null;
-  if (type === 'run_started') return { state: 'done', title: `Started ${data.job}` };
-  if (type === 'run_finished') return { state: data.outcome === 'failed' ? 'bad' : 'done', title: `Finished ${data.job}`, note: words(data.outcome ?? '') };
-  return { state: ALARMS.has(type) ? 'bad' : 'done', title: topic(type), note: say(data.reason ?? data.error ?? data.rule) };
+const box = (state) => span(`box ${state === 'done' ? 'grain' : state}`, state === 'done' && icon('check'), state === 'bad' && icon('x'));
+
+/** The checklist card: the newest rows, with the older ones behind "+N earlier". The toggle needs no redraw. */
+function checklist(ctx, title, rows) {
+  const hidden = Math.max(0, rows.length - SHOWN);
+  const card = div(`card did${ctx.open.has(EARLIER) ? ' all' : ''}`);
+  const label = () => (card.classList.contains('all') ? 'Show less' : `+${hidden} earlier`);
+  const more = el('button', { type: 'button', className: 'earlier', onclick: () => {
+    ctx.open[card.classList.toggle('all') ? 'add' : 'delete'](EARLIER);
+    Object.assign(more, { textContent: label() }).setAttribute('aria-expanded', String(card.classList.contains('all')));
+  } }, label());
+  more.dataset.key = EARLIER;
+  more.setAttribute('aria-expanded', String(ctx.open.has(EARLIER)));
+  card.append(div('', span('eyebrow', title), hidden > 0 && more),
+    el('ul', {}, ...rows.map((r, i) => el('li', { className: i < hidden ? 'old' : '' }, box(r.state), span('', r.text)))));
+  return card;
 }
 
 export function activityView(ctx) {
-  const newest = [...ctx.events.values()].sort((a, b) => b.id - a.id);
-  const rows = newest.flatMap((e) => {
-    const row = describe(e);
-    if (!row) return [];
-    // The start of a run that is still running is the step in progress.
-    if (e.type === 'run_started' && ctx.data.running.includes(e.runId)) row.state = 'wait';
-    return [{ ...row, note: [clock(e.ts), row.note].filter(Boolean).join(' · ') }];
-  }).slice(0, SHOWN);
-  const title = ctx.killed ? 'Alfred is stopped' : ctx.data.running.length ? 'Alfred is working' : 'Alfred is idle';
-  return [el('header', {}, div('sub', 'The live trace, newest first'), el('h1', {}, 'Activity')),
-    rows.length ? steps(title, rows) : div('card', 'Nothing has happened yet.')];
+  loadRuns();
+  const working = ctx.data.running.length > 0;
+  const rows = activitySteps([...ctx.events.values()], { runs, asks: openPicks(ctx.data.week), running: ctx.data.running });
+  const title = working ? 'Alfred is working' : `What I did · ${rows.length} ${rows.length === 1 ? 'step' : 'steps'}`;
+  const line = ctx.killed ? 'I’m off right now, so I’m not doing anything until you turn me back on.' : 'Everything I did for you, in plain words. The newest is at the bottom.';
+  return [el('header', { className: 'page' }, span('sub', 'Just you'), el('h1', {}, 'What Alfred did'), el('p', { className: 'lede' }, line)),
+    rows.length ? checklist(ctx, title, rows) : div('card empty', 'Nothing yet. I’ll list each thing I do here.'),
+    el('p', { className: 'nerds' }, el('a', { href: '/classic' }, 'Details for nerds'))];
 }
 
 export function rulesView(ctx) {
