@@ -10,6 +10,7 @@ import { createGuard } from './guard.ts';
 import { upcoming } from './upcoming.ts';
 import { goals } from './goals.ts';
 import { household } from './household.ts';
+import { orderUpdates } from './orders.ts';
 
 /** Starts the bounded local monitoring server. */
 export async function startDashboard(o: { db: Db; bus: Bus; port: number; publicDir: string; costBudgetUsd?: number; caps?: { capPerOrder: number; capPerWeek: number }; dataDir?: string; clock?: Clock; checkEveryMinutes?: number; actions?: Parameters<typeof handleSession>[3]['actions'] }): Promise<{ port: number; close(): Promise<void> }> {
@@ -44,6 +45,7 @@ export async function startDashboard(o: { db: Db; bus: Bus; port: number; public
       if (req.method === 'GET' && url.pathname === '/api/goals') return json(200, goals(o.dataDir));
       if (req.method === 'GET' && url.pathname === '/api/upcoming') return json(200, { ...upcoming(o.dataDir, o.clock?.now() ?? Date.now()), checkEveryMinutes: o.checkEveryMinutes ?? null });
       if (req.method === 'GET' && url.pathname === '/api/household') return json(200, household(o.dataDir, o.clock?.now() ?? Date.now(), o.db.getControl('fitness_days')));
+      if (req.method === 'GET' && url.pathname === '/api/orders') return json(200, orderUpdates(o.db, shown));
       if (req.method === 'GET' && url.pathname === '/api/timeline') return json(200, timelineRuns(o.bus, url.searchParams.get('since'), at));
       if (req.method === 'GET' && url.pathname === '/api/stream') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });

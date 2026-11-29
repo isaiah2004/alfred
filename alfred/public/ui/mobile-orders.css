@@ -1,0 +1,8 @@
+/* Orders (#orders): one card per store order, its status, amount and time. */
+.orders > .hero, .orders > .empty { margin-top: 12px; }
+.orders > .stack { margin-top: 16px; }
+.order .chip { white-space: nowrap; }
+.order strong { display: block; overflow: hidden; font: 600 14.5px/20px var(--f-body); color: var(--ink); white-space: nowrap; text-overflow: ellipsis; }
+.order .grow small { white-space: normal; }
+.order > .sub { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.order > .raise { margin-top: 12px; }
