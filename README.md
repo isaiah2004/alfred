@@ -42,9 +42,9 @@ Lines from a keyless run on Windows (ids shortened):
 
 ```
 Sun, 29 Nov 09:00  weekly         840 ms  model no   done
-Mon, 30 Nov 00:00  story     DealsMart D2015 whey now ₹2299
+Mon, 30 Nov 00:00  story     DealsMart D2015 now ₹2299
 Mon, 30 Nov 00:00  checkin        610 ms  model no   done: midweek deal_hit
-Mon, 30 Nov 00:00  approved  midweek mid_2026-11-30_sig_…: submitted, dealsmart dm_…
+Mon, 30 Nov 00:00  approved  midweek mid_2026-11-30_sig_…: submitted, dealsmart dm_…; ₹… left this week
 Mon, 30 Nov 08:00  checkin        458 ms  model no   nothing_new
 
 Summary
@@ -55,6 +55,16 @@ Summary
   traces      372 of 372 intact
   time        202.5 s
 ```
+
+For recorded walkthroughs, pick a persona and a pace. Each persona is a folder of seeds under `alfred/data/personas/` that replaces the defaults ([spec](alfred/docs/specs/demo-personas.md)):
+
+```sh
+npm run demo -- --persona host           # dinner for 6 on Saturday, a friend's birthday gift within budget
+npm run demo -- --persona saver          # ₹3,800 weekly cap trims by priority; Wednesday deal mid-week
+npm run demo -- --persona saver --pace slow   # the same week over about 5 minutes, for a camera
+```
+
+No `--persona` means `default`, the week above. `--pace fast` (the default) is about 90 s per week. Each approval line ends with what is left of the weekly cap.
 
 The demo prints its own dashboard URL. To approve the first session yourself, run `npm run demo -- --no-auto`; mid-week approvals do not pause the clock, so missing one ends the run as incomplete. The demo uses a temporary folder: stop it with Ctrl-C (turning Alfred off with the switch on `/m` only pauses him), because `alfred kill` and `alfred verify` look at `var/` and `traces/`.
 

@@ -1,0 +1,9 @@
+{
+  "kcalPerDay": 2100,
+  "proteinGPerDay": 60,
+  "diet": "vegetarian",
+  "allergens": [],
+  "avoid": ["supplement"],
+  "householdSize": 1,
+  "weeklyBudget": 3800
+}

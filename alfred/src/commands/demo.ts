@@ -4,12 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { SessionActions } from '../agent/checkout.ts';
+import { layerPersona, personaCaps } from '../agent/persona.ts';
 import { JOB_DEFS } from '../agent/registry.ts';
-import { loadConfig } from '../config.ts';
+import { loadConfig, ROOT } from '../config.ts';
 import type { BusEvent } from '../core/bus.ts';
 import type { Clock } from '../core/clock.ts';
 import type { Db } from '../core/db.ts';
 import { asToolError } from '../core/errors.ts';
+import { SPEND_WINDOW_MS } from '../core/policy.ts';
 import { listTraces, verifyTrace } from '../core/trace.ts';
 import { sleep } from '../core/util.ts';
 import { Session } from '../domain/schemas.ts';
@@ -19,11 +21,12 @@ import { startAlfred } from './start.ts';
 
 const HOUR_MS = 3_600_000;
 const START = '2026-11-29T03:30:00.000Z'; // Sunday 09:00 IST
-const PRICE_DROP_MS = Date.parse('2026-11-29T18:30:00.000Z'); // Monday 00:00 IST
-const PRICE_BACK_MS = Date.parse('2026-12-02T18:30:00.000Z'); // Thursday 00:00 IST, after the deal ends
+/** The first Sunday session is approved before Monday 00:00 IST, when the week's story starts. */
+const APPROVE_BY_MS = Date.parse('2026-11-29T18:30:00.000Z');
 const NEXT_SUNDAY_MS = Date.parse('2026-12-06T03:30:00.000Z');
-const DEFAULT_SPEED = (7 * 24 * HOUR_MS) / 90_000;
-const DEAL = { productId: 'D2015', price: 2799, dropped: 2299 };
+const WEEK_MS = 7 * 24 * HOUR_MS;
+/** `--pace fast` (the default) shows the week in 90 s; `--pace slow` in 5 minutes, for a camera. */
+export const PACE_SPEED: Record<string, number> = { fast: WEEK_MS / 90_000, slow: WEEK_MS / 300_000 };
 const SCHEDULED = new Set(JOB_DEFS.filter((d) => d.cadence).map((d) => d.name));
 const POLL_MS = 5;
 
@@ -100,15 +103,21 @@ async function approve(actions: SessionActions, db: Db, id: string): Promise<Ses
 }
 
 /** Runs the week and reports what happened. `problems` is empty only if the whole story happened. */
-export async function runDemo(o: { speed?: number; auto?: boolean; varDir?: string; print?: (line: string) => void; signal?: AbortSignal } = {}): Promise<DemoReport> {
+export async function runDemo(o: { speed?: number; auto?: boolean; persona?: string; varDir?: string; print?: (line: string) => void; signal?: AbortSignal } = {}): Promise<DemoReport> {
   const started = Date.now();
   const print = o.print ?? (() => {});
   const auto = o.auto ?? true;
   const varDir = o.varDir ?? mkdtempSync(join(tmpdir(), 'alfred-demo-'));
-  const cfg = loadConfig({ varDir, dbPath: join(varDir, 'alfred.db'), sentinelPath: join(varDir, 'KILL'), tracesDir: join(varDir, 'traces'), port: 0 });
+  // The persona's seeds over the defaults, in a copy: data/ itself is never written.
+  const dataDir = join(varDir, 'data');
+  const persona = layerPersona(join(ROOT, 'data'), o.persona ?? 'default', dataDir);
+  const base = loadConfig({ varDir, dataDir, dbPath: join(varDir, 'alfred.db'), sentinelPath: join(varDir, 'KILL'), tracesDir: join(varDir, 'traces'), port: 0 });
+  const cfg = { ...base, ...personaCaps(persona, base) };
+  const deal = persona.deal;
+  const moves: Array<[number, number]> = deal ? [[Date.parse(deal.dropAt), deal.dropped], ...(deal.backAt ? [[Date.parse(deal.backAt), deal.price] as [number, number]] : [])] : [];
   // Demo-only store admin: the deal opens and closes on the story's dates, never by a job.
   const deals = new DealsMartState(join(varDir, 'mock-dealsmart.db'), loadCatalog(join(cfg.dataDir, 'catalog', 'deals.json')));
-  deals.setPrice(DEAL.productId, DEAL.price);
+  if (deal) deals.setPrice(deal.productId, deal.price);
   const r: DemoReport = { url: '', runs: {}, nothingNew: 0, modelCalls: 0, orders: { sunday: {}, midweek: {} }, midweek: [], queued: {}, folded: 0, traces: { total: 0, broken: 0 }, ms: 0, problems: [] };
   const live = new Set<string>();
   let story = 0;
@@ -121,20 +130,20 @@ export async function runDemo(o: { speed?: number; auto?: boolean; varDir?: stri
   const flushSyncs = () => { if (syncs) print(`${syncDay.padEnd(17)}  sync        x${syncs}`); syncs = 0; };
   const say = (ms: number, text: string) => { flushSyncs(); print(`${ist(ms)}  ${text}`); };
 
-  const clock = new PacedClock(START, o.speed ?? DEFAULT_SPEED, async (next, signal) => {
+  const clock = new PacedClock(START, o.speed ?? PACE_SPEED.fast!, async (next, signal) => {
     let paused = false;
     let told = false;
     for (;;) {
       const killed = alfred.supervisor.db.getControl('kill_all') === 'on';
       const status = sunday && Session.parse(alfred.supervisor.db.getSession(sunday)).status;
-      const waitUser = !auto && next >= PRICE_DROP_MS && (status === 'ready' || status === 'approved');
+      const waitUser = !auto && next >= APPROVE_BY_MS && (status === 'ready' || status === 'approved');
       if (waitUser && !told) { say(next, `waiting for you to approve the Sunday session at ${r.url}`); told = true; }
       if (!killed && !waitUser && !live.size && !story && !alfred.escalations.pending) break;
       paused ||= killed || waitUser;
       await sleep(POLL_MS, signal);
     }
-    for (const [at, price] of [[PRICE_DROP_MS, DEAL.dropped], [PRICE_BACK_MS, DEAL.price]] as const) {
-      if (next - 60_000 < at && next >= at) { deals.setPrice(DEAL.productId, price); say(at, `story     DealsMart ${DEAL.productId} whey now ₹${price}`); }
+    for (const [at, price] of moves) {
+      if (deal && next - 60_000 < at && next >= at) { deals.setPrice(deal.productId, price); say(at, `story     DealsMart ${deal.productId} now ₹${price}`); }
     }
     if (next >= NEXT_SUNDAY_MS + 2 * HOUR_MS) finish();
     return paused;
@@ -147,7 +156,8 @@ export async function runDemo(o: { speed?: number; auto?: boolean; varDir?: stri
       const placed = s.results.filter((x) => x.status === 'submitted');
       for (const x of placed) bump(r.orders[kind], x.storeId);
       if (kind === 'midweek') r.midweek.push({ sessionId: id, productIds: s.carts.flatMap((c) => c.lines.map((l) => l.productId)), ordered: placed.length > 0 });
-      say(at, `approved  ${kind} ${id}: ${s.status}, ${placed.map((x) => `${x.storeId} ${x.orderId}`).join(', ') || 'no order'}`);
+      const left = cfg.capPerWeek - alfred.supervisor.db.spendSince(new Date(Date.now() - SPEND_WINDOW_MS).toISOString());
+      say(at, `approved  ${kind} ${id}: ${s.status}, ${placed.map((x) => `${x.storeId} ${x.orderId}`).join(', ') || 'no order'}; ₹${left} left this week`);
     } catch (e) {
       r.problems.push(`approving ${id} failed: ${asToolError(e).message}`);
       say(at, `approve   ${id} failed: ${asToolError(e).message}`);
@@ -176,7 +186,7 @@ export async function runDemo(o: { speed?: number; auto?: boolean; varDir?: stri
       return;
     }
     say(at, `${job.padEnd(12)}${String(d.ms).padStart(6)} ms  model ${d.usedModel ? 'yes' : 'no '}  ${String(d.outcome)}${e.runId && handled.has(e.runId) ? `: ${handled.get(e.runId)!.join(', ')}` : ''}`);
-    if (job === 'weekly' && at < PRICE_DROP_MS && sunday && auto) approveStory(sunday, 'sunday', at);
+    if (job === 'weekly' && at < APPROVE_BY_MS && sunday && auto) approveStory(sunday, 'sunday', at);
     if (job === 'weekly' && at >= NEXT_SUNDAY_MS) finish();
   };
 
@@ -189,7 +199,7 @@ export async function runDemo(o: { speed?: number; auto?: boolean; varDir?: stri
   }
   alfred.supervisor.bus.on('event', onEvent);
   r.url = `http://127.0.0.1:${alfred.port}`;
-  print(`Alfred demo: one simulated week from Sun 29 Nov 09:00 IST. Dashboard: ${r.url}`);
+  print(`Alfred demo: ${persona.title}. One simulated week from Sun 29 Nov 09:00 IST. Dashboard: ${r.url}`);
   const stop = new Promise<void>((resolve) => o.signal?.addEventListener('abort', () => resolve(), { once: true }));
   await Promise.race([finished, stop]);
   flushSyncs();
@@ -202,25 +212,26 @@ export async function runDemo(o: { speed?: number; auto?: boolean; varDir?: stri
   const traces = listTraces(cfg.tracesDir);
   r.traces = { total: traces.length, broken: traces.filter((t) => !verifyTrace(t).ok).length };
   r.ms = Date.now() - started;
-  const deal = r.midweek.filter((m) => m.productIds.includes(DEAL.productId));
-  for (const store of alfred.supervisor.stores) if (r.orders.sunday[store.id] !== 1) r.problems.push(`expected one first-Sunday order at ${store.id}, got ${r.orders.sunday[store.id] ?? 0}`);
-  if (deal.length !== 1 || !deal[0]!.ordered) r.problems.push(`expected one ordered mid-week session for ${DEAL.productId}, got ${deal.length}`);
+  for (const id of persona.sundayStores ?? alfred.supervisor.stores.map((s) => s.id)) if (r.orders.sunday[id] !== 1) r.problems.push(`expected one first-Sunday order at ${id}, got ${r.orders.sunday[id] ?? 0}`);
+  const bought = deal?.midweek ? r.midweek.filter((m) => m.productIds.includes(deal.productId)) : [];
+  if (deal?.midweek && (bought.length !== 1 || !bought[0]!.ordered)) r.problems.push(`expected one ordered mid-week session for ${deal.productId}, got ${bought.length}`);
   if (!r.queued.calendar_changed || !r.folded || queuedLeft.includes('calendar_changed')) r.problems.push('the calendar change was not queued and folded into the next Sunday');
   if (r.traces.broken || !r.traces.total) r.problems.push(`${r.traces.broken} of ${r.traces.total} traces failed to verify`);
   return r;
 }
 
-/** alfred demo [--speed N] [--no-auto] */
+/** alfred demo [--persona NAME] [--pace slow|fast] [--speed N] [--no-auto] */
 export async function demo(args: string[]): Promise<number> {
-  const { values } = parseArgs({ args, options: { speed: { type: 'string' }, 'no-auto': { type: 'boolean' } } });
-  const speed = values.speed === undefined ? undefined : Number(values.speed);
-  if (speed !== undefined && !(speed > 0)) { console.error('--speed must be a positive number'); return 2; }
+  const { values } = parseArgs({ args, options: { persona: { type: 'string' }, pace: { type: 'string' }, speed: { type: 'string' }, 'no-auto': { type: 'boolean' } } });
+  if (values.pace !== undefined && !Object.hasOwn(PACE_SPEED, values.pace)) { console.error('--pace must be slow or fast'); return 2; }
+  const speed = values.speed === undefined ? PACE_SPEED[values.pace ?? 'fast']! : Number(values.speed);
+  if (!(speed > 0)) { console.error('--speed must be a positive number'); return 2; }
   const ctrl = new AbortController();
   // Held for the whole run, so Ctrl-C (and the supervisor's own re-raise) shuts down instead of exiting.
   const onSigint = () => ctrl.abort();
   process.on('SIGINT', onSigint);
   try {
-    const r = await runDemo({ speed, auto: !values['no-auto'], print: (line) => console.log(line), signal: ctrl.signal });
+    const r = await runDemo({ speed, auto: !values['no-auto'], persona: values.persona, print: (line) => console.log(line), signal: ctrl.signal });
     const list = (m: Record<string, number>) => Object.entries(m).map(([k, v]) => `${k} ${v}`).join(', ') || 'none';
     console.log('\nSummary');
     console.log(`  runs        ${list(r.runs)}`);

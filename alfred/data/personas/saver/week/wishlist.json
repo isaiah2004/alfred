@@ -1,0 +1,5 @@
+[
+  { "id": "whey", "query": "whey protein", "targetPrice": 2399, "storeId": "dealsmart" },
+  { "id": "gps_watch", "query": "gps running watch", "targetPrice": 15000, "storeId": "dealsmart" },
+  { "id": "shoes", "query": "running shoes", "targetPrice": 7000, "storeId": "dealsmart" }
+]
