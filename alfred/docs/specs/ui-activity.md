@@ -21,7 +21,17 @@ Goal: `/m#activity` shows the trace the way a customer reads it, as the checklis
 - `said_once`: a sentence said again, such as the half-hourly price check, is kept once, at its latest place.
 - `searches_summed`: a run's price searches become one line, "I checked prices for N wishlist items at Store", placed before what they found.
 - `asks_while_open`: "I'm waiting for your pick on X" appears only while the week waits for approval and the pick has nothing chosen.
-- `timeline_fills_gaps`: timeline runs are fetched once at start and then at most once a minute. Only runs older than the oldest held event are summed up, and quiet syncs are skipped.
+- `safety_plain`: safety events each get their own plain line.
+  - A `trace.policy` with verdict `deny` says "I stopped a step that broke your safety rules". When it carries a tripwire kind, it uses that kind's line instead.
+  - A verdict of `needs_approval` says "I held a step back until you approve it".
+  - An `injection_quarantine` denial, an `injection` tripwire, or any step whose title or rule names injection says "I left a product out: its listing had a hidden instruction."
+  - A store reply that was refused or aborted is not told again as a store that didn't answer.
+  - `request_refused` says "I refused a request that broke a rule".
+  - `kill_requested` says only "You turned Alfred off". Each run that `run_finished` reports as killed says it stopped.
+  - `kill_failed` says "Turning Alfred off didn't fully go through".
+- `runs_finish`: a `run_finished` event is told through `runSentence` when the run failed or was killed, or when the run said nothing else.
+- `missing_is_quiet`: missing `data`, amounts or names never print "undefined". A row is left out, or it reads "store" or "something". Lookups use `Object.hasOwn`.
+- `timeline_fills_gaps`: timeline runs are fetched once at start, then at most once a minute. After a failure the wait doubles, up to 16 minutes. Only runs older than the oldest held event are summed up, and quiet syncs are skipped.
 - `toggle_without_redraw`: "+N earlier" toggles a class and remembers the choice in `ctx.open`.
 
 ## Owned files
@@ -39,6 +49,9 @@ Goal: `/m#activity` shows the trace the way a customer reads it, as the checklis
 - that repeats are kept once;
 - the in-progress step;
 - the timeline summary;
+- the safety lines, including injection;
+- `run_finished`;
+- unknown types, missing data and an empty list;
 - names, days and open picks.
 
 ## Out of scope
