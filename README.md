@@ -17,7 +17,7 @@ npm run doctor                   # setup check
 npm run demo                     # one simulated week, a few minutes
 npm run alfred -- run weekly     # build a session now from the sample data
 npm start                        # judge portal at http://127.0.0.1:4317, Ctrl-C stops
-                                 # /m is the phone view (main experience), /d the desktop monitor
+                                 # /m is the phone view (main experience), /d the same app on a desktop
 ```
 
 - Optional: `cp .env.example .env` lowers the spend caps from ₹5000/₹12000 to ₹4000/₹9000. One provider key there (Anthropic, OpenAI, Google, or OpenRouter for one key across many models) lets a model make [two kinds of choice](alfred/AGENT.md#the-model).
@@ -124,7 +124,7 @@ Options: --live (real stores; off by default)
 
 - Job and checkout tool calls pass a policy engine in code: spend caps, a supervisor lease and an approval token for checkout.
 - A token works once, for one store cart at one hash and total.
-- The on/off switch in the middle of the phone's bottom bar is the kill switch. Turning Alfred off calls the existing kill: it stops runs mid-way, cancels pending calls, revokes approval tokens and pauses the scheduler. Turning him on calls the existing resume. `alfred kill` does the same from the CLI. A killed run stays killed.
+- The on/off switch in the middle of the phone's bottom bar, and on desktop in the header, is the kill switch. Turning Alfred off calls the existing kill: it stops runs mid-way, cancels pending calls, revokes approval tokens and pauses the scheduler. Turning him on calls the existing resume. `alfred kill` does the same from the CLI. A killed run stays killed.
 - Workers get no store or model keys in their environment.
 - A model, if configured, only picks among choices the rules offer.
 - Every run writes a hash-chained trace; `npm run verify` checks it.
