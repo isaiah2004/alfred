@@ -1,7 +1,6 @@
 // Small building blocks for the phone pages. Server text only ever becomes text nodes.
 import { el } from './api.js';
 import { day, money, plural, storeName, words } from './format.js';
-import { resultFor } from './mobile-model.js';
 import { div, icon, span } from './kit.js';
 
 export { div, icon, span };
@@ -51,13 +50,3 @@ export function decided(s) {
 }
 
 export const BADGES = { submitted: ['ok', 'Ordered'], handed_off: ['pick', 'Ready to pay'], failed: ['bad', 'Failed'], needs_reapproval: ['warn', 'Approve again'], pending: ['', 'Pending'] };
-
-/** One row per store: what is in the cart and, after approval, what happened to it. */
-export const storeRows = (s) => s.carts.filter((c) => c.lines.length || resultFor(s, c.storeId)).map((c) => {
-  const r = resultFor(s, c.storeId);
-  const [tone, label] = r ? (Object.hasOwn(BADGES, r.status) ? BADGES[r.status] : ['', topic(r.status)]) : ['', 'In cart'];
-  return div('card row', thumb(c.storeId),
-    div('grow', el('strong', {}, `${storeName(c.storeId)} · ${plural(c.lines.length, 'item')}`),
-      el('small', {}, r?.orderId ? `Order ${r.orderId}` : r?.detail ? tidy(words(r.detail)) : c.lines.map((l) => l.name).join(', '))),
-    div('end', el('b', { className: 'price num' }, money(c.total)), chip(tone, label)));
-});

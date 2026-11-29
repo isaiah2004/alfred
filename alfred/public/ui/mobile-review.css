@@ -1,0 +1,62 @@
+/* Session review and mid-week top-ups in the chat style. Loaded after mobile.css, so it wins over its interim session styles. */
+.head { gap: 14px; margin: 0 -18px; padding: 2px 18px 14px; border-bottom: 1px solid var(--line); }
+.head h2 { font-size: 20px; line-height: 24px; }
+.back { width: 44px; height: 44px; border-radius: var(--r-md); color: var(--ink); }
+.back .icon { width: 20px; height: 20px; }
+.head + .bubble { margin-top: 18px; }
+
+/* Alfred talking: a white bubble, its corner tucked toward him. */
+.bubble { max-width: 88%; padding: 14px 16px; border-radius: 20px 20px 20px 8px; }
+.bubble strong { display: block; font: 700 17px/22px var(--f-head); letter-spacing: -0.2px; }
+.bubble p, .said { margin-top: 6px; font-size: 15px; line-height: 22px; color: var(--ink2); }
+#app > .did { margin-top: 12px; }
+.fold .did { margin-top: 0; }
+
+/* A pick: the topic as an eyebrow, then the options. */
+.review-eyebrow { margin: 0 4px; }
+.choice { gap: 10px; margin-top: 16px; }
+.section + .choice { margin-top: 0; }
+.why .sub { display: block; margin: 4px 4px 0; }
+.option { border-radius: var(--r-xl); }
+.option[aria-pressed='true'] { border: 1.5px solid var(--green); box-shadow: 0 8px 18px rgb(17 156 112 / 12%); }
+.option > .top { gap: 14px; padding: 16px; }
+.cover { width: 64px; height: 84px; border-radius: 12px; }
+.info > .chip.pick:first-child { background: var(--navy); color: #fff; }
+.title { margin-top: 6px; font-size: 16.5px; line-height: 21px; letter-spacing: -0.2px; }
+.option > .verdict { padding: 12px 16px 14px; }
+.verdict b { font: 700 17px/22px var(--f-head); }
+.option:not(:disabled):active { transform: translateY(2px); }
+
+/* Store carts: tidy lines, the store total under a hairline. */
+.cart, .mid { padding: 16px; }
+.cart-head { display: flex; align-items: center; gap: 12px; }
+.cart-head strong { display: block; font: 700 16px/20px var(--f-head); }
+.cart-head .sub { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cart-head .thumb { width: 44px; height: 44px; border-radius: 13px; font-size: 16px; }
+.lines { margin: 12px 0 0; padding: 0; list-style: none; }
+.lines li { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; font-size: 14px; line-height: 19px; color: var(--ink2); }
+.lines li + li { border-top: 1px dashed var(--line); }
+.lines .qty { flex: none; min-width: 24px; font-weight: 600; color: var(--muted); }
+.lines .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lines .num:last-child { flex: none; font-weight: 600; color: var(--ink); }
+.cart-total { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.cart-total b { font: 700 16px/20px var(--f-head); }
+.cart > .sub { margin-top: 8px; }
+
+/* The total, with the share of this week's money it uses. */
+.total { padding: 16px; }
+.total-top { display: flex; align-items: center; gap: 14px; }
+.total .figure { margin: 2px 0 4px; }
+.total .ring { width: 76px; height: 76px; }
+.total .ring .track { stroke: var(--track); }
+.total .ring b { color: var(--ink); font-size: 17px; }
+.total .ring small { color: var(--muted); }
+.left-out { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+
+/* Approve all: the raised green button, full width, kept in reach. */
+.cta .raise { width: 100%; }
+.mid > .said { margin-top: 12px; }
+.mid > .raise { width: 100%; margin-top: 14px; }
+.mid .fold { margin-top: 4px; }
+.fold > .stack > .choice:first-child { margin-top: 4px; }
+@media (prefers-color-scheme: dark) { .cart-head .thumb.navy, .cover.navy { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 10%); } }
