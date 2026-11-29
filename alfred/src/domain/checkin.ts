@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { wishNeedId } from './deals.ts';
 import { nextRun } from './schedule.ts';
-import type { Need, WeekInputs } from './schemas.ts';
+import type { CalendarEvent, Need, WeekInputs } from './schemas.ts';
 import { CalendarChanged, DealHit, RunsOut, type Signal } from './signals.ts';
 
 const DAY_MS = 86_400_000;
@@ -65,4 +65,9 @@ export function foldSignals(inputs: WeekInputs, signals: Signal[]): { inputs: We
   const removed = new Set(signals.flatMap((s) => (s.kind === 'calendar_changed' ? CalendarChanged.safeParse(s.data).data?.removed ?? [] : [])));
   const needs = signals.flatMap((s) => (s.kind === 'deal_hit' ? signalNeed(s)?.need ?? [] : []));
   return { inputs: { ...inputs, calendar: inputs.calendar.filter((e) => !removed.has(e.id)) }, needs };
+}
+
+/** Rule away_no_midweek: the trip that covers the IST date `date`, if any; nothing is ordered mid-week during it. */
+export function awayOn(events: CalendarEvent[], date: string): CalendarEvent | undefined {
+  return events.find((e) => e.kind === 'away' && e.start <= date && date <= e.end);
 }

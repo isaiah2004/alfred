@@ -3,14 +3,17 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { WEEK_PARSERS, loadWeekInputs } from '../src/agent/inputs.ts';
+import { WEEK_PARSERS, loadCalendar, loadWeekInputs } from '../src/agent/inputs.ts';
 import { checkinJob } from '../src/agent/jobs/checkin.ts';
 import { dealWatch } from '../src/agent/jobs/dealwatch.ts';
 import { weeklyJob, type WeeklyRt } from '../src/agent/jobs/weekly.ts';
 import { layerPersona, personaCaps, personaNames, type Persona } from '../src/agent/persona.ts';
 import { HARD_CAP_PER_ORDER_INR, HARD_CAP_PER_WEEK_INR, ROOT } from '../src/config.ts';
-import type { Session, WishItem } from '../src/domain/schemas.ts';
-import { dealHit, type Signal } from '../src/domain/signals.ts';
+import { parseIcs } from '../src/domain/calendar.ts';
+import { allowedActions, awayOn } from '../src/domain/checkin.ts';
+import type { FitnessDay, Session, WishItem } from '../src/domain/schemas.ts';
+import { dealHit, workloadSpikes, type Signal } from '../src/domain/signals.ts';
+import { carbLoadNeeds } from '../src/domain/race.ts';
 import { WEEK_STAGES } from '../src/domain/week.ts';
 import { loadCatalog as dealsCatalog } from '../src/stores/dealsmart/catalog.ts';
 import { DealsMartState } from '../src/stores/dealsmart/state.ts';
@@ -63,7 +66,7 @@ async function sunday(t: TestContext, name: string) {
 const rules = (s: Session, rule: string) => s.adjustments.filter((a) => a.rule === rule);
 
 test('a persona is chosen by name, and an unknown name or a raised cap is refused', () => {
-  for (const name of ['default', 'host', 'saver']) assert.ok(personaNames(DATA).includes(name), name);
+  for (const name of ['default', 'host', 'runner', 'saver', 'traveller']) assert.ok(personaNames(DATA).includes(name), name);
   assert.throws(() => layerPersona(DATA, '../week', join(tmpdir(), 'alfred-test-never')), /unknown persona/);
   const greedy: Persona = { title: 'x', capPerOrder: 1e9, capPerWeek: 100 };
   assert.deepEqual(personaCaps(greedy, { capPerOrder: 5000, capPerWeek: 12000 }), { capPerOrder: 5000, capPerWeek: 100 });
@@ -116,4 +119,59 @@ test('saver persona trims the wishlist under a tight cap, then the Wednesday dea
   assert.deepEqual(marks, ['midweek']);
   assert.equal(saved[0]!.carts[0]!.total, deal.dropped);
   assert.ok(w.steps.some((s) => s.title === 'midweek_ready'));
+});
+
+test('runner persona carb-loads for Sunday\'s half marathon, raises protein on its training load and sees the foam roller deal', async (t) => {
+  const w = await sunday(t, 'runner');
+  assert.deepEqual(rules(w.session, 'race_carb_load').map((a) => [a.needId, a.after]), [['need_race_pasta_penne', 500], ['need_race_dates', 200]]);
+  assert.ok(w.session.carts.some((c) => c.lines.some((l) => l.needId === 'need_race_pasta_penne')));
+  const protein = rules(w.session, 'training_load_protein')[0]!;
+  assert.deepEqual([protein.before, protein.after], [100, 120]);
+  // The fitness sync sees Sunday's 140-minute long run as a training-load spike.
+  const feed = (JSON.parse(readFileSync(join(w.dataDir, 'feed', 'fitness.json'), 'utf8')) as FitnessDay[]).filter((d) => d.date <= '2026-11-29');
+  assert.deepEqual(workloadSpikes(feed).map((f) => f.key), ['workload_spike:2026-11-29']);
+  // Sunday the roller is above target; Tuesday the story drops it to ₹999, under the ₹1,099 target.
+  assert.equal(w.session.decisions.find((d) => d.needId === 'need_wish_foam_roller')!.chosenId, undefined);
+  const deal = w.persona.deal!;
+  w.deals.setPrice(deal.productId, deal.dropped);
+  const { hits } = await dealWatch(w.rt, w.wishlist);
+  assert.deepEqual(hits.map((h) => [h.productId, h.price, h.targetMet]), [['D2003', 999, true]]);
+});
+
+test('traveller persona buys perishables only for the days at home and orders nothing while in Goa', async (t) => {
+  const w = await sunday(t, 'traveller');
+  const paused = rules(w.session, 'away_pause_perishables');
+  assert.ok(paused.length >= 3);
+  assert.ok(paused.every((a) => a.after === Math.ceil((a.before! * 3) / 7)), 'four of seven days away: Wednesday to Saturday');
+  const events = loadCalendar(w.dataDir, parseIcs, SUNDAY).events;
+  assert.equal(awayOn(events, '2026-12-01'), undefined);
+  assert.equal(awayOn(events, '2026-12-02')?.title, 'Goa trip');
+  assert.equal(awayOn(events, '2026-12-05')?.title, 'Goa trip');
+  assert.equal(awayOn(events, '2026-12-06'), undefined);
+
+  // Wednesday: the whey deal ends tonight, which alone would allow a mid-week order, but nobody is home.
+  const wednesday = '2026-12-02T02:30:00.000Z';
+  const deal = w.persona.deal!;
+  w.deals.setPrice(deal.productId, deal.dropped);
+  const endsAt = w.deals.search({ query: 'whey protein' }).products.find((p) => p.productId === deal.productId)!.endsAt;
+  const finding = dealHit({ productId: deal.productId, storeId: 'dealsmart', price: deal.dropped, endsAt, wishId: 'whey', query: 'whey protein' }, wednesday);
+  const signal = { ...finding, id: 'sig_whey', at: wednesday, source: 'deals.watch' } as Signal;
+  assert.ok(allowedActions(signal, wednesday).includes('midweek'));
+  const saved: Session[] = [];
+  const marks: string[] = [];
+  await checkinJob({ now: wednesday, away: 'Goa trip', signals: { unhandled: () => [signal], queued: () => [], mark: (_id, by) => { marks.push(by); } },
+    sink: { save: (s) => { saved.push(s); } }, caps: w.caps, memory: {} })(w.rt);
+  assert.deepEqual(marks, ['noted']);
+  assert.equal(saved.length, 0);
+  assert.equal(w.steps.find((s) => s.title === 'away_no_midweek')?.data?.rule, 'away_no_midweek');
+});
+
+test('carb loading needs a half marathon or longer inside the planned week', () => {
+  const week = { weekStart: '2026-11-30', fitness: [], pantry: [], wishlist: [], people: [],
+    diet: { kcalPerDay: 2000, proteinGPerDay: 80, diet: 'vegetarian' as const, allergens: [], avoid: [], householdSize: 1, weeklyBudget: 0 } };
+  const race = (title: string, start: string) => ({ ...week, calendar: [{ id: 'r', title, start, end: start, kind: 'other' as const }] });
+  assert.equal(carbLoadNeeds(race('Half Marathon', '2026-12-06')).needs.length, 2);
+  assert.deepEqual(carbLoadNeeds(race('Half Marathon', '2026-12-07')), { needs: [], adjustments: [] });
+  assert.deepEqual(carbLoadNeeds(race('Parkrun 5K', '2026-12-05')), { needs: [], adjustments: [] });
+  assert.deepEqual(carbLoadNeeds({ ...week, calendar: [] }), { needs: [], adjustments: [] });
 });

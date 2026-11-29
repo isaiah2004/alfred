@@ -31,6 +31,8 @@ export interface CheckinDeps {
   maxToolCalls?: number;
   /** Real elapsed time for the deadline; defaults to Date.now. */
   clock?: () => number;
+  /** The trip the user is on now, if any (rule away_no_midweek). */
+  away?: string;
 }
 
 const DEADLINE_MS = 120_000;
@@ -66,7 +68,11 @@ export function checkinJob(deps: CheckinDeps) {
     };
 
     const pick = async (signal: Signal): Promise<{ action: CheckinAction; by: 'model' | 'rules' }> => {
-      const allowed = allowedActions(signal, deps.now);
+      // Nobody is home to take a delivery, so a trip takes a mid-week order off the table.
+      const allowed = allowedActions(signal, deps.now).filter((a) => deps.away === undefined || a !== 'midweek');
+      if (deps.away !== undefined && allowed.length < allowedActions(signal, deps.now).length) {
+        rt.step('away_no_midweek', { signalId: signal.id, rule: 'away_no_midweek', reason: `You are away (${deps.away}), so nothing is ordered until you are back.` });
+      }
       const fallback = { action: fallbackAction(signal, allowed), by: 'rules' as const };
       const choose = deps.choose;
       if (!choose) return fallback;

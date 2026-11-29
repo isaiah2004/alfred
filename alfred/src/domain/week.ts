@@ -7,6 +7,7 @@ import { fitnessTargets } from './fitness.ts';
 import { giftNeeds } from './gifting.ts';
 import { isPerishable, type Ingredient } from './nutrition.ts';
 import { pantryNeeds } from './pantry.ts';
+import { carbLoadNeeds } from './race.ts';
 import type { Adjustment, CalendarEvent, DietGoals, FitnessDay, Need, PantryItem, WeekInputs } from './schemas.ts';
 
 type Adjusted = { needs: Need[]; adjustments: Adjustment[] };
@@ -27,6 +28,7 @@ export const WEEK_STAGES: Stages<Ingredient> = {
   extraNeeds: [
     (w) => ({ needs: wishlistNeeds(w.wishlist), adjustments: [] }),
     (w) => giftNeeds(w.people, upcomingOccasions(w.calendar, w.weekStart)),
+    carbLoadNeeds,
   ],
 };
 

@@ -3,12 +3,13 @@
 import { z } from 'zod';
 import type { Db } from '../core/db.ts';
 import { ToolError } from '../core/errors.ts';
-import type { SignalStore } from '../domain/checkin.ts';
+import { parseIcs } from '../domain/calendar.ts';
+import { awayOn, type SignalStore } from '../domain/checkin.ts';
 import { weekStartAfter } from '../domain/schedule.ts';
 import { Session, WishItem } from '../domain/schemas.ts';
-import { Signal } from '../domain/signals.ts';
+import { Signal, istDate } from '../domain/signals.ts';
 import { WEEK_STAGES } from '../domain/week.ts';
-import { WEEK_PARSERS, loadWeekInputs } from './inputs.ts';
+import { WEEK_PARSERS, loadCalendar, loadWeekInputs } from './inputs.ts';
 import { RecoveryAction, makeRecover } from './planner.ts';
 import { cartchurn } from './jobs/cartchurn.ts';
 import { checkinJob } from './jobs/checkin.ts';
@@ -59,8 +60,15 @@ async function checkin(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
   const signalsIn = signals.unhandled().length;
   const model = modelOf(rt);
   const ask = model.ask;
+  const now = runNow(rt);
+  let away: string | undefined;
+  try {
+    away = awayOn(loadCalendar(env.dataDir, parseIcs, now).events, istDate(now))?.title;
+  } catch {
+    away = 'calendar unreadable'; // fails closed: an unknown week never allows a mid-week order
+  }
   // The job's own budget stops it cleanly, with a trace step, before the runtime's hard stop.
-  const result = await checkinJob({ now: runNow(rt), signals, sink: sessions(env), caps: env.caps, memory: {},
+  const result = await checkinJob({ now, away, signals, sink: sessions(env), caps: env.caps, memory: {},
     choose: ask && (async (v) => (await ask('checkin', v, v.allowed)).choice),
     deadlineMs: rt.budget?.deadlineMs, maxToolCalls: rt.budget?.toolCalls })(rt);
   return { ...result, signalsIn, usedModel: model.used, ...(signalsIn ? {} : { outcome: 'nothing_new' as const }) };
