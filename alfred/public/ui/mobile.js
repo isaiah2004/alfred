@@ -8,7 +8,7 @@ import { navBar } from './mobile-nav.js';
 import { pantryView } from './mobile-pantry.js';
 import { sessionView } from './mobile-session.js';
 import { radarView } from './mobile-radar.js';
-import { weekView } from './mobile-tabs.js';
+import { weekView } from './mobile-week.js';
 import { youView } from './mobile-you.js';
 import { todayView } from './mobile-today.js';
 
