@@ -47,7 +47,7 @@ async function load() {
     const running = status.runs.filter((r) => r.state === 'running').map((r) => r.id);
     const sim = status.clock?.simulated ? status.clock.now : null;
     // One budget for every page, read at one moment: what is left, and what waits for your approval on top of it.
-    const budget = status.capPerWeek === null ? null
+    const budget = typeof status.capPerWeek !== 'number' ? null
       : { cap: status.capPerWeek, spent: status.weekSpend, perOrder: status.capPerOrder, left: Math.max(0, status.capPerWeek - status.weekSpend) };
     const pending = [sessions.week, ...(sessions.midweek ?? [])].filter(Boolean).map(standing).filter((n) => n.open);
     const waiting = pending.flatMap((n) => n.left).reduce((t, c) => t + c.total, 0);

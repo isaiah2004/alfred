@@ -11,7 +11,7 @@ small { display: block; }
 .alert { margin-bottom: 12px; background: var(--bad-soft); color: var(--bad); overflow-wrap: anywhere; }
 .navy { --sheen: 6%; background: var(--g-navy); }
 .green { --sheen: 22%; background: var(--g-green); }
-/* Light mode: a faint lavender wash at the top of the page (all of /d), so the white cards lift off it. */
+/* Light mode: a faint lavender wash at the top of the page (phone and desktop), so the white cards lift off it. */
 @media (prefers-color-scheme: light) { body { background: radial-gradient(120% 560px at 50% 0, #F3ECFC, transparent) no-repeat, var(--paper); } }
 
 /* Today */

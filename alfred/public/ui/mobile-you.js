@@ -17,7 +17,7 @@ const cache = { status: null, goals: null, failed: false, timer: null };
 export const top = (name, variant, title, sub, aside) => div('you-top', tile(name, variant), div('grow', el('h3', {}, title), span('sub', sub)), aside);
 
 /** The budget from the page's shared state (app-state.js), so it matches Home and the desktop glance at the same moment. */
-function budgets({ budget: b, waiting }) {
+function budgets({ budget: b, waiting: toApprove }) {
   if (!b) return div('card you-card', top('wallet', 'green', 'Budgets', 'No weekly budget is set'));
   const used = b.cap > 0 ? Math.min(1, b.spent / b.cap) : 1;
   const bar = div('bar', el('span', { style: `width:${Math.round(used * 100)}%` }));
@@ -28,7 +28,7 @@ function budgets({ budget: b, waiting }) {
     top('wallet', 'green', 'Budgets', 'What I may spend for you', pill(b.left > 0 ? 'ok' : 'warn', b.left > 0 ? 'On track' : 'Used up')),
     el('p', { className: 'figure num' }, money(b.left), span('', ' left this week')),
     bar, span('sub', `${money(b.spent)} spent of ${money(b.cap)} in the last 7 days`),
-    waiting > 0 && div('you-line', icon('clock'), span('grow', 'Waiting for your approval'), el('b', { className: 'num' }, money(waiting))),
+    toApprove > 0 && div('you-line', icon('clock'), span('grow', 'Waiting for your approval'), el('b', { className: 'num' }, money(toApprove))),
     b.perOrder !== null && div('you-line', icon('shield'), span('grow', 'Each order'), el('b', { className: 'num' }, `up to ${money(b.perOrder)}`)));
 }
 
