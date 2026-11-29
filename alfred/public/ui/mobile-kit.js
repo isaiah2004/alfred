@@ -40,11 +40,22 @@ export const tidy = (text) => text.replace(/\b\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]
 export const topic = (id) => words(id).replace(/^./, (c) => c.toUpperCase());
 export const sum = (carts) => carts.reduce((total, c) => total + c.total, 0);
 
+/**
+ * A rule decision in plain words: what was picked or, when nothing was, why not. Never a bare "skipped".
+ * "Foam roller: not bought, waiting for the price to drop to ₹1,399."
+ */
+export function rulePick(d) {
+  const picked = d.options.find((o) => o.id === d.chosenId)?.label;
+  if (picked) return `${topic(d.topic)}: ${picked}`;
+  const target = /above your target (₹[\d,.]+)/.exec(d.reason ?? '')?.[1];
+  const why = target ? `waiting for the price to drop to ${tidy(target)}` : tidy(String(d.reason ?? '').trim()).replace(/\.$/, '');
+  return `${topic(d.topic)}: ${why ? `not bought, ${why}.` : 'not bought this week'}`;
+}
+
 /** Everything settled by code: rule decisions, then the changes made for this week. */
 export function decided(s) {
-  const rules = s.decisions.filter((d) => d.kind === 'rule').map((d) => ({
-    state: 'done', note: tidy(d.reason), title: `${topic(d.topic)}: ${d.options.find((o) => o.id === d.chosenId)?.label ?? 'skipped'}`,
-  }));
+  const rules = s.decisions.filter((d) => d.kind === 'rule')
+    .map((d) => ({ state: 'done', title: rulePick(d), note: d.chosenId ? tidy(d.reason) : '' }));
   const changes = s.adjustments.map((a) => ({ state: 'done', title: topic(a.rule), note: [words(s.needs.find((n) => n.id === a.needId)?.item ?? ''), tidy(a.reason)].filter(Boolean).join(': ') }));
   return [rules.length > 0 && steps('Settled by rule', rules), changes.length > 0 && steps('Changed for your week', changes)];
 }

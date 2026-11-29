@@ -1,7 +1,7 @@
 // Pieces of the review screens in the chat style: a summary bubble, what Alfred did, store carts and the total.
 import { el } from './api.js';
 import { day, money, plural, storeName, words } from './format.js';
-import { BADGES, chip, div, fold, span, sum, thumb, tidy, topic } from './mobile-kit.js';
+import { BADGES, chip, div, fold, rulePick, span, sum, thumb, tidy, topic } from './mobile-kit.js';
 import { checklist, ring } from './kit.js';
 import { resultFor, trims } from './mobile-model.js';
 
@@ -18,8 +18,7 @@ export const eyebrow = (text) => div('eyebrow review-eyebrow', text);
 function did(s) {
   const item = (id) => s.needs.find((n) => n.id === id)?.item;
   const changes = s.adjustments.map((a) => (item(a.needId) ? `${topic(item(a.needId))}: ${say(a.reason)}` : say(a.reason)));
-  const rules = s.decisions.filter((d) => d.kind === 'rule')
-    .map((d) => `${topic(d.topic)}: ${d.options.find((o) => o.id === d.chosenId)?.label ?? 'skipped'}`);
+  const rules = s.decisions.filter((d) => d.kind === 'rule').map(rulePick);
   return [...changes, ...rules].map((text) => ({ text, state: 'done' }));
 }
 

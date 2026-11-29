@@ -1,10 +1,13 @@
 // What the customer pages share: the loaded week, the live trace and every change (picks, approvals, the on/off switch).
 // A page calls `start(draw)` once; `draw` is called whenever there is something new to show.
 import { api, live } from './api.js';
+import { confirmSheet } from './kit.js';
 import { standing } from './mobile-model.js';
 
 const KEPT_EVENTS = 300;
-const OFF_CONFIRM = 'Turn Alfred off? He’ll stop right away and won’t order anything until you turn him back on.';
+export const OFF_SHEET = { title: 'Turn Alfred off?', body: 'He’ll stop right away and won’t order anything until you turn him back on.', yes: 'Turn off', no: 'Keep him on' };
+/** How turning off is confirmed; tests swap in a stub. */
+export const ask = { off: () => confirmSheet(OFF_SHEET) };
 
 export const state = { data: null, upcoming: null, budget: null, waiting: 0, killed: false, busy: false, offline: false, error: '' };
 const open = new Set(); // disclosures left open, kept across redraws
@@ -102,7 +105,17 @@ async function stopOrStart(what, request) {
     switching = false;
   }
 }
-const turnOff = () => !switching && confirm(OFF_CONFIRM) && stopOrStart('Alfred didn’t turn off. Try again', api.kill);
+let asking = false;
+async function turnOff() {
+  if (switching || asking) return; // a second tap while the sheet is up does nothing
+  asking = true;
+  try {
+    if (!(await ask.off())) return;
+  } finally {
+    asking = false;
+  }
+  return stopOrStart('Alfred didn’t turn off. Try again', api.kill);
+}
 const resume = () => stopOrStart('Alfred didn’t turn back on. Try again', api.resume);
 /** The switch: off asks first, on does not. */
 export const toggle = () => (state.killed ? resume() : turnOff());
