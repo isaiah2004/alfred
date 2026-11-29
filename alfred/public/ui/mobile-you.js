@@ -34,10 +34,12 @@ function budgets(s) {
 function aiSpend(s) {
   const runs = Array.isArray(s.runs) ? s.runs : [];
   const total = runs.reduce((t, r) => t + (Number(r?.cost_usd) || 0), 0);
-  // No AI model set up: every run used the free built-in planner, so $0 is the honest answer, said plainly.
-  const offline = runs.length > 0 && runs.every((r) => r?.provider === 'offline');
+  // Runs come newest first. Going by the latest one keeps this right after a model is set up or removed;
+  // with no runs yet there is nothing to explain.
+  const offline = runs[0]?.provider === 'offline';
+  const note = !runs.length ? 'Nothing has run yet' : offline ? 'No AI model was used for the latest run' : 'Across your recent runs';
   return div('card you-card',
-    top('spark', '', 'Spent on AI so far', offline ? 'No AI model is set up' : 'Across your recent runs'),
+    top('spark', '', 'Spent on AI so far', note),
     el('p', { className: 'figure num' }, total > 0 && total < 0.01 ? '< $0.01' : usd(total)),
     offline ? span('sub', 'This run used Alfred’s built-in planner, so there was nothing to pay.')
       : s.costBudgetUsd !== null && span('sub', `Each run stops before it spends more than ${usd(s.costBudgetUsd)} on AI.`));
