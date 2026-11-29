@@ -78,7 +78,7 @@ function finished(s, now, ctx) {
   // Only stores that actually ordered count toward the total, so a failed store never inflates it.
   const placed = s.carts.filter((c) => c.lines.length && ['submitted', 'handed_off'].includes(resultFor(s, c.storeId)?.status));
   return [
-    bubble(now.title, `${plural(placed.length, 'order')} for ${money(sum(placed))}, and you saved ${Math.round(s.minutesSaved)} minutes of shopping.`),
+    bubble(now.title, `${plural(placed.length, 'order')} for ${money(sum(placed))}. That’s about ${Math.round(s.minutesSaved)}\u00a0min of shopping you didn’t have to do.`),
     section('Your orders'), div('stack', ...storeCarts(s)),
     ...whatIDid(s, ctx),
   ];

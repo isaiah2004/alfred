@@ -53,7 +53,7 @@ function draw(focus = document.activeElement?.dataset?.key) {
   if (next === shown) return;
   shown = next;
   if (now !== page) { page = now; $('main').scrollTop = 0; }
-  const ctx = { ...context(), has };
+  const ctx = { ...context(), has, wide: true };
   $('side').replaceChildren(...sidebar(now));
   $('top').replaceChildren(...header());
   $('app').replaceChildren(...[

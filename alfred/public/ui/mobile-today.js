@@ -2,7 +2,7 @@
 import { el } from './api.js';
 import { money, plural, words } from './format.js';
 import { dateTile, div, hero, icon, pill, raised, ring, section, span, stats } from './kit.js';
-import { featureGrid } from './mobile-home.js';
+import { featureGrid, weekGlance } from './mobile-home.js';
 import { sum } from './mobile-kit.js';
 import { standing } from './mobile-model.js';
 import { midweekCards } from './mobile-midweek.js';
@@ -87,6 +87,6 @@ export function todayView(ctx) {
     div('grow', span('sub', now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })),
       el('h1', {}, hour < 12 ? 'Morning' : hour < 17 ? 'Afternoon' : 'Evening')), you);
   // The grid sits right under the hero so all of it shows without scrolling; Coming up peeks below it.
-  // Fresh finds moved to the Deals tile: its badge counts them and Radar lists them.
-  return [top, weekHero(ctx), featureGrid(ctx), ...midweekCards(ctx), ...comingUp(ctx.upcoming?.events)];
+  // Fresh finds moved to the Deals tile: its badge counts them and Radar lists them. The desktop's sidebar is its grid.
+  return [top, weekHero(ctx), ctx.wide ? weekGlance(ctx) : featureGrid(ctx), ...midweekCards(ctx), ...comingUp(ctx.upcoming?.events)];
 }

@@ -1,7 +1,7 @@
 // The home grid: eight feature tiles under the hero, each with a tiny badge from data the phone already loads.
 import { el } from './api.js';
 import { money, plural } from './format.js';
-import { span, tile } from './kit.js';
+import { div, span, tile } from './kit.js';
 import { standing } from './mobile-model.js';
 
 const soonest = (events) => events.reduce((a, e) => (a && a.daysLeft <= e.daysLeft ? a : e), null);
@@ -71,4 +71,16 @@ export function featureGrid(ctx) {
   const grid = el('nav', { className: 'feats' }, ...cells);
   grid.setAttribute('aria-label', 'Everything Alfred looks after');
   return grid;
+}
+
+/** The desktop's Home in place of the grid (its sidebar lists the same screens): budget left, deals found and pantry running low. */
+export function weekGlance(ctx) {
+  const said = badges(ctx);
+  const cell = (route, name, variant, label, none) => {
+    const link = el('a', { href: `#${route}`, className: 'glance-cell' }, tile(name, variant), div('', span('sub', label), el('b', {}, said[route]?.[1] ?? none)));
+    link.dataset.key = `glance ${route}`;
+    return link;
+  };
+  return div('card glance', cell('you', 'wallet', 'green', 'Budget', 'No budget set'), cell('radar', 'tag', '', 'Deals found', 'None yet'),
+    cell('pantry', 'pantry', '', 'Pantry', 'Nothing running low'));
 }
