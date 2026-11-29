@@ -32,9 +32,14 @@ in `scheduler.md` ("Simulated week") happened.
 - `demo_story_checked`: exit 0 only if: an order at each store for the first Sunday, exactly one
   mid-week session for `D2015` with an order, a queued `calendar_changed` folded by the next Sunday,
   and every trace verifies. Otherwise exit 1 with each reason. Ctrl-C stops everything and exits 130.
+- `demo_orders_from_sessions`: orders are counted at the end from the saved sessions (the first
+  `session_ready` and every `midweek_ready`), not from the demo's own approvals, so an approval made in
+  the browser with `--no-auto` counts the same as an automatic one.
+- A weekly run that ends the week counts even if it was killed: turning the kill switch on during the
+  next Sunday's run ends the demo with that week's queued signals unfolded, and the check says so.
 - Output: one line per non-sync run (IST time, job, ms, model yes/no, outcome), syncs as a count per day,
   story events, then the summary: runs per job, `nothing_new` check-ins, model calls, orders per store,
-  mid-week approvals, signals queued and folded, trace verify, total time.
+  mid-week top-ups approved of staged, signals queued and folded, trace verify, total time.
 
 ## Data and one-line changes
 - `data/week/pantry.json`: only rolled oats run out before Sunday (one pack clears Instamart's ₹99 minimum;
