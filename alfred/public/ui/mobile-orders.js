@@ -3,6 +3,7 @@ import { el } from './api.js';
 import { clock, money, plural, storeName } from './format.js';
 import { div, hero, icon, pill, stats } from './kit.js';
 import { thumb } from './mobile-kit.js';
+import { orderStanding, PLACED, promise } from './mobile-model.js';
 import { page } from './mobile-tabs.js';
 
 // The follow-up times come from their own read-only route: fetched at most every 15 s, and after a failure not for a minute.
@@ -23,17 +24,6 @@ const when = (iso) => {
   return Number.isNaN(d.getTime()) ? '' : `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}, ${clock(iso)}`;
 };
 
-/** Where one store's order stands, in words: [tone, label, line]. */
-function standing(r, store, tracking) {
-  if (r.status === 'handed_off') return ['warn', 'Handed off to you to pay', `Your cart is ready in ${store}. Pay there to place it.`];
-  if (r.status === 'needs_reapproval') return ['warn', 'Needs your OK again', 'The cart changed, so I need you to approve it again.'];
-  if (r.detail?.startsWith('unknown_outcome')) return ['warn', 'Check with the store', `I couldn’t tell if ${store} took it, so I won’t pay again.`];
-  if (r.status === 'failed') return ['bad', 'Didn’t go through', `${store} didn’t take this order. Nothing more was sent.`];
-  if (tracking === 'delivered') return ['ok', 'Delivered', `${store} says it’s delivered.`];
-  if (tracking === 'cancelled' || tracking === 'canceled') return ['bad', 'Didn’t go through', `${store} cancelled this order.`];
-  return ['info', 'Placed', tracking ? `Latest from ${store}: ${tracking}.` : 'I’m following it until it’s delivered.'];
-}
-
 /** One row per store result that was sent, newest first. */
 function rows(ctx) {
   const sessions = [ctx.data.week, ...(ctx.data.recentMidweek ?? [])].filter((s) => s && typeof s === 'object');
@@ -41,8 +31,9 @@ function rows(ctx) {
   const all = sessions.flatMap((s) => (s.results ?? []).filter((r) => r && r.status !== 'pending').map((r) => {
     const cart = (s.carts ?? []).find((c) => c.storeId === r.storeId);
     const follow = seen.get(`${s.id}\n${r.storeId}`);
-    const [tone, label, line] = standing(r, storeName(r.storeId), follow?.orderId === r.orderId ? follow?.tracking : undefined);
-    return { s, r, cart, items: cart?.lines?.length ?? 0, tone, label, line, at: typeof follow?.at === 'string' ? follow.at : '' };
+    const mine = follow?.orderId === r.orderId ? follow : undefined;
+    const [tone, label, line] = orderStanding(r, storeName(r.storeId), mine);
+    return { s, r, cart, items: cart?.lines?.length ?? 0, tone, label, line, at: typeof follow?.at === 'string' ? follow.at : '', dueAt: mine?.dueAt, stillOpen: mine?.stillOpen === true };
   }));
   // A row with no time yet was most likely just placed, so it goes first; ties keep the sessions' newest-first order.
   const key = (o) => o.at || '￿';
@@ -60,11 +51,11 @@ function card({ s, r, cart, items, tone, label, line, at }) {
 }
 
 function summary(all) {
-  const placed = all.filter((o) => o.label === 'Placed' || o.label === 'Delivered');
+  const placed = all.filter((o) => PLACED.includes(o.label));
   const delivered = all.filter((o) => o.label === 'Delivered').length;
   const title = placed.length ? `${plural(placed.length, 'order')} placed` : all.some((o) => o.label.startsWith('Handed')) ? 'Your carts are ready to pay' : 'Your orders need a look';
   return hero(div('eyebrow', 'Alfred follows up · Orders'), el('h2', {}, title),
-    el('p', {}, delivered === placed.length && placed.length ? 'Everything I ordered has arrived.' : 'I keep checking each store until your order arrives.'),
+    el('p', {}, placed.length ? promise(placed) : 'I keep checking each store until your order arrives.'),
     stats([['bag', 'Placed', String(placed.length)], ['wallet', 'Spent', money(placed.reduce((t, o) => t + (o.cart?.total ?? 0), 0))], ['check', 'Delivered', `${delivered} of ${placed.length}`]]));
 }
 

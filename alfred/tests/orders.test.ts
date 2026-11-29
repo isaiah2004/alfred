@@ -30,6 +30,20 @@ test('orders list the latest result per store, newest first, with the last statu
   db.close();
 });
 
+test('an order carries the time its store said it is due, and whether the follow-up ended with it on its way', () => {
+  const db = new Db(':memory:');
+  const bus = new Bus(db);
+  const dueAt = '2031-01-09T03:30:00.000Z';
+  placed(bus, 'dealsmart', 'submitted', 'dm_1');
+  placed(bus, 'instamart', 'submitted', 'im_1');
+  bus.publish('trace.step', { seq: 2, title: 'order_status', storeId: 'dealsmart', orderId: 'dm_1', status: 'confirmed', dueAt }, 'run_followup');
+  bus.publish('trace.step', { seq: 3, title: 'followup_poll_limit', storeId: 'dealsmart', orderId: 'dm_1', polls: 25, dueAt }, 'run_followup');
+  bus.publish('trace.step', { seq: 4, title: 'followup_poll_limit', storeId: 'instamart', orderId: 'im_1', polls: 25 }, 'run_followup');
+  const { orders } = orderUpdates(db);
+  assert.deepEqual(orders.map((o) => [o.orderId, o.tracking, o.dueAt, o.stillOpen]), [['im_1', undefined, undefined, true], ['dm_1', 'confirmed', dueAt, true]]);
+  db.close();
+});
+
 test('GET /api/orders is served read-only and a POST to it is refused', async (t) => {
   const db = new Db(':memory:');
   const bus = new Bus(db);

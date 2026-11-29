@@ -6,7 +6,8 @@ import type { Db } from '../core/db.ts';
 const SCAN_EVENTS = 500;
 
 const Placed = z.object({ sessionId: z.string(), storeId: z.string(), status: z.string(), orderId: z.string().optional() });
-const Checked = z.object({ orderId: z.string(), status: z.string() });
+// An order_status check has a status; a followup_poll_limit step ends the follow-up with the order still on its way.
+const Checked = z.object({ title: z.string(), orderId: z.string(), status: z.string().optional(), dueAt: z.string().datetime().optional() });
 
 export interface OrderUpdate {
   sessionId: string;
@@ -18,7 +19,13 @@ export interface OrderUpdate {
   /** The store's latest word on the order, lower case ("packing your order", "delivered"), and when. */
   tracking?: string;
   trackedAt?: string;
+  /** When the store last said the order would arrive, on the week's clock. */
+  dueAt?: string;
+  /** The follow-up ended with the order still on its way: Alfred stopped checking, the store app has it. */
+  stillOpen?: true;
 }
+
+type Tracking = Pick<OrderUpdate, 'dueAt' | 'stillOpen'> & { status?: string; at?: string };
 
 /**
  * The latest result per session and store, newest first, with the last status the follow-up
@@ -28,13 +35,17 @@ export interface OrderUpdate {
 export function orderUpdates(db: Db, shown: (wall: string) => string = (w) => w): { orders: OrderUpdate[] } {
   const rows = db.orderEvents(SCAN_EVENTS);
   const orders = new Map<string, OrderUpdate>();
-  const tracking = new Map<string, { status: string; at: string }>();
+  const tracking = new Map<string, Tracking>();
   for (const row of rows) {
     let data: unknown;
     try { data = JSON.parse(row.data); } catch { continue; }
     if (row.type === 'trace.step') {
       const c = Checked.safeParse(data).data;
-      if (c) tracking.set(c.orderId, { status: c.status, at: shown(row.ts) });
+      if (!c) continue;
+      const t: Tracking = { ...tracking.get(c.orderId), ...(c.dueAt && { dueAt: c.dueAt }) };
+      if (c.title === 'followup_poll_limit') t.stillOpen = true;
+      else if (c.status) Object.assign(t, { status: c.status, at: shown(row.ts) });
+      tracking.set(c.orderId, t);
       continue;
     }
     const p = Placed.safeParse(data).data;
@@ -46,7 +57,8 @@ export function orderUpdates(db: Db, shown: (wall: string) => string = (w) => w)
   return {
     orders: [...orders.values()].reverse().map((o) => {
       const t = o.orderId ? tracking.get(o.orderId) : undefined;
-      return t ? { ...o, tracking: t.status, trackedAt: t.at } : o;
+      if (!t) return o;
+      return { ...o, ...(t.status && { tracking: t.status, trackedAt: t.at }), ...(t.dueAt && { dueAt: t.dueAt }), ...(t.stillOpen && { stillOpen: t.stillOpen }) };
     }),
   };
 }

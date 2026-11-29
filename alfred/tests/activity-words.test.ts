@@ -77,3 +77,10 @@ test('names, days and open picks read like a person wrote them', () => {
     { kind: 'taste', status: 'pending', needId: 'need_pantry_curd', chosenId: 'S1' }, { kind: 'rule', status: 'auto', needId: 'need_wish_whey' }] });
   assert.deepEqual([openPicks(week('ready')), openPicks(week('submitted')), openPicks(undefined)], [['Meera’s gift'], [], []]);
 });
+
+test('a follow-up that ends with an order on its way says so plainly, never as a failure', () => {
+  const ended = (data: object) => activitySteps([step('followup_poll_limit', { storeId: 'dealsmart', orderId: 'dm_1', polls: 25, ...data })]);
+  assert.deepEqual(ended({ dueAt: '2031-01-09T12:00:00.000Z' }), [{ text: 'I’ll keep an eye on your DealsMart order; it’s due by Thu.', state: 'done' }]);
+  assert.deepEqual(ended({}), [{ text: 'I’ll keep an eye on your DealsMart order until it arrives.', state: 'done' }]);
+  assert.deepEqual(ended({ dueAt: 'not a time' }), [{ text: 'I’ll keep an eye on your DealsMart order until it arrives.', state: 'done' }]);
+});
