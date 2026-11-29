@@ -39,7 +39,7 @@ Why this bar: the bar holds the places you come back to on every visit, and the 
 - **Week**: trips, guests, birthdays, workouts, and how each changed the cart. A navy summary (plans, gift budget, items changed and kept), a month grid with plan days marked (a second month when plans run into it), then one card per plan with its effect in plain sentences, taken from the Sunday session's needs, adjustments and decisions (`week_effects`). Workouts come from the session's fitness adjustments. Races are left out: no data source has them yet.
 - **You**: "₹X left this week" (`capPerWeek − weekSpend`) with a bar, the per-order cap, "Spent on AI so far" (the runs' `cost_usd` against the per-run `costBudgetUsd`; with no model set up it says "$0" and that the run used Alfred's built-in planner, and under a cent it shows "< $0.01"), taste rules in plain words (from the diet goals and how Alfred chooses), and "Details for nerds".
 - **Diet** (`#diet`, the home tile "Meals & diet"): daily calories and protein, household, grocery budget, what Alfred leaves out, and how workouts and sleep change the week. The data has no meal plan yet.
-- **Session review** and **mid-week approvals**, ending in the raised green "Approve all · ₹X". **What Alfred did**: the checklist, under the kicker "Your week so far" ("Just you" belongs to You only). **Details for nerds**: a small link to the full trace.
+- **Session review** and **mid-week approvals**, ending in the raised green "Approve all · ₹X". **What Alfred did**: the checklist, under the kicker "Your week so far" ("Just you" belongs to You only). A rule decision with nothing bought says why (`no_bare_skipped`): "Foam roller: not bought, waiting for the price to drop to ₹1,399.", the decision's reason in plain words, or "not bought this week" when there is none. Never a bare "skipped". **Details for nerds**: a small link to the full trace.
 
 ## Motion (`motion_changed_only`)
 
@@ -83,7 +83,7 @@ Raised button (green, white, ghost, glass; 52 px, a 4 px ledge it presses onto);
 
 ## On/off switch (`switch_not_kill`)
 
-The centre button. On: raised green with the power icon and "Alfred is on". Off: calm grey with "Alfred is off". Turning off asks once: "Turn Alfred off? He’ll stop right away and won’t order anything until you turn him back on." and then calls `api.kill()` unchanged. Turning on calls `api.resume()` unchanged, no confirm. Server behaviour does not change. `/d` gets the same switch.
+The centre button. On: raised green with the power icon and "Alfred is on". Off: calm grey with "Alfred is off". Turning off asks once, in an in-app confirm sheet (`off_sheet`, `confirmSheet` in `kit.js`, never the browser's `confirm()`): "Turn Alfred off?", then "He’ll stop right away and won’t order anything until you turn him back on.", a raised red "Turn off" and a plain "Keep him on". It is a modal `<dialog>` (`aria-modal`, labelled by its title): focus starts on "Keep him on", stays inside, and goes back to the switch afterwards; Esc or a tap on the backdrop cancels. It rises from the bottom on a phone and sits in the middle from 720 px, with no motion under `prefers-reduced-motion`. A tap while the sheet is up does nothing, so a double tap still sends one request. Then it calls `api.kill()` unchanged. Turning on calls `api.resume()` unchanged, no confirm. Server behaviour does not change. `/d` gets the same switch.
 
 ## Read-only API (`read_only_routes`)
 

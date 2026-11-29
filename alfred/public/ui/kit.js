@@ -135,3 +135,39 @@ export function checklist(title, rows, max = 5) {
     div('', span('eyebrow', title), hidden > 0 && span('', `+${hidden} earlier`)),
     el('ul', {}, ...rows.slice(hidden).map((r) => el('li', {}, box(r.state), span('', r.text)))));
 }
+
+/**
+ * A confirm sheet over the page: { title, body, yes, no }. Resolves true for `yes`; `no`, Esc and a tap on the backdrop give false.
+ * A modal <dialog> keeps focus inside it, starts on the safe button and gives focus back afterwards, even after a redraw.
+ */
+export function confirmSheet({ title, body, yes, no }) {
+  return new Promise((resolve) => {
+    // A tap does not focus a button on every phone (iOS Safari), so fall back to the switch itself.
+    const back = document.activeElement?.closest?.('[data-key]') ?? document.querySelector('[data-key="power"]');
+    const keep = raised('sheet no', 'white', () => dialog.close(), no);
+    keep.autofocus = true;
+    const dialog = el('dialog', { className: 'sheet' }, div('sheet-body',
+      el('h2', { id: 'sheet-title' }, title), el('p', { id: 'sheet-body' }, body),
+      div('sheet-actions', raised('sheet yes', 'stop', () => dialog.close('yes'), icon('power'), yes), keep)));
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-labelledby', 'sheet-title');
+    dialog.setAttribute('aria-describedby', 'sheet-body');
+    dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+    // Tab goes round the two buttons and never leaves the sheet.
+    dialog.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      const buttons = [...dialog.querySelectorAll('button')];
+      const at = buttons.indexOf(document.activeElement);
+      e.preventDefault();
+      buttons.at((at + (e.shiftKey ? -1 : 1)) % buttons.length).focus();
+    });
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      const key = back?.dataset?.key;
+      (back?.isConnected ? back : key && document.querySelector(`[data-key="${CSS.escape(key)}"]`))?.focus?.({ preventScroll: true });
+      resolve(dialog.returnValue === 'yes');
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}

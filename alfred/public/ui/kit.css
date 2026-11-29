@@ -107,3 +107,23 @@
 @keyframes rise-in { from { opacity: 0; transform: translateY(8px); } }
 @keyframes ring-in { from { stroke-dashoffset: 182.2; } }
 @media (prefers-reduced-motion: reduce) { .box.wait { animation: none; } .raise, .power > span:first-child { transition: none; } }
+
+/* The confirm sheet: rises from the bottom on a phone, sits in the middle on a wide screen. */
+.sheet { width: min(520px, 100%); max-width: none; margin: auto auto 0; padding: 0; border: 0; border-radius: var(--r-xxl) var(--r-xxl) 0 0; color: var(--ink); background: var(--card); box-shadow: var(--shadow-float); }
+.sheet::backdrop { background: rgb(10 16 28 / 45%); }
+.sheet-body { padding: 24px 20px max(20px, env(safe-area-inset-bottom)); }
+.sheet h2 { font: 700 22px/27px var(--f-head); letter-spacing: -0.4px; }
+.sheet p { margin-top: 8px; color: var(--ink2); line-height: 21px; }
+.sheet-actions { display: grid; gap: 14px; margin-top: 22px; }
+.raise.stop { --sheen: 18%; background: linear-gradient(135deg, #C65252 0%, #A63C3C 50%, #8F3131 100%); color: #fff; box-shadow: 0 4px 0 #6E2424; }
+@media (min-width: 720px) {
+  .sheet { width: 420px; margin: auto; border-radius: var(--r-xxl); }
+  .sheet-actions { grid-template-columns: 1fr 1fr; }
+  .sheet-actions > .stop { order: 2; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sheet[open] { animation: sheet-up 260ms cubic-bezier(.2, .7, .2, 1); }
+  .sheet[open]::backdrop { animation: fade-in 200ms ease-out; }
+}
+@keyframes sheet-up { from { opacity: 0; transform: translateY(24px); } }
+@keyframes fade-in { from { opacity: 0; } }
