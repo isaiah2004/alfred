@@ -1,24 +1,12 @@
 // The phone app: loads the sessions, follows the live trace, routes by the URL hash and redraws on change.
 import { api, el, live } from './api.js';
 import { simBadge } from './format.js';
-import { activityView, rulesView } from './mobile-activity.js';
-import { dietView } from './mobile-diet.js';
-import { fitnessView } from './mobile-fitness.js';
-import { giftsView } from './mobile-gifts.js';
 import { navBar } from './mobile-nav.js';
-import { ordersView } from './mobile-orders.js';
-import { pantryView } from './mobile-pantry.js';
-import { sessionView } from './mobile-session.js';
-import { radarView } from './mobile-radar.js';
-import { weekView } from './mobile-week.js';
-import { youView } from './mobile-you.js';
-import { todayView } from './mobile-today.js';
+import { VIEWS, has } from './views.js';
 
 const KEPT_EVENTS = 300;
 const root = document.querySelector('#app');
 const nav = document.querySelector('#nav');
-const VIEWS = { today: todayView, radar: radarView, week: weekView, you: youView, session: sessionView, activity: activityView, rules: rulesView, diet: dietView, pantry: pantryView, fitness: fitnessView,
-  gifts: giftsView, orders: ordersView };
 const state = { data: null, upcoming: null, killed: false, busy: false, offline: false, error: '' };
 const open = new Set();
 const events = new Map();
@@ -29,7 +17,7 @@ let version = 0;
 let applied = 0;
 let soon;
 
-const route = () => (Object.hasOwn(VIEWS, location.hash.slice(1)) ? location.hash.slice(1) : 'today');
+const route = () => (has(location.hash.slice(1)) ? location.hash.slice(1) : 'today');
 
 function keep(e) {
   if (!e.id) return;
@@ -49,7 +37,7 @@ function draw(focus = document.activeElement?.dataset?.key) {
   const next = JSON.stringify([page, state, page === 'activity' && latest]);
   if (next === shown) return;
   shown = next;
-  const view = state.data ? VIEWS[page]({ ...state, open, events, pick, approve, resume, has: (r) => Object.hasOwn(VIEWS, r) }) : [el('p', { className: 'sub' }, 'Loading…')];
+  const view = state.data ? VIEWS[page]({ ...state, open, events, pick, approve, resume, has }) : [el('p', { className: 'sub' }, 'Loading…')];
   root.replaceChildren(...[
     state.sim && el('p', { className: 'chip pick simclock' }, simBadge(state.sim)),
     state.offline && banner('alert', 'Can’t reach Alfred. This may be out of date.'),
