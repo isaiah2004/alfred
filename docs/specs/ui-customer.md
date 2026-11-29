@@ -29,7 +29,8 @@ Why this bar: the bar holds the places you come back to on every visit, and the 
   **Fresh finds is dropped from Home**: the Deals tile counts the same finds and Radar lists them, so Home stays one screen of entry points plus one row of what is next.
 - **Radar**: what Alfred watches (wishlist items with target pills, "looked 2 min ago"), deals found, and "I check prices every 30 min · last check 2 min ago".
 - **Week**: trips, guests, birthdays, workouts, and how each changed the cart.
-- **You**: diet goals, taste rules, "₹X left this week" (`capPerWeek − weekSpend`), "Spent on AI so far".
+- **You**: "₹X left this week" (`capPerWeek − weekSpend`) with a bar, the per-order cap, "Spent on AI so far" (the runs' `cost_usd` against the per-run `costBudgetUsd`), taste rules in plain words (from the diet goals and how Alfred chooses), and "Details for nerds".
+- **Diet** (`#diet`, the home tile "Meal plan & diet"): daily calories and protein, household, grocery budget, what Alfred leaves out, and how workouts and sleep change the week. The data has no meal plan yet.
 - **Session review** and **mid-week approvals**, ending in the raised green "Approve all · ₹X". **What Alfred did**: the checklist. **Details for nerds**: a small link to the full trace.
 
 ## Wording (`plain_words`)
@@ -74,7 +75,7 @@ The centre button. On: raised green with the power icon and "Alfred is on". Off:
 
 ## Read-only API (`read_only_routes`)
 
-`GET /api/upcoming` → `{ events, wishlist }`: calendar events (trips, guests, occasions) from the data folder's calendar and its dated overlays up to today, from today on for 30 days by the dashboard clock, each with `daysLeft` and, for an occasion, the person's name and gift budget; and the wishlist with target prices. Empty when the dashboard has no data folder. It also carries `checkEveryMinutes`, the scheduler's minutes between price checks (`null` without a scheduler); Radar reads the last check from the newest finished price-check run in the event stream, on the page clock. No write route is added.
+`GET /api/upcoming` → `{ events, wishlist }`: calendar events (trips, guests, occasions) from the data folder's calendar and its dated overlays up to today, from today on for 30 days by the dashboard clock, each with `daysLeft` and, for an occasion, the person's name and gift budget; and the wishlist with target prices. Empty when the dashboard has no data folder. It also carries `checkEveryMinutes`, the scheduler's minutes between price checks (`null` without a scheduler); Radar reads the last check from the newest finished price-check run in the event stream, on the page clock. `GET /api/goals` → `{ diet }`: the diet goals from the data folder's `week/diet.json`, or null when it is missing or bad. No write route is added.
 
 ## PR plan
 

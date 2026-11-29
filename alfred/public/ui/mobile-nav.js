@@ -4,7 +4,7 @@ import { bottomBar } from './kit.js';
 
 const TABS = [['today', 'Home', 'home'], ['session', 'This week', 'list'], ['activity', 'Activity', 'pulse'], ['you', 'You', 'you']];
 /** Pages reached from a tab light that tab: grid screens light Home, the rules light You. */
-const UNDER = { rules: 'you' };
+const UNDER = { rules: 'you', diet: 'today' };
 const TOP = new Set(TABS.map(([id]) => id));
 
 export const navBar = (route, killed, toggle) => bottomBar(TABS, TOP.has(route) ? route : UNDER[route] ?? 'today', !killed, toggle);
