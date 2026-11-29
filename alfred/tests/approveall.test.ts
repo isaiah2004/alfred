@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createCheckout, type CheckoutDeps } from '../src/agent/checkoutrun.ts';
 import { cartArgs, toCandidates } from '../src/agent/normalise.ts';
+import { JOB_DEFS } from '../src/agent/registry.ts';
 import { loadConfig, ROOT, type Config } from '../src/config.ts';
 import { readTrace, verifyTrace } from '../src/core/trace.ts';
 import { comboHash, storeCart } from '../src/domain/cart.ts';
@@ -66,7 +67,7 @@ test('approve all then submit places one order per store, records the spend and 
   assert.deepEqual(w.placed(), ['dealsmart.checkout', 'instamart.checkout']);
   assert.deepEqual(w.sup.db.all('SELECT order_id, amount FROM spend ORDER BY id').map((r) => ({ ...r })),
     w.session.carts.map((c) => ({ order_id: done.results.find((r) => r.storeId === c.storeId)!.orderId, amount: c.total })));
-  assert.deepEqual(started, [['followup', { sessionId: w.session.id }, 'checkout']]);
+  assert.deepEqual(started, [['followup', { sessionId: w.session.id, budget: JOB_DEFS.find((d) => d.name === 'followup')!.budget }, 'checkout']]);
   assert.equal(w.sup.db.listRuns(50).filter((r) => r.kind === 'followup').length, 1);
   assert.ok(w.traces().every((x) => verifyTrace(x.path).ok && x.run.state === 'completed'));
   // The agent sends no address: the gateway adds the configured one.

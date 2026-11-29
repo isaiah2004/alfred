@@ -9,6 +9,8 @@ import type { Capability, StoreConfig } from '../domain/stores.ts';
 import type { GatewayClient } from '../proc/gatewayclient.ts';
 
 const HINT_TIMEOUT_MS = 8000;
+/** An order's status is polled until it arrives; the run's tool budget still caps every call together. */
+const ORDER_STATUS_REPEATS = 60;
 const Item = z.looseObject({ spinId: z.string().optional(), productId: z.string().optional(), quantity: z.number().int().min(0).max(99) });
 const CartArgs = z.looseObject({ items: z.array(Item).max(80) });
 type Items = z.infer<typeof CartArgs>['items'];
@@ -62,6 +64,7 @@ function storeTool(gw: Pick<GatewayClient, 'call'>, store: StoreConfig, cap: Cap
   };
   const spec: ToolSpec = {
     name, kind, dependency: store.id, description: `${cap} at ${store.name}`,
+    ...(cap === 'order_status' && { maxRepeats: ORDER_STATUS_REPEATS }),
     args: cap === 'update_cart' ? CartArgs : z.looseObject({}),
     hints: async (args, signal) => {
       if (cap === 'clear_cart') return { ...base, projectedCartTotal: 0 };

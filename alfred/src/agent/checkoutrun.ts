@@ -15,6 +15,7 @@ import { Session } from '../domain/schemas.ts';
 import type { StoreConfig } from '../domain/stores.ts';
 import type { GatewayClient } from '../proc/gatewayclient.ts';
 import { createSessionActions, type SessionActions } from './checkout.ts';
+import { JOB_DEFS } from './registry.ts';
 import { PriceBook, storeTools } from './storetools.ts';
 
 const RUN_DEADLINE_MS = 60_000;
@@ -43,7 +44,9 @@ interface Run { id: string; action: string; trace: TraceWriter; orders: number; 
 /** The Session page's actions. An order needs policy and an unused token; `kill_all` stops everything. */
 export function createCheckout({ supervisor, db, cfg, followUp }: CheckoutDeps): SessionActions {
   const { tokens, bus } = supervisor;
-  const follow = followUp ?? ((sessionId: string) => supervisor.startRun('followup', { sessionId }, 'checkout'));
+  // With its budget, so the runtime enforces the job's call cap and deadline.
+  const budget = JOB_DEFS.find((d) => d.name === 'followup')?.budget;
+  const follow = followUp ?? ((sessionId: string) => supervisor.startRun('followup', { sessionId, budget }, 'checkout'));
   // The run whose trace and runner the session actions use right now.
   let current: Run | undefined;
   // Picks and submits run one at a time, so two cannot both pass the weekly cap.
