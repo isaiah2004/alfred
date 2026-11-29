@@ -82,7 +82,8 @@ export const tile = (name, variant = '') => span(`tile grain ${variant}`, icon(n
 
 /** A calendar page for an ISO date: the month on a coloured band, a big day number, the weekday under it. tone 'warn' tints it. */
 export function dateTile(iso, tone = '') {
-  const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  const d = new Date(`${String(iso ?? '').slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return div(`date ${tone}`, el('small', {}, ''), el('b', {}, '–'));
   const part = (key) => d.toLocaleDateString('en-IN', { [key]: 'short', timeZone: 'UTC' });
   return div(`date ${tone}`, el('small', {}, part('month')), el('b', {}, String(d.getUTCDate())), span('', part('weekday')));
 }

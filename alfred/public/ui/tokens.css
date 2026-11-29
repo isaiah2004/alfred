@@ -6,7 +6,7 @@
   --line: #ECE8F2; --track: #F1EEF5; --chip: #F3F0F7; --band: var(--navy);
   /* Roles. Each soft tone carries its own text colour. */
   --green: #119C70; --ok: #0B7A57; --ok-soft: #E3F5EE;
-  --orange: #E08B4F; --warn: #B5652F; --warn-soft: #FCEFE5;
+  --orange: #E08B4F; --warn: #B5652F; --warn-soft: #FCEFE5; --warn-band: #95501F; --warn-ink: #95501F;
   --bad: #A63C3C; --bad-soft: #F9E7E7;
   --blue: #9BBAF3; --info: #3A5FAE; --info-soft: #EDF2FD;
   /* Old names, kept so pages not yet redone still read: violet is now the info blue. */
@@ -31,7 +31,7 @@
   :root {
     --paper: #0B101B; --card: #141B2A; --ink: #F2F0F7; --ink2: #C9CFDA; --muted: #8E97A8; --faint: #5F6979;
     --line: #232C3D; --track: #1F2838; --chip: #1F2838; --band: #34415E;
-    --ok: #3CCB98; --ok-soft: #12352B; --warn: #F0A672; --warn-soft: #3A2718;
+    --ok: #3CCB98; --ok-soft: #12352B; --warn: #F0A672; --warn-soft: #3A2718; --warn-band: #95501F; --warn-ink: #F0A672;
     --bad: #F08A8A; --bad-soft: #3A1C1F; --info: #A9C2F6; --info-soft: #1B2742;
     --g-off: linear-gradient(135deg, #3A4356 0%, #2E3646 50%, #262D3B 100%); --ledge-off: #161B25; --on-off: #C9CFDA;
     --ledge-white: #05080F;
