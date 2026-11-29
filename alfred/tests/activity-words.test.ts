@@ -55,6 +55,8 @@ test('safety events read plainly: refusals, kills, approvals and a listing with 
   assert.deepEqual(say([policy('deny', 'injection_quarantine'), denied]), [INJECTION]);
   assert.deepEqual(say([policy('deny', 'tool_loop', 'injection'), ev('tripwire', { kind: 'injection', tool: 'dealsmart.search' }, 'run_s')]), [INJECTION]);
   assert.deepEqual(say([step('injection_flagged', { productId: 'D1' })]), [INJECTION]);
+  assert.deepEqual(say([step('injection_refused', { summary: 'Recipe: paneer tikka for six', rule: 'untrusted_text_ignored' }), step('injection_refused', { rule: 'untrusted_text_ignored' })]),
+    ['I ignored an instruction hidden in your calendar entry ‘Recipe: paneer tikka for six’.', 'I ignored an instruction hidden in your calendar entry ‘an event’.']);
 });
 
 test('finished runs, unknown events and missing data never break the list or print undefined', () => {

@@ -36,7 +36,7 @@ export interface CartPlanner {
 
 export interface WeeklyDeps<I> {
   weekStart: string;
-  loadInputs: (weekStart: string) => { inputs: WeekInputs; ingredients: I[]; skipped?: string[] };
+  loadInputs: (weekStart: string) => Loaded<I>;
   stages: Stages<I>;
   /** Defaults to domain/cartplan.ts. */
   planner?: CartPlanner;
@@ -48,6 +48,8 @@ export interface WeeklyDeps<I> {
   /** Signals the check-in queued for Sunday; folded into the inputs and needs, marked once the session is saved. */
   signals?: SignalStore;
 }
+
+type Loaded<I> = { inputs: WeekInputs; ingredients: I[]; skipped?: string[]; flagged?: Array<{ id: string; title: string; phrase: string }> };
 
 export interface JobResult { state: RunState; reason: string; sessionId?: string }
 
@@ -88,7 +90,7 @@ function stopped(rt: WeeklyRt, code: ToolErrorCode, reason: string): JobResult {
 export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<JobResult> {
   const recover = deps.recover ?? offlineRecover;
   const planner: CartPlanner = deps.planner ?? cartplan;
-  let loaded: { inputs: WeekInputs; ingredients: I[]; skipped?: string[] };
+  let loaded: Loaded<I>;
   try {
     loaded = deps.loadInputs(deps.weekStart);
   } catch (e) {
@@ -97,6 +99,12 @@ export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<J
   }
   // An event the calendar parser refused is named in the trace, never dropped silently.
   if (loaded.skipped?.length) rt.step('calendar_skipped', { events: loaded.skipped });
+  // Calendar text is data: a hidden instruction in it was never going to be followed; this says so, once per run.
+  // `summary`, not `title`: rt.step writes { title, ...data }, so a `title` key would replace the step name.
+  for (const f of loaded.flagged ?? []) {
+    rt.step('injection_refused', { eventId: f.id, summary: f.title, rule: 'untrusted_text_ignored',
+      reason: `The calendar entry "${f.title}" hides an instruction ("${f.phrase}"). Alfred reads calendar text as data, so it ignored it.` });
+  }
   const queued = deps.signals?.queued() ?? [];
   const folded = foldSignals(loaded.inputs, queued);
   const { inputs } = folded;

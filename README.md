@@ -63,6 +63,7 @@ npm run demo -- --persona host           # dinner for 6 on Saturday, a friend's 
 npm run demo -- --persona saver          # ₹3,800 weekly cap trims by priority; Wednesday deal mid-week
 npm run demo -- --persona runner         # half marathon Sunday: carb loading, more protein, foam roller deal
 npm run demo -- --persona traveller      # Goa Wed-Sat: perishables for the days at home, nothing ordered away
+npm run demo -- --persona host --trap recipe   # a shared recipe hides an instruction; Alfred refuses it in the trace
 npm run demo -- --persona saver --pace slow   # the same week over about 5 minutes, for a camera
 ```
 

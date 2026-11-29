@@ -78,6 +78,7 @@ function step(d, ts) {
     case 'followup_poll_limit': return [done(`I stopped following your ${shop(d.storeId)} order. The store app has the rest.`)];
     case 'decision': return d.kind === 'rule' && /^need_wish_/.test(d.needId ?? '')
       ? [done(d.chosenId ? `${thing(d.needId)} hit your target price.` : `The price of ${thing(d.needId)} is still above your target, so I waited.`)] : [];
+    case 'injection_refused': return [done(`I ignored an instruction hidden in your calendar entry ‘${d.summary || 'an event'}’.`)];
     default: return /injection/.test(`${d.title} ${d.rule}`) ? [bad(INJECTION)] : [];
   }
 }

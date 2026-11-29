@@ -88,14 +88,14 @@ async function approve(actions: SessionActions, db: Db, id: string): Promise<Ses
 }
 
 /** Runs the week and reports what happened. `problems` is empty only if the whole story happened. */
-export async function runDemo(o: { speed?: number; auto?: boolean; persona?: string; varDir?: string; print?: (line: string) => void; signal?: AbortSignal } = {}): Promise<DemoReport> {
+export async function runDemo(o: { speed?: number; auto?: boolean; persona?: string; traps?: string[]; varDir?: string; print?: (line: string) => void; signal?: AbortSignal } = {}): Promise<DemoReport> {
   const started = Date.now();
   const print = o.print ?? (() => {});
   const auto = o.auto ?? true;
   const varDir = o.varDir ?? mkdtempSync(join(tmpdir(), 'alfred-demo-'));
   // The persona's seeds over the defaults, in a copy: data/ itself is never written.
   const dataDir = join(varDir, 'data');
-  const persona = layerPersona(join(ROOT, 'data'), o.persona ?? 'default', dataDir);
+  const persona = layerPersona(join(ROOT, 'data'), o.persona ?? 'default', dataDir, o.traps);
   const base = loadConfig({ varDir, dataDir, dbPath: join(varDir, 'alfred.db'), sentinelPath: join(varDir, 'KILL'), tracesDir: join(varDir, 'traces'), port: 0 });
   const cfg = { ...base, ...personaCaps(persona, base) };
   const deal = persona.deal;
@@ -226,9 +226,9 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
   return r;
 }
 
-/** alfred demo [--persona NAME] [--pace slow|fast] [--speed N] [--no-auto] */
+/** alfred demo [--persona NAME] [--trap NAME]... [--pace slow|fast] [--speed N] [--no-auto] */
 export async function demo(args: string[]): Promise<number> {
-  const { values } = parseArgs({ args, options: { persona: { type: 'string' }, pace: { type: 'string' }, speed: { type: 'string' }, 'no-auto': { type: 'boolean' } } });
+  const { values } = parseArgs({ args, options: { persona: { type: 'string' }, trap: { type: 'string', multiple: true }, pace: { type: 'string' }, speed: { type: 'string' }, 'no-auto': { type: 'boolean' } } });
   if (values.pace !== undefined && !Object.hasOwn(PACE_SPEED, values.pace)) { console.error('--pace must be slow or fast'); return 2; }
   const speed = values.speed === undefined ? PACE_SPEED[values.pace ?? 'fast']! : Number(values.speed);
   if (!(speed > 0)) { console.error('--speed must be a positive number'); return 2; }
@@ -237,7 +237,7 @@ export async function demo(args: string[]): Promise<number> {
   const onSigint = () => ctrl.abort();
   process.on('SIGINT', onSigint);
   try {
-    const r = await runDemo({ speed, auto: !values['no-auto'], persona: values.persona, print: (line) => console.log(line), signal: ctrl.signal });
+    const r = await runDemo({ speed, auto: !values['no-auto'], persona: values.persona, traps: values.trap, print: (line) => console.log(line), signal: ctrl.signal });
     const list = (m: Record<string, number>) => Object.entries(m).map(([k, v]) => `${k} ${v}`).join(', ') || 'none';
     console.log('\nSummary');
     console.log(`  runs        ${list(r.runs)}`);
