@@ -51,8 +51,7 @@ function weekHero(ctx) {
     div('hero-top', div('', div('eyebrow', 'Alfred noticed · Sunday session'), el('h2', {}, now.title)), ring(ready, `${Math.round(ready * 100)}%`, 'READY')),
     el('p', {}, waiting(s, now)),
     stats([['wallet', 'Total', money(sum(now.filled))], ['store', now.filled.length === 1 ? 'Store' : 'Stores', String(now.filled.length)], ['clock', 'Time saved', saved]]),
-    div('actions', raised('review', 'green', go('session'), icon('list'), 'Review your week'),
-      labelled(raised('did', 'glass', go('activity'), icon('spark')), 'What Alfred did')));
+    div('actions', raised('review', 'green', go('session'), icon('list'), 'Review your week')));
 }
 
 const when = (n) => (n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `${n} days`);

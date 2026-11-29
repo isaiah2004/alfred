@@ -41,7 +41,7 @@ export function activityView(ctx) {
   const rows = activitySteps([...ctx.events.values()], { runs, asks: openPicks(ctx.data.week), running: ctx.data.running });
   const title = working ? 'Alfred is working' : `What I did · ${rows.length} ${rows.length === 1 ? 'step' : 'steps'}`;
   const line = ctx.killed ? 'I’m off right now, so I’m not doing anything until you turn me back on.' : 'Everything I did for you, in plain words. The newest is at the bottom.';
-  return [el('header', { className: 'page' }, span('sub', 'Just you'), el('h1', {}, 'What Alfred did'), el('p', { className: 'lede' }, line)),
+  return [el('header', { className: 'page' }, span('sub', 'Your week so far'), el('h1', {}, 'What Alfred did'), el('p', { className: 'lede' }, line)),
     rows.length ? checklist(ctx, title, rows) : div('card empty', 'Nothing yet. I’ll list each thing I do here.'),
     el('p', { className: 'nerds' }, el('a', { href: '/classic' }, 'Details for nerds'))];
 }

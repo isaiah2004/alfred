@@ -1,8 +1,9 @@
 // Orders: what happened to each store's order after you approved, and where it is now.
 import { el } from './api.js';
 import { clock, money, plural, storeName } from './format.js';
-import { div, hero, icon, pill, span, stats } from './kit.js';
+import { div, hero, icon, pill, stats } from './kit.js';
 import { thumb } from './mobile-kit.js';
+import { page } from './mobile-tabs.js';
 
 // The follow-up times come from their own read-only route: fetched at most every 15 s, and after a failure not for a minute.
 const EVERY_MS = 15_000;
@@ -74,12 +75,9 @@ function body(ctx) {
 }
 
 export function ordersView(ctx) {
-  const back = el('a', { href: '#today', className: 'back' }, icon('back'));
-  back.setAttribute('aria-label', 'Back to Home');
-  back.dataset.key = 'back';
   const box = div('orders');
   const paint = () => box.replaceChildren(...body(ctx));
   paint();
   refresh(() => { if (box.isConnected) paint(); });
-  return [div('head', back, div('', span('sub', 'After you approve'), el('h2', {}, 'Orders'))), box];
+  return page('After you approve', 'Orders', 'Each store’s order, and where it is now.', box);
 }

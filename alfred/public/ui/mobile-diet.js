@@ -1,7 +1,8 @@
-// Meal plan & diet: the diet goals Alfred plans your groceries around. Read-only.
+// Meals & diet: the diet goals Alfred plans your groceries around. Read-only.
 import { el } from './api.js';
 import { money, words } from './format.js';
 import { div, icon, pill, span } from './kit.js';
+import { page } from './mobile-tabs.js';
 import { keepFresh, top, waiting } from './mobile-you.js';
 
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -36,6 +37,5 @@ function body(c) {
 export function dietView() {
   const node = div('stack you');
   keepFresh(node, body);
-  return [el('header', { className: 'page' }, span('sub', 'Meal plan & diet'), el('h1', {}, 'Diet'),
-    el('p', { className: 'lede' }, 'The goals I plan your groceries around.')), node];
+  return page('Meals & diet', 'Diet', 'The goals I plan your groceries around.', node);
 }

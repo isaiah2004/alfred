@@ -1,10 +1,9 @@
 // You: what Alfred may spend, what he has spent on AI and the rules he follows. Read-only.
 import { api, el } from './api.js';
-import { money, plural, usd, words } from './format.js';
+import { money, usd, words } from './format.js';
 import { div, icon, pill, span, tile } from './kit.js';
 
 const FRESH_MS = 10_000;
-const RUNS_SHOWN = 20; // /api/status lists the last 20 runs
 const DIETS = { vegan: 'Only vegan food', vegetarian: 'Only vegetarian food', eggetarian: 'Vegetarian food, and eggs are fine' };
 const HOW_I_CHOOSE = [
   'If only one brand is in stock, I take it',
@@ -35,11 +34,13 @@ function budgets(s) {
 function aiSpend(s) {
   const runs = Array.isArray(s.runs) ? s.runs : [];
   const total = runs.reduce((t, r) => t + (Number(r?.cost_usd) || 0), 0);
-  const across = runs.length >= RUNS_SHOWN ? `Across your last ${plural(runs.length, 'run')}` : `Across ${plural(runs.length, 'run')}`;
+  // No AI model set up: every run used the free built-in planner, so $0 is the honest answer, said plainly.
+  const offline = runs.length > 0 && runs.every((r) => r?.provider === 'offline');
   return div('card you-card',
-    top('spark', '', 'Spent on AI so far', across),
-    el('p', { className: 'figure num' }, usd(total)),
-    s.costBudgetUsd !== null && span('sub', `Each run stops before it spends more than ${usd(s.costBudgetUsd)} on AI.`));
+    top('spark', '', 'Spent on AI so far', offline ? 'No AI model is set up' : 'Across your recent runs'),
+    el('p', { className: 'figure num' }, total > 0 && total < 0.01 ? '< $0.01' : usd(total)),
+    offline ? span('sub', 'This run used Alfred’s built-in planner, so there was nothing to pay.')
+      : s.costBudgetUsd !== null && span('sub', `Each run stops before it spends more than ${usd(s.costBudgetUsd)} on AI.`));
 }
 
 function tasteRules(d) {

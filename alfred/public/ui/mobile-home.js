@@ -1,6 +1,6 @@
 // The home grid: eight feature tiles under the hero, each with a tiny badge from data the phone already loads.
 import { el } from './api.js';
-import { plural } from './format.js';
+import { money, plural } from './format.js';
 import { span, tile } from './kit.js';
 import { standing } from './mobile-model.js';
 
@@ -34,7 +34,7 @@ function badges(ctx) {
   const found = deals(s, ctx.upcoming?.wishlist).length;
   const items = (n, word) => (n ? ['', word(n)] : null);
   return {
-    session: !now ? null : now.blocked.length ? ['warn', plural(now.blocked.length, 'pick')] : now.finished ? ['ok', 'Done'] : now.open ? ['ok', 'Ready'] : null,
+    you: !Number.isFinite(ctx.weekLeft) ? null : ctx.weekLeft > 0 ? ['ok', `${money(ctx.weekLeft)} left`] : ['warn', 'Used up'],
     radar: found ? ['ok', plural(found, 'deal')] : null,
     week: next ? ['', inDays(next.daysLeft)] : null,
     pantry: items(count(s, 'pantry'), (n) => `${n} low`),
@@ -45,14 +45,14 @@ function badges(ctx) {
   };
 }
 
-// [route, label, icon, tile variant].
+// [route, label, icon, tile variant]. This week is not here: the hero and the bar both open it. Budget opens You, whose first card it is.
 export const FEATURES = [
-  ['session', 'This week', 'list', 'green'],
+  ['you', 'Budget', 'wallet', 'green'],
   ['radar', 'Deals', 'tag'],
   ['week', 'Calendar', 'calendar'],
   ['pantry', 'Pantry', 'pantry'],
   ['fitness', 'Fitness', 'fitness'],
-  ['diet', 'Meal plan & diet', 'diet'],
+  ['diet', 'Meals & diet', 'diet'],
   ['gifts', 'Gifts', 'gift'],
   ['orders', 'Orders', 'truck'],
 ];
