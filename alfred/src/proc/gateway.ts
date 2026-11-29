@@ -9,7 +9,6 @@ import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { LEASE_MS, type Config } from '../config.ts';
 import { CLOCK_MARK, followClock } from '../core/clock.ts';
@@ -24,7 +23,7 @@ import { start as startInstamart } from '../stores/instamart/server.ts';
 import { monotonicMs } from './clock.ts';
 import { createProvider, type ModelProvider } from './model.ts';
 import { ModelPort } from './modelport.ts';
-import { toOrderStatus, toStoreCart, unwrap, upstreamError } from './storereply.ts';
+import { callStore, toOrderStatus, toStoreCart, upstreamError } from './storereply.ts';
 
 const MOCK_DEV_TOKEN = 'mock-local-dev-token';
 const UPSTREAM_TIMEOUT_MS = 8000;
@@ -206,15 +205,7 @@ export class Gateway {
     if (!upstream || !spec) throw new ToolError('NOT_FOUND', `no such store tool: ${tool}`);
     if (!upstream.url) throw new ToolError('POLICY_DENIED', `${storeId} is a real store: it needs --live`);
     const client = await this.connect(lease, upstream);
-    const send = async (name: string, a: Record<string, unknown>): Promise<unknown> => {
-      let res;
-      try {
-        res = await client.callTool({ name, arguments: a }, undefined, { signal: lease.abort.signal, timeout: UPSTREAM_TIMEOUT_MS });
-      } catch (e) {
-        throw upstreamError(e, lease.abort.signal);
-      }
-      return unwrap(res as CallToolResult);
-    };
+    const send = (name: string, a: Record<string, unknown>) => callStore(client, name, a, lease.abort.signal, UPSTREAM_TIMEOUT_MS);
     const readCart = upstream.config.capabilities.get_cart;
     let cart: StoreCart | undefined;
     if (spec.kind === 'irreversible') {
