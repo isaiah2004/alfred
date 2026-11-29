@@ -15,6 +15,8 @@ export type CallOutcome =
 
 export interface FollowUpOpts {
   maxPolls: number;
+  /** The run's tool-call budget: polls per order are capped so every order's polls fit in it. */
+  calls?: number;
   /** The shortest wait between rounds; a store's stated ETA makes it longer. */
   intervalMs: number;
   /** Waits on the job's clock. */
@@ -60,15 +62,18 @@ export async function followUp(
     r.status === 'submitted' && r.orderId ? [{ storeId: r.storeId, orderId: r.orderId, polls: 0 }] : [],
   );
 
-  for (let round = 1; round <= opts.maxPolls; round++) {
+  const rounds = Math.min(opts.maxPolls, opts.calls === undefined ? Infinity : Math.floor(opts.calls / Math.max(1, orders.length)));
+  // An abort or stop rejects a wait between rounds.
+  const wake = opts.stop ? AbortSignal.any([rt.signal, opts.stop]) : rt.signal;
+  for (let round = 1; round <= rounds; round++) {
     const open = orders.filter((o) => o.final === undefined);
     if (open.length === 0 || rt.signal.aborted || opts.stop?.aborted) break;
     await Promise.all(open.map((o) => poll(rt, o, opts.now ?? Date.now)));
     const left = orders.filter((o) => o.final === undefined);
-    if (round < opts.maxPolls && left.length && !rt.signal.aborted) {
+    if (round < rounds && left.length && !rt.signal.aborted) {
       const wait = Math.max(opts.intervalMs, Math.min(...left.map((o) => o.etaMs ?? opts.intervalMs)));
-      // An abort or stop rejects the wait; the loop's own checks handle it, so the rejection is ignored.
-      await pause(wait, opts.stop ? AbortSignal.any([rt.signal, opts.stop]) : rt.signal).catch(() => undefined);
+      // The loop's own checks handle an abort or stop, so the wait's rejection is ignored.
+      await pause(wait, wake).catch(() => undefined);
     }
   }
 
@@ -105,10 +110,10 @@ async function poll(rt: Rt, o: Order, now: () => number): Promise<void> {
   if (TERMINAL.has(status)) o.final = status;
 }
 
-/** The store's ETA in ms, from a numeric `etaMinutes`; anything else means none. */
+/** The store's ETA in ms, from a finite `etaMinutes` of 0 or more; anything else means none. */
 function etaOf(result: unknown): number | undefined {
   const eta = result && typeof result === 'object' && 'etaMinutes' in result ? result.etaMinutes : undefined;
-  return typeof eta === 'number' && eta >= 0 ? eta * 60_000 : undefined;
+  return typeof eta === 'number' && Number.isFinite(eta) && eta >= 0 ? eta * 60_000 : undefined;
 }
 
 function statusOf(result: unknown): string {

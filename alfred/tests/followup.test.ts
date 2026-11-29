@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { followUp, type CallOutcome, type Rt } from '../src/agent/jobs/followup.ts';
 import { ROOT } from '../src/config.ts';
+import { followClock } from '../src/core/clock.ts';
 import type { StoreResult } from '../src/domain/schemas.ts';
 import { loadCatalog as dealsCatalog } from '../src/stores/dealsmart/catalog.ts';
 import { DealsMartState } from '../src/stores/dealsmart/state.ts';
@@ -184,4 +185,33 @@ test('both mock stores deliver on the injected clock, whatever Date.now says', (
   assert.equal(deals.orderStatus({ orderId: dm }).status, 'CONFIRMED');
   now += 2 * DAY_MS;
   assert.equal(deals.orderStatus({ orderId: dm }).status, 'DELIVERED');
+});
+
+test('three orders share the 60-call budget: each is polled at most 20 times', async () => {
+  const { rt, calls } = fakeRt({ instamart: [{ status: 'placed' }], dealsmart: [{ status: 'placed' }], other: [{ status: 'placed' }] });
+  const out = await followUp(rt, [submitted('instamart', 'o1'), submitted('dealsmart', 'o2'), submitted('other', 'o3')], { maxPolls: 25, calls: 60, intervalMs: 0, sleep: noWait });
+  assert.deepEqual(out.map((o) => o.polls), [20, 20, 20]);
+  assert.equal(calls.length, 60);
+  const one = fakeRt({ instamart: [{ status: 'placed' }] });
+  assert.deepEqual((await followUp(one.rt, [submitted('instamart', 'o1')], { maxPolls: 25, calls: 60, intervalMs: 0, sleep: noWait })).map((o) => o.polls), [25]);
+});
+
+test('a kill during a followed sleep ends the follow-up aborted at once', async () => {
+  const { rt, steps, controller } = fakeRt({ dealsmart: [{ status: 'confirmed', etaMinutes: 4 * 1440 }] });
+  // A live owner holding the week: the sleep would never end on its own.
+  const held = followClock(() => JSON.stringify({ simMs: Date.parse('2031-01-05T03:30:00.000Z'), wallMs: Date.now(), rate: 0 }));
+  const started = Date.now();
+  setTimeout(() => controller.abort(), 100);
+  const out = await followUp(rt, [submitted('dealsmart', 'o2')], { maxPolls: 25, intervalMs: 30_000, sleep: held.sleep, now: held.now });
+  assert.deepEqual(out, [{ storeId: 'dealsmart', orderId: 'o2', final: 'aborted', polls: 1 }]);
+  assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`);
+  assert.ok(!steps.some((s) => s.title === 'followup_poll_limit'));
+});
+
+test('an endless ETA is no ETA', async () => {
+  const { rt, steps } = fakeRt({ dealsmart: [{ status: 'confirmed', etaMinutes: Infinity }] });
+  const waits: number[] = [];
+  await followUp(rt, [submitted('dealsmart', 'o2')], { maxPolls: 2, intervalMs: 30_000, sleep: async (ms) => { waits.push(ms); } });
+  assert.deepEqual(waits, [30_000]);
+  assert.ok(steps.every((s) => !('dueAt' in s.data)));
 });

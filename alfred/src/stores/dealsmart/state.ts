@@ -147,7 +147,7 @@ export class DealsMartState {
     const row = this.db.prepare('SELECT created_at, total, items FROM orders WHERE order_id=?').get(orderId) as { created_at: string; total: number; items: string } | undefined;
     if (!row) throw new ToolError('NOT_FOUND', `unknown orderId ${orderId}`);
     const items = JSON.parse(row.items) as OrderItem[];
-    const deliveryDays = Math.max(...items.map((i) => i.deliveryDays));
+    const deliveryDays = Math.max(0, ...items.map((i) => i.deliveryDays));
     // Delivered once the slowest item's delivery days have passed on the week's clock.
     const left = Date.parse(row.created_at) + deliveryDays * DAY_MS - this.now();
     const etaMinutes = Math.max(0, Math.ceil(left / 60_000));
