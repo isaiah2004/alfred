@@ -1,11 +1,12 @@
 // What the customer pages share: the loaded week, the live trace and every change (picks, approvals, the on/off switch).
 // A page calls `start(draw)` once; `draw` is called whenever there is something new to show.
 import { api, live } from './api.js';
+import { standing } from './mobile-model.js';
 
 const KEPT_EVENTS = 300;
 const OFF_CONFIRM = 'Turn Alfred off? He’ll stop right away and won’t order anything until you turn him back on.';
 
-export const state = { data: null, upcoming: null, killed: false, busy: false, offline: false, error: '' };
+export const state = { data: null, upcoming: null, budget: null, waiting: 0, killed: false, busy: false, offline: false, error: '' };
 const open = new Set(); // disclosures left open, kept across redraws
 const events = new Map(); // recent bus events by id, for What Alfred did
 let latestId = 0;
@@ -45,8 +46,12 @@ async function load() {
     if (sessions.week?.id !== state.data?.week?.id) state.error = '';
     const running = status.runs.filter((r) => r.state === 'running').map((r) => r.id);
     const sim = status.clock?.simulated ? status.clock.now : null;
-    const weekLeft = status.capPerWeek === null ? null : Math.max(0, status.capPerWeek - status.weekSpend);
-    Object.assign(state, { data: { ...sessions, running }, upcoming, killed: status.killAll, offline: false, sim, weekLeft });
+    // One budget for every page, read at one moment: what is left, and what waits for your approval on top of it.
+    const budget = typeof status.capPerWeek !== 'number' ? null
+      : { cap: status.capPerWeek, spent: status.weekSpend, perOrder: status.capPerOrder, left: Math.max(0, status.capPerWeek - status.weekSpend) };
+    const pending = [sessions.week, ...(sessions.midweek ?? [])].filter(Boolean).map(standing).filter((n) => n.open);
+    const waiting = pending.flatMap((n) => n.left).reduce((t, c) => t + c.total, 0);
+    Object.assign(state, { data: { ...sessions, running }, upcoming, killed: status.killAll, offline: false, sim, budget, weekLeft: budget?.left ?? null, waiting });
   } catch {
     state.offline = true;
   }

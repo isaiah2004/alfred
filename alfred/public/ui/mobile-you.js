@@ -16,19 +16,20 @@ const cache = { status: null, goals: null, failed: false, timer: null };
 
 export const top = (name, variant, title, sub, aside) => div('you-top', tile(name, variant), div('grow', el('h3', {}, title), span('sub', sub)), aside);
 
-function budgets(s) {
-  if (typeof s.capPerWeek !== 'number') return div('card you-card', top('wallet', 'green', 'Budgets', 'No weekly budget is set'));
-  const left = Math.max(0, s.capPerWeek - s.weekSpend);
-  const used = s.capPerWeek > 0 ? Math.min(1, s.weekSpend / s.capPerWeek) : 1;
+/** The budget from the page's shared state (app-state.js), so it matches Home and the desktop glance at the same moment. */
+function budgets({ budget: b, waiting: toApprove }) {
+  if (!b) return div('card you-card', top('wallet', 'green', 'Budgets', 'No weekly budget is set'));
+  const used = b.cap > 0 ? Math.min(1, b.spent / b.cap) : 1;
   const bar = div('bar', el('span', { style: `width:${Math.round(used * 100)}%` }));
   bar.setAttribute('role', 'progressbar');
   bar.setAttribute('aria-label', 'Spent this week');
   bar.setAttribute('aria-valuenow', String(Math.round(used * 100)));
   return div('card you-card',
-    top('wallet', 'green', 'Budgets', 'What I may spend for you', pill(left > 0 ? 'ok' : 'warn', left > 0 ? 'On track' : 'Used up')),
-    el('p', { className: 'figure num' }, money(left), span('', ' left this week')),
-    bar, span('sub', `${money(s.weekSpend)} spent of ${money(s.capPerWeek)} in the last 7 days`),
-    s.capPerOrder !== null && div('you-line', icon('shield'), span('grow', 'Each order'), el('b', { className: 'num' }, `up to ${money(s.capPerOrder)}`)));
+    top('wallet', 'green', 'Budgets', 'What I may spend for you', pill(b.left > 0 ? 'ok' : 'warn', b.left > 0 ? 'On track' : 'Used up')),
+    el('p', { className: 'figure num' }, money(b.left), span('', ' left this week')),
+    bar, span('sub', `${money(b.spent)} spent of ${money(b.cap)} in the last 7 days`),
+    toApprove > 0 && div('you-line', icon('clock'), span('grow', 'Waiting for your approval'), el('b', { className: 'num' }, money(toApprove))),
+    b.perOrder !== null && div('you-line', icon('shield'), span('grow', 'Each order'), el('b', { className: 'num' }, `up to ${money(b.perOrder)}`)));
 }
 
 function aiSpend(s) {
@@ -60,9 +61,9 @@ function link(href, name, title, sub) {
 /** What shows before the first answer, or when Alfred cannot be reached. */
 export const waiting = (c) => div('card empty', c.failed ? 'I can’t load this right now. I’ll keep trying.' : 'Loading…');
 
-function body(c) {
+function body(c, ctx) {
   if (!c.status) return [waiting(c)];
-  return [budgets(c.status), aiSpend(c.status), tasteRules(c.goals?.diet ?? null),
+  return [budgets(ctx), aiSpend(c.status), tasteRules(c.goals?.diet ?? null),
     div('stack you-links', link('#activity', 'list', 'What Alfred did', 'Every step, as it happened'),
       link('#rules', 'check', 'Settled this week', 'What I decided for you without asking'))];
 }
@@ -71,7 +72,7 @@ function body(c) {
  * Fills `node` with `fill({ status, goals, failed })` now and every few seconds while it is on screen.
  * A redraw that replaces the node stops its loop.
  */
-export async function keepFresh(node, fill = body) {
+export async function keepFresh(node, fill) {
   node.replaceChildren(...fill(cache)); // what is cached shows at once
   // One loop for the whole page: every 3-second redraw would otherwise start another fetch and timer.
   if (cache.timer) return;
@@ -88,9 +89,9 @@ export async function keepFresh(node, fill = body) {
   }
 }
 
-export function youView() {
+export function youView(ctx) {
   const node = div('stack you');
-  keepFresh(node);
+  keepFresh(node, (c) => body(c, ctx));
   return [el('header', { className: 'page' }, span('sub', 'Just you'), el('h1', {}, 'You'),
     el('p', { className: 'lede' }, 'Your budgets and the rules I follow for you.')),
   node, el('p', { className: 'nerds' }, el('a', { href: '/classic' }, 'Details for nerds'))];
