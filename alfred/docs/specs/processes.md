@@ -28,6 +28,9 @@ Keep credentials away from the agent, and make every store effect stoppable from
 
 ## Supervisor and worker (`proc/supervisor.ts`, `proc/worker.ts`)
 - The supervisor alone forks: one gateway, and one worker per run with an allowlisted environment.
+- `worker_prebooted`: two spare workers are kept booted (node plus modules, ~400 ms each), so a run starts
+  in a ready process. A spare has no run id, capability or lease until its start message, and is never
+  reused after its run. `stop()` kills the spares; a spare that died is skipped for a fresh fork.
 - A worker heartbeats; each heartbeat renews its lease while the run is `running`. Silence lets
   the lease lapse, so writes stop on their own.
 - A worker runs one job from `agent/jobs.ts`. Jobs act only through `rt.call(name, args, why)`,

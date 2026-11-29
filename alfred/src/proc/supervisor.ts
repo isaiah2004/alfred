@@ -57,6 +57,9 @@ export function requestKill(db: Db, target: string, trigger: string, runIds: str
   return { startedMs, effectiveMs, tokensRevoked: new ApprovalTokens(db, randomBytes(32)).revokeAll(target === 'all' ? undefined : target) };
 }
 
+/** Workers kept booted ahead of need. Runs come every few hundred ms in the demo week; a boot takes ~400 ms. */
+const SPARE_WORKERS = 2;
+
 export class Supervisor {
   readonly db: Db;
   readonly bus: Bus;
@@ -73,6 +76,7 @@ export class Supervisor {
   private killing = new Map<string, Promise<KillReport>>();
   private replies = new Map<string, () => void>();
   private poller?: NodeJS.Timeout;
+  private spares: ChildProcess[] = []; // workers already booted, each waiting for its one start message
   /** Settles once every kill so far has revoked its leases and paused the scheduler. */
   private revoking: Promise<unknown> = Promise.resolve();
   private flagWasOn = false;
@@ -115,7 +119,7 @@ export class Supervisor {
     const runId = newId('run');
     const { dbPath, tracesDir, live, capPerOrder, capPerWeek, costBudgetUsd, provider, model } = this.cfg;
     this.db.createRun({ id: runId, kind: job, trigger, provider, model });
-    const child = forkModule('./worker.ts', scrubbedEnv(process.env));
+    const child = this.takeWorker();
     const capability = randomBytes(24).toString('hex');
     const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
     const done = exited.then(() => this.finish(runId));
@@ -145,6 +149,18 @@ export class Supervisor {
       killTree(child);
     }
     return { runId, done };
+  }
+
+  /**
+   * A fresh worker process for one run. Booting one (node plus its modules) is most of a short run, so
+   * the next ones are forked now and boot while this run works. A spare holds nothing until its start message.
+   */
+  private takeWorker(): ChildProcess {
+    const fresh = () => forkModule('./worker.ts', scrubbedEnv(process.env));
+    this.spares = this.spares.filter((c) => c.connected && c.exitCode === null && c.signalCode === null);
+    const child = this.spares.shift() ?? fresh();
+    while (this.spares.length < SPARE_WORKERS) this.spares.push(fresh());
+    return child;
   }
 
   /** A gateway lease for a run executed here. Like a worker's, it lapses once the run stops or is killed. */
@@ -194,6 +210,8 @@ export class Supervisor {
   async stop(): Promise<void> {
     clearInterval(this.poller);
     process.off('SIGINT', this.onSigint);
+    // A spare exits once its channel closes; killing the tree also covers one still booting.
+    for (const spare of this.spares.splice(0)) killTree(spare);
     const pending = [...this.workers.values()].map((w) => w.done);
     await Promise.all([...this.workers.keys(), ...this.own.keys()].map((id) => this.kill(id, 'supervisor_stop')));
     await Promise.all(pending);
@@ -256,9 +274,9 @@ export class Supervisor {
     return { runId, state: run.state, reason: run.reason ?? '' };
   }
 
-  /** For chaos tests only: the gateway process and URL, and a worker, so a test can kill one. */
-  chaosHandles(runId = ''): { gateway?: ChildProcess; gatewayUrl: string; worker?: { child: ChildProcess; capability: string } } {
-    return { gateway: this.gateway, gatewayUrl: this.gatewayUrl, worker: this.workers.get(runId) };
+  /** For chaos tests only: the gateway process and URL, a worker and the spares, so a test can kill one. */
+  chaosHandles(runId = ''): { gateway?: ChildProcess; gatewayUrl: string; worker?: { child: ChildProcess; capability: string }; spares: ChildProcess[] } {
+    return { gateway: this.gateway, gatewayUrl: this.gatewayUrl, worker: this.workers.get(runId), spares: [...this.spares] };
   }
 
   /** Picks up kills asked for through the database: the dashboard button and `alfred kill`. */

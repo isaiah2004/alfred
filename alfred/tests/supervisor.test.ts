@@ -44,3 +44,23 @@ test('stopping waits for a kill that is still in flight', { timeout: 30_000 }, a
   await sup.stop();
   assert.deepEqual(await kill, []);
 });
+
+test('each run gets its own worker, booted ahead as a spare, and stopping kills the spares', { timeout: 30_000 }, async (t) => {
+  const { sup } = await boot(t);
+  const first = await sup.startRun('cartchurn', { writes: 1, pauseMs: 5 });
+  const spares = sup.chaosHandles().spares;
+  assert.equal(spares.length, 2);
+  const firstPid = sup.chaosHandles(first.runId).worker?.child.pid;
+  assert.equal((await first.done).state, 'completed');
+  const second = await sup.startRun('cartchurn', { writes: 1, pauseMs: 5 });
+  // The second run starts in the first spare: a fresh process, never the first run's.
+  const secondPid = sup.chaosHandles(second.runId).worker?.child.pid;
+  assert.equal(secondPid, spares[0]!.pid);
+  assert.notEqual(secondPid, firstPid);
+  assert.equal((await second.done).state, 'completed');
+  const left = sup.chaosHandles().spares;
+  const gone = left.map((c) => new Promise((resolve) => c.once('exit', resolve)));
+  await sup.stop();
+  await Promise.all(gone);
+  assert.ok(left.every((c) => c.exitCode !== null || c.signalCode !== null));
+});
