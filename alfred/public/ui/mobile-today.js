@@ -80,21 +80,26 @@ function comingUp(all) {
     }))];
 }
 
-/** Wishlist items Alfred found at or under their target this week. */
-function freshFinds(s, wishlist) {
+/** Wishlist items Alfred found at or under their target this week, one card each. Radar shows them too. */
+export function findRows(s, wishlist) {
   if (!s) return [];
-  const targets = new Map((wishlist ?? []).map((w) => [`need_wish_${w.id}`, w.targetPrice]));
+  const targets = new Map((Array.isArray(wishlist) ? wishlist.filter(Boolean) : []).map((w) => [`need_wish_${w.id}`, w.targetPrice]));
   const finds = (s.decisions ?? []).flatMap((d) => {
     const need = (s.needs ?? []).find((n) => n.id === d.needId);
     const o = (d.options ?? []).find((x) => x.id === d.chosenId);
     const target = targets.get(d.needId);
     return need?.source === 'wishlist' && o?.price !== undefined && !(o.price > target) ? [{ need, o, target }] : [];
   });
-  const rows = finds.map(({ need, o, target }) => div('card find', tile('tag'),
+  return finds.map(({ need, o, target }) => div('card find', tile('tag'),
     div('grow', el('strong', {}, `${capital(need.item)} · ${storeName(o.storeId ?? '')}`),
       span('sub', target ? `${money(o.price)}, under your ${money(target)} target.` : `Found at ${money(o.price)}.`),
       lineFor(s, need.id) ? pill('ok', icon('check'), 'In your cart') : pill('warn', 'Left out to fit your budget')),
     el('b', { className: 'price num' }, money(o.price))));
+}
+
+function freshFinds(s, wishlist) {
+  if (!s) return [];
+  const rows = findRows(s, wishlist);
   return [section('Fresh finds', '#radar', 'Open radar'),
     rows.length ? div('stack', ...rows) : div('card empty', 'Nothing under your targets yet. I’ll tell you when a price drops.')];
 }

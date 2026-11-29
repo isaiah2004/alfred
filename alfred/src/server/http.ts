@@ -10,7 +10,7 @@ import { createGuard } from './guard.ts';
 import { upcoming } from './upcoming.ts';
 
 /** Starts the bounded local monitoring server. */
-export async function startDashboard(o: { db: Db; bus: Bus; port: number; publicDir: string; costBudgetUsd?: number; caps?: { capPerOrder: number; capPerWeek: number }; dataDir?: string; clock?: Clock; actions?: Parameters<typeof handleSession>[3]['actions'] }): Promise<{ port: number; close(): Promise<void> }> {
+export async function startDashboard(o: { db: Db; bus: Bus; port: number; publicDir: string; costBudgetUsd?: number; caps?: { capPerOrder: number; capPerWeek: number }; dataDir?: string; clock?: Clock; checkEveryMinutes?: number; actions?: Parameters<typeof handleSession>[3]['actions'] }): Promise<{ port: number; close(): Promise<void> }> {
   // Pages get the guard token. `/` is the judge portal; `/classic` keeps the original page.
   const pages: Record<string, string> = { '/': 'ui/portal.html', '/classic': 'index.html', '/portal': 'ui/portal.html', '/m': 'ui/mobile.html', '/d': 'ui/desktop.html' };
   const files: Record<string, string> = { '/app.js': 'app.js', '/style.css': 'style.css', '/session.js': 'session.js', '/session.css': 'session.css', '/timeline.js': 'timeline.js', '/timeline.css': 'timeline.css' };
@@ -39,7 +39,7 @@ export async function startDashboard(o: { db: Db; bus: Bus; port: number; public
         weekSpend: o.db.spendSince(new Date(Date.now() - SPEND_WINDOW_MS).toISOString()), clock: { simulated: at !== undefined, now: new Date(o.clock?.now() ?? Date.now()).toISOString() },
       });
       if (req.method === 'GET' && url.pathname === '/api/events') { const after = Number(url.searchParams.get('after') ?? 0); return json(200, o.bus.recent(300).filter((e) => (e.id ?? 0) > after).map(stamp)); }
-      if (req.method === 'GET' && url.pathname === '/api/upcoming') return json(200, upcoming(o.dataDir, o.clock?.now() ?? Date.now()));
+      if (req.method === 'GET' && url.pathname === '/api/upcoming') return json(200, { ...upcoming(o.dataDir, o.clock?.now() ?? Date.now()), checkEveryMinutes: o.checkEveryMinutes ?? null });
       if (req.method === 'GET' && url.pathname === '/api/timeline') return json(200, timelineRuns(o.bus, url.searchParams.get('since'), at));
       if (req.method === 'GET' && url.pathname === '/api/stream') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });

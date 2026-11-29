@@ -4,7 +4,8 @@ import { simBadge } from './format.js';
 import { activityView, rulesView } from './mobile-activity.js';
 import { navBar } from './mobile-nav.js';
 import { sessionView } from './mobile-session.js';
-import { radarView, weekView, youView } from './mobile-tabs.js';
+import { radarView } from './mobile-radar.js';
+import { weekView, youView } from './mobile-tabs.js';
 import { todayView } from './mobile-today.js';
 
 const KEPT_EVENTS = 300;

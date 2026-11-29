@@ -1,0 +1,5 @@
+/* Radar: watched items with their target pill on the right, and the price-check card. */
+.watch > .chip { align-self: flex-start; flex: none; margin-top: 2px; }
+.monitor strong { white-space: normal; }
+.monitor > .chip { flex: none; }
+.watch .ago { white-space: nowrap; }

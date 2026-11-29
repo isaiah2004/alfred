@@ -7,6 +7,8 @@ import { Db } from '../src/core/db.ts';
 import { Bus } from '../src/core/bus.ts';
 import { startDashboard } from '../src/server/http.ts';
 import { upcoming } from '../src/server/upcoming.ts';
+import { JOB_DEFS } from '../src/agent/registry.ts';
+import { priceCheckEvery } from '../src/commands/start.ts';
 
 const SUNDAY = Date.parse('2026-11-29T03:30:00.000Z');
 const ics = (...events: string[]) => ['BEGIN:VCALENDAR', 'VERSION:2.0', ...events, 'END:VCALENDAR', ''].join('\r\n');
@@ -44,4 +46,14 @@ test('GET /api/upcoming is served read-only and a POST to it is refused', async 
   const body = await res.json() as { events: unknown[]; wishlist: unknown[] };
   assert.ok(Array.isArray(body.events) && body.wishlist.length === 3);
   assert.notEqual((await fetch(`${base}/api/upcoming`, { method: 'POST', headers: { origin: base } })).status, 200);
+});
+
+test('GET /api/upcoming says how often prices are checked, from the scheduler config, or null without one', async (t) => {
+  assert.equal(priceCheckEvery(), (JOB_DEFS.find((d) => d.name === 'sync')!.cadence as { every: number }).every);
+  const db = new Db(':memory:');
+  const servers = [await startDashboard({ db, bus: new Bus(db), port: 0, publicDir: resolve('public'), checkEveryMinutes: 30 }),
+    await startDashboard({ db, bus: new Bus(db), port: 0, publicDir: resolve('public') })];
+  t.after(async () => { for (const s of servers) await s.close(); db.close(); });
+  const read = async (s: { port: number }) => (await (await fetch(`http://127.0.0.1:${s.port}/api/upcoming`)).json() as { checkEveryMinutes: unknown }).checkEveryMinutes;
+  assert.deepEqual([await read(servers[0]!), await read(servers[1]!)], [30, null]);
 });

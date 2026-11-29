@@ -9,6 +9,12 @@ import { Scheduler } from '../proc/scheduler.ts';
 import { Supervisor } from '../proc/supervisor.ts';
 import { startDashboard } from '../server/http.ts';
 
+/** How often the scheduler checks prices, from its config: the minutes between `sync` runs (they include the deal watch). */
+export function priceCheckEvery(): number | undefined {
+  const cadence = JOB_DEFS.find((d) => d.name === 'sync')?.cadence;
+  return cadence && 'every' in cadence ? cadence.every : undefined;
+}
+
 /**
  * The supervisor (gateway and mock stores), the dashboard and the scheduler, wired together.
  * `actions` is the Session page's checkout: Approve all through the supervisor's tokens unless a test injects one.
@@ -23,7 +29,7 @@ export async function startAlfred(cfg: Config, o: { clock: Clock; actions?: Sess
   try {
     await supervisor.start();
     actions = o.actions ?? createCheckout({ supervisor, db: supervisor.db, cfg });
-    dashboard = await startDashboard({ db: supervisor.db, bus: supervisor.bus, port: cfg.port, publicDir: join(cfg.root, 'public'), costBudgetUsd: cfg.costBudgetUsd, caps: cfg, dataDir: cfg.dataDir, clock: o.clock, actions });
+    dashboard = await startDashboard({ db: supervisor.db, bus: supervisor.bus, port: cfg.port, publicDir: join(cfg.root, 'public'), costBudgetUsd: cfg.costBudgetUsd, caps: cfg, dataDir: cfg.dataDir, clock: o.clock, checkEveryMinutes: priceCheckEvery(), actions });
   } catch (e) {
     await supervisor.stop();
     throw e;
