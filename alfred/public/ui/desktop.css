@@ -28,7 +28,16 @@ body { overflow: hidden; }
 /* The screen: the phone's column, wider, scrolling on its own. */
 .main { grid-area: main; overflow-y: auto; }
 #app { max-width: 760px; min-height: 0; padding: 24px 32px 40px; }
-#app .soon { margin: 0; padding: 0 0 4px; }
+/* Home: no grid (the sidebar is the grid), a glance at the week, then Coming up three to a row (two on narrow screens) with full titles. */
+#app .homelink { display: none; }
+#app .soon { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin: 0; padding: 0; overflow: visible; }
+#app .upcoming { width: auto; align-items: flex-start; }
+#app .upcoming h3 { display: block; }
+.glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; padding: 14px 16px; }
+.glance-cell { display: flex; align-items: center; gap: 12px; min-width: 0; color: inherit; text-decoration: none; }
+.glance .tile { width: 44px; height: 44px; border-radius: 13px; }
+.glance .tile .icon { width: 20px; height: 20px; }
+.glance b { display: block; margin-top: 2px; font: 700 16px/20px var(--f-head); }
 #app .cta { margin-bottom: -40px; padding-bottom: 28px; }
 
 /* What Alfred did, beside every other screen. */
