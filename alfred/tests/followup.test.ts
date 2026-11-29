@@ -148,12 +148,21 @@ test('the next round comes when the store says the soonest open order is due, ne
   assert.deepEqual(waits, [15 * MINUTE_MS, 30_000]);
 });
 
-test('a stopped follow-up reports its open orders still_open, not aborted', async () => {
+test('a stopped follow-up reports its open orders still_open with the time each is due', async () => {
   const { rt, steps } = fakeRt({ dealsmart: [{ status: 'confirmed', etaMinutes: 4 * 1440 }] });
   const stop = new AbortController();
-  const out = await followUp(rt, [submitted('dealsmart', 'o2')], { maxPolls: 5, intervalMs: 0, sleep: async () => stop.abort(), stop: stop.signal });
+  const now = () => Date.parse('2031-01-05T03:30:00.000Z');
+  const out = await followUp(rt, [submitted('dealsmart', 'o2')], { maxPolls: 5, intervalMs: 0, sleep: async () => stop.abort(), now, stop: stop.signal });
   assert.deepEqual(out, [{ storeId: 'dealsmart', orderId: 'o2', final: 'still_open', polls: 1 }]);
-  assert.ok(steps.some((s) => s.title === 'followup_poll_limit'));
+  const dueAt = '2031-01-09T03:30:00.000Z';
+  assert.deepEqual(steps.map((s) => [s.title, s.data.dueAt]), [['order_status', dueAt], ['followup_poll_limit', dueAt]]);
+});
+
+test('an order whose store gives no ETA ends still_open with no due time', async () => {
+  const { rt, steps } = fakeRt({ instamart: [{ status: 'placed' }] });
+  await followUp(rt, [submitted('instamart', 'o1')], { maxPolls: 1, intervalMs: 0, sleep: noWait });
+  const limit = steps.find((s) => s.title === 'followup_poll_limit');
+  assert.ok(limit && !('dueAt' in limit.data));
 });
 
 test('both mock stores deliver on the injected clock, whatever Date.now says', (t) => {

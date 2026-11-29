@@ -102,7 +102,7 @@ async function followup(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
   const clock = followClock(() => env.db.getControl(CLOCK_MARK));
   const deadlineMs = rt.budget?.deadlineMs;
   const stop = deadlineMs === undefined ? undefined : AbortSignal.timeout(Math.max(0, deadlineMs - FOLLOWUP_MARGIN_MS));
-  const orders = await followUp(rt, Session.parse(stored).results, { maxPolls: FOLLOWUP_POLLS, intervalMs: FOLLOWUP_INTERVAL_MS, sleep: clock.sleep, stop });
+  const orders = await followUp(rt, Session.parse(stored).results, { maxPolls: FOLLOWUP_POLLS, intervalMs: FOLLOWUP_INTERVAL_MS, sleep: clock.sleep, now: clock.now, stop });
   return { state: 'completed', reason: orders.map((o) => `${o.storeId} ${o.orderId}: ${o.final}`).join('; ') || 'no submitted orders' };
 }
 

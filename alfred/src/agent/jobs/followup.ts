@@ -19,6 +19,8 @@ export interface FollowUpOpts {
   intervalMs: number;
   /** Waits on the job's clock. */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+  /** The job's clock, to turn a store's ETA into the time an order is due. */
+  now?: () => number;
   /** Ends the follow-up, not the run: orders still open then are reported `still_open`. */
   stop?: AbortSignal;
 }
@@ -39,6 +41,8 @@ interface Order {
   polls: number;
   final?: string;
   etaMs?: number;
+  /** When the store last said the order would arrive, on the job's clock. */
+  dueAt?: string;
 }
 
 /**
@@ -59,7 +63,7 @@ export async function followUp(
   for (let round = 1; round <= opts.maxPolls; round++) {
     const open = orders.filter((o) => o.final === undefined);
     if (open.length === 0 || rt.signal.aborted || opts.stop?.aborted) break;
-    await Promise.all(open.map((o) => poll(rt, o)));
+    await Promise.all(open.map((o) => poll(rt, o, opts.now ?? Date.now)));
     const left = orders.filter((o) => o.final === undefined);
     if (round < opts.maxPolls && left.length && !rt.signal.aborted) {
       const wait = Math.max(opts.intervalMs, Math.min(...left.map((o) => o.etaMs ?? opts.intervalMs)));
@@ -74,14 +78,15 @@ export async function followUp(
       o.final = 'aborted';
     } else {
       o.final = 'still_open';
-      await rt.step('followup_poll_limit', { storeId: o.storeId, orderId: o.orderId, polls: o.polls });
+      // Not a failure: the order is on its way and the store app has it. The due time says when.
+      await rt.step('followup_poll_limit', { storeId: o.storeId, orderId: o.orderId, polls: o.polls, ...(o.dueAt && { dueAt: o.dueAt }) });
     }
   }
 
   return orders.map(({ storeId, orderId, final, polls }) => ({ storeId, orderId, final: final ?? 'still_open', polls }));
 }
 
-async function poll(rt: Rt, o: Order): Promise<void> {
+async function poll(rt: Rt, o: Order, now: () => number): Promise<void> {
   o.polls++;
   const r = await rt.call(`${o.storeId}.order_status`, { orderId: o.orderId }, `follow order ${o.orderId}`);
   if (!r.ok) {
@@ -92,9 +97,10 @@ async function poll(rt: Rt, o: Order): Promise<void> {
   }
   const status = statusOf(r.result);
   o.etaMs = etaOf(r.result);
+  if (o.etaMs !== undefined) o.dueAt = new Date(now() + o.etaMs).toISOString();
   if (status !== o.status) {
     o.status = status;
-    await rt.step('order_status', { storeId: o.storeId, orderId: o.orderId, status });
+    await rt.step('order_status', { storeId: o.storeId, orderId: o.orderId, status, ...(o.dueAt && { dueAt: o.dueAt }) });
   }
   if (TERMINAL.has(status)) o.final = status;
 }
