@@ -35,11 +35,14 @@ export function personaNames(dataDir: string): string[] {
 }
 
 /**
- * Copies `dataDir` (minus personas/) into `into`, then the persona folder on top. Returns the persona's
- * story. An unknown name is refused before anything is copied.
+ * Copies `dataDir` (minus personas/ and traps/) into `into`, then the persona folder and each trap folder on
+ * top. Returns the persona's story. An unknown name is refused before anything is copied.
  */
-export function layerPersona(dataDir: string, name: string, into: string): Persona {
+export function layerPersona(dataDir: string, name: string, into: string, traps: string[] = []): Persona {
   if (!personaNames(dataDir).includes(name)) throw new ToolError('INVALID_ARGS', `unknown persona "${name}"; one of: ${personaNames(dataDir).join(', ')}`);
+  const known = folders(join(dataDir, 'traps'));
+  const unknown = traps.find((t) => !known.includes(t));
+  if (unknown !== undefined) throw new ToolError('INVALID_ARGS', `unknown trap "${unknown}"; one of: ${known.join(', ')}`);
   const own = join(dataDir, 'personas', name);
   let persona: Persona;
   try {
@@ -47,8 +50,9 @@ export function layerPersona(dataDir: string, name: string, into: string): Perso
   } catch (e) {
     throw new ToolError('INVALID_ARGS', `personas/${name}/persona.json: ${e instanceof Error ? e.message : String(e)}`);
   }
-  cpSync(dataDir, into, { recursive: true, filter: (src) => src !== join(dataDir, 'personas') });
+  cpSync(dataDir, into, { recursive: true, filter: (src) => src !== join(dataDir, 'personas') && src !== join(dataDir, 'traps') });
   cpSync(own, into, { recursive: true, filter: (src) => src !== join(own, 'persona.json') });
+  for (const t of traps) cpSync(join(dataDir, 'traps', t), into, { recursive: true });
   return persona;
 }
 

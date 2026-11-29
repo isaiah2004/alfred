@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { ToolError } from '../core/errors.ts';
 import { parseIcs } from '../domain/calendar.ts';
+import { flaggedEvents } from '../domain/injection.ts';
 import { parseNutrition, type Ingredient } from '../domain/nutrition.ts';
 import { istDate } from '../domain/signals.ts';
 import { CalendarEvent, DietGoals, FitnessDay, PantryItem, Person, WeekInputs, WishItem } from '../domain/schemas.ts';
@@ -38,9 +39,11 @@ const json = <T>(schema: z.ZodType<T>) => (text: string): T => schema.parse(JSON
 
 /**
  * Parses week/calendar.ics plus, given `now`, the overlays feed/calendar-YYYY-MM-DD.ics dated up to its
- * IST date. A later file wins for the same event id.
+ * IST date. A later file wins for the same event id. `flagged` names events whose text hides an instruction.
  */
-export function loadCalendar(dataDir: string, parse: Parsers<unknown>['ics'], now?: string): ReturnType<Parsers<unknown>['ics']> {
+export function loadCalendar(dataDir: string, parse: Parsers<unknown>['ics'], now?: string): ReturnType<Parsers<unknown>['ics']> & {
+  flagged: ReturnType<typeof flaggedEvents>;
+} {
   const feed = join(dataDir, 'feed');
   const today = now === undefined ? '' : istDate(now);
   const overlays = (today && existsSync(feed) ? readdirSync(feed) : [])
@@ -51,21 +54,23 @@ export function loadCalendar(dataDir: string, parse: Parsers<unknown>['ics'], no
     .sort();
   const events = new Map<string, CalendarEvent>();
   const skipped: string[] = [];
+  const flagged: ReturnType<typeof flaggedEvents> = [];
   for (const file of ['week/calendar.ics', ...overlays.map((f) => `feed/${f}`)]) {
     const parsed = load(dataDir, file, (text) => {
       // A truncated file would read as every event having been removed.
       if (!text.includes('END:VCALENDAR')) throw new Error('not a complete calendar');
+      flagged.push(...flaggedEvents(text));
       return parse(text);
     });
     for (const event of parsed.events) events.set(event.id, event);
     skipped.push(...parsed.skipped);
   }
-  return { events: [...events.values()], skipped };
+  return { events: [...events.values()], skipped, flagged };
 }
 
 /** Loads data/week/*, data/nutrition.json and the calendar as of `now`. Wishlist and people are optional. */
 export function loadWeekInputs<I>(dataDir: string, weekStart: string, parsers: Parsers<I>, now?: string): {
-  inputs: WeekInputs; ingredients: I[]; skipped: string[];
+  inputs: WeekInputs; ingredients: I[]; skipped: string[]; flagged: ReturnType<typeof flaggedEvents>;
 } {
   const calendar = loadCalendar(dataDir, parsers.ics, now);
   const raw = {
@@ -81,5 +86,5 @@ export function loadWeekInputs<I>(dataDir: string, weekStart: string, parsers: P
   if (!parsed.success) throw new ToolError('INVALID_ARGS', `week inputs: ${problem(parsed.error)}`, { file: 'week' });
   const inputs = parsed.data;
   const ingredients = load(dataDir, 'nutrition.json', (text) => parsers.nutrition(JSON.parse(text)));
-  return { inputs, ingredients, skipped: calendar.skipped };
+  return { inputs, ingredients, skipped: calendar.skipped, flagged: calendar.flagged };
 }
