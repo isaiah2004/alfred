@@ -58,7 +58,7 @@ export function household(dataDir: string | undefined, nowMs: number, synced?: s
     for (const e of read(file, (t) => parseIcs(t).events, [])) {
       const left = Math.round((Date.parse(e.start.slice(0, 10)) - Date.parse(today)) / DAY_MS);
       // A later overlay replaces an event, including moving it out of the window.
-      if (e.kind === 'other' && SPORT.test(e.title) && left >= 0 && left <= AHEAD_DAYS) events.set(e.id, { id: e.id, title: e.title, start: e.start, daysLeft: left });
+      if ((e.kind === 'race' || e.kind === 'other') && SPORT.test(e.title) && left >= 0 && left <= AHEAD_DAYS) events.set(e.id, { id: e.id, title: e.title, start: e.start, daysLeft: left });
       else events.delete(e.id);
     }
   }

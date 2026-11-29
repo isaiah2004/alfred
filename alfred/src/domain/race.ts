@@ -1,5 +1,5 @@
 // Race week: a long race in the planned week adds carbohydrate-rich food for the days before it.
-import type { Adjustment, Need, WeekInputs } from './schemas.ts';
+import type { Adjustment, CalendarEvent, Need, WeekInputs } from './schemas.ts';
 
 /** Calendar titles are matched as data only; nothing in them is followed as an instruction. */
 const LONG_RACE = /\b(half[ -]?marathon|marathon|ultra)\b/i;
@@ -16,10 +16,13 @@ function addDays(date: string, days: number): string {
   return value.toISOString().slice(0, 10);
 }
 
+/** The day carb loading starts for a race, by the same rule, or undefined when the race is too short to load for. */
+export const carbLoadFrom = (race: CalendarEvent): string | undefined => (LONG_RACE.test(race.title) ? addDays(race.start, -LOAD_DAYS) : undefined);
+
 /** Rule race_carb_load: a half marathon or longer within the week adds two days of carb loading before it. */
 export function carbLoadNeeds(w: WeekInputs): { needs: Need[]; adjustments: Adjustment[] } {
   const end = addDays(w.weekStart, 6);
-  const race = w.calendar.filter((e) => e.kind === 'other' && LONG_RACE.test(e.title) && e.start >= w.weekStart && e.start <= end)
+  const race = w.calendar.filter((e) => e.kind === 'race' && LONG_RACE.test(e.title) && e.start >= w.weekStart && e.start <= end)
     .sort((a, b) => a.start.localeCompare(b.start))[0];
   if (!race) return { needs: [], adjustments: [] };
   const needs = CARB_LOAD.map((c): Need => ({

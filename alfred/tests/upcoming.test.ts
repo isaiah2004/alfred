@@ -36,6 +36,19 @@ test('upcoming reads overlays dated up to today only and skips a bad file instea
   assert.deepEqual(upcoming(undefined, SUNDAY), { events: [], wishlist: [] });
 });
 
+test('races are their own kind, by category or title, and show in upcoming with the day carb loading starts', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'alfred-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'week'));
+  writeFileSync(join(dir, 'week', 'calendar.ics'), ics(event('h', '20261206', '', 'City half marathon'), event('k', '20261202', '', 'Parkrun 5K'),
+    event('t', '20261210', 'RACE', 'Sprint tri'), event('w', '20261201', '', 'Weekly work planning'), event('n', '20261203', '', 'Track intervals')));
+  const r = upcoming(dir, SUNDAY);
+  assert.deepEqual(r.events.map((e) => [e.title, e.kind, e.daysLeft, e.carbLoadFrom]), [
+    ['Parkrun 5K', 'race', 3, undefined], ['City half marathon', 'race', 7, '2026-12-04'], ['Sprint tri', 'race', 11, undefined]]);
+  // The runner persona's race now reaches Coming up.
+  assert.deepEqual(upcoming(resolve('data/personas/runner'), SUNDAY).events.map((e) => [e.title, e.kind, e.carbLoadFrom]), [['City half marathon', 'race', '2026-12-04']]);
+});
+
 test('GET /api/upcoming is served read-only and a POST to it is refused', async (t) => {
   const db = new Db(':memory:');
   const server = await startDashboard({ db, bus: new Bus(db), port: 0, publicDir: resolve('public'), dataDir: resolve('data') });
