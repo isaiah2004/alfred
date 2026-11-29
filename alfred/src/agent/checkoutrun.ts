@@ -45,7 +45,7 @@ interface Run { id: string; action: string; trace: TraceWriter; orders: number; 
 /** The Session page's actions. An order needs policy and an unused token; `kill_all` stops everything. */
 export function createCheckout({ supervisor, db, cfg, followUp }: CheckoutDeps): SessionActions {
   const { tokens, bus } = supervisor;
-  // With its budget, so the runtime enforces the job's call cap and deadline, and at the week's time.
+  // With its budget, so the runtime enforces the job's call cap and deadline. `now` is the week's time: the run summary's start.
   const budget = JOB_DEFS.find((d) => d.name === 'followup')?.budget;
   const clock = followClock(() => db.getControl(CLOCK_MARK));
   const follow = followUp ?? ((sessionId: string) => supervisor.startRun('followup', { sessionId, budget, now: new Date(clock.now()).toISOString() }, 'checkout'));

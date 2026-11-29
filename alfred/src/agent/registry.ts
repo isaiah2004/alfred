@@ -14,6 +14,5 @@ export const JOB_DEFS: JobDef[] = [
   { name: 'pantry.tick', tier: 'script', cadence: { daily: [[6, 0]] }, budget: { deadlineMs: 10_000, toolCalls: 0, tokens: 0 } },
   { name: 'checkin', tier: 'agent', cadence: { daily: [[8, 0], [20, 0]] }, budget: { deadlineMs: 120_000, toolCalls: 30, tokens: 4000 } },
   { name: 'weekly', tier: 'weekly', cadence: { weekly: [0, 9] }, budget: { deadlineMs: 300_000, toolCalls: 120, tokens: 8000 } },
-  // Long enough to follow a real-time Instamart order, delivered after 15 minutes.
-  { name: 'followup', tier: 'event', budget: { deadlineMs: 1_800_000, toolCalls: 60, tokens: 0 } },
+  { name: 'followup', tier: 'event', budget: { deadlineMs: 600_000, toolCalls: 60, tokens: 0 } },
 ];

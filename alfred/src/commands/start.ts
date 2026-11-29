@@ -31,26 +31,29 @@ export async function startAlfred(cfg: Config, o: { clock: Clock; actions?: Sess
   let actions: SessionActions;
   // One clock for every process: the gateway and the workers follow these marks, in real or simulated time.
   let mark = nextMark(o.clock);
-  const publish = () => supervisor.db.setControl(CLOCK_MARK, JSON.stringify(mark = nextMark(o.clock, mark)));
+  const publish = () => {
+    try { supervisor.db.setControl(CLOCK_MARK, JSON.stringify(mark = nextMark(o.clock, mark))); } catch { /* the next tick tries again; a stale mark reads as real time */ }
+  };
   publish();
+  const marks = setInterval(publish, MARK_EVERY_MS);
   try {
     await supervisor.start();
     actions = o.actions ?? createCheckout({ supervisor, db: supervisor.db, cfg });
     dashboard = await startDashboard({ db: supervisor.db, bus: supervisor.bus, port: cfg.port, publicDir: join(cfg.root, 'public'), costBudgetUsd: cfg.costBudgetUsd, caps: cfg, dataDir: cfg.dataDir, clock: o.clock, checkEveryMinutes: priceCheckEvery(), actions });
   } catch (e) {
+    clearInterval(marks);
     await supervisor.stop();
     throw e;
   }
   const escalations = escalateUrgent({ bus: supervisor.bus, db: supervisor.db, requestCheckin: (reason) => scheduler.requestCheckin(reason) });
-  const marks = setInterval(publish, MARK_EVERY_MS);
   scheduler.start();
   return {
     supervisor, scheduler, escalations, actions, port: dashboard.port,
     /** Stops starting jobs first, then the dashboard, then kills any live run and the gateway. */
     async stop(): Promise<void> {
+      clearInterval(marks);
       escalations.stop();
       await scheduler.stop();
-      clearInterval(marks);
       await dashboard.close();
       await supervisor.stop();
     },
