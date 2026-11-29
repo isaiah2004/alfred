@@ -7,8 +7,9 @@ import { div, icon, raised, span, tile } from './kit.js';
 import { FEATURES } from './mobile-home.js';
 import { VIEWS, has } from './views.js';
 
-/** Home, the phone's home tiles, then Activity and You. */
-const GROUPS = [[['today', 'Home', 'home']], FEATURES, [['activity', 'Activity', 'pulse'], ['you', 'You', 'you']]];
+/** Home and This week, the phone's home tiles (Budget is You, listed below), then Activity and You. */
+const GROUPS = [[['today', 'Home', 'home'], ['session', 'This week', 'list']], FEATURES.filter(([id]) => id !== 'you'),
+  [['activity', 'Activity', 'pulse'], ['you', 'You', 'you']]];
 /** Pages reached from another page light that one. */
 const UNDER = { rules: 'you' };
 const $ = (id) => document.getElementById(id);

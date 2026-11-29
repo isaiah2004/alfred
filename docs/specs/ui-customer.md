@@ -6,32 +6,36 @@ Goal: `/m` and `/d` read like a friendly assistant, in the visual language of th
 
 Bottom bar, a floating white pill: **Home · This week · [on/off] · Activity · You**.
 
-Why this bar: the bar holds the places you come back to on every visit, and the home grid holds the topics you browse. **This week** is the one job Alfred asks of you (the Sunday session), so it gets a tab even though the hero also links there. **Activity** is what Alfred did, the trust and audit trail, so it is one tap away rather than inside You. Radar and Week leave the bar for the grid (Deals, Calendar), where they sit beside Pantry, Fitness, Diet, Gifts and Orders. The switch in the centre is unchanged. Grid screens light Home; the rules light You.
+Why this bar: the bar holds the places you come back to on every visit, and the home grid holds the topics you browse. **This week** is the one job Alfred asks of you (the Sunday session), so it gets a tab even though the hero also links there. **Activity** is what Alfred did, the trust and audit trail, so it is one tap away rather than inside You. Radar and Week leave the bar for the grid (Deals, Calendar), where they sit beside Pantry, Fitness, Diet, Gifts and Orders. The switch in the centre is unchanged. Grid screens light Home; the rules and the Budget tile light You.
 
 - **Home** (`#today`), in the style of a food-delivery home, at 390×844 the hero and the whole grid show without scrolling and Coming up peeks under them:
-  1. date and greeting; the navy hero, unchanged (what Alfred needs, a ring, three stat chips, "Review your week"; it celebrates when the week is ordered);
+  1. date and greeting; the navy hero (what Alfred needs, a ring, three stat chips, one "Review your week" button; it celebrates when the week is ordered). The hero's unlabelled sparkle button is gone: it only repeated the Activity tab;
   2. **the feature grid**: 8 icon tiles, 4 to a row, each a kit tile with a short label and an optional tiny badge on the tile. Badges come only from `/api/session` and `/api/upcoming`; no data, no badge.
 
      | Tile | Route | Badge |
      |---|---|---|
-     | This week (green) | `#session` | "1 pick" (peach) while picks wait, "Ready", "Done" |
+     | Budget (green) | `#you` | "₹X left" this week (`capPerWeek − weekSpend`), "Used up" (peach) at zero |
      | Deals | `#radar` | "2 deals": wishlist items at or under target this week |
      | Calendar | `#week` | soonest event: "today", "tomorrow", "in 2 days" |
      | Pantry | `#pantry` | "9 low": pantry needs this week |
      | Fitness | `#fitness` | "+2 items" from fitness needs |
-     | Meal plan & diet | `#diet` | "+3 items" from diet needs |
+     | Meals & diet | `#diet` | "+3 items" from diet needs |
      | Gifts | `#gifts` | "Pick one" (peach) while a gift pick waits, else the next occasion |
      | Orders | `#orders` | "2 placed" or "1 ready to pay": Sunday and recent mid-week orders |
 
-     A tile whose screen is not built yet shows dimmed, with no badge and no link.
-  3. mid-week approvals, when there are any; then **Coming up** as date-tile cards (the tile on the left; the countdown pill, title and subtitle stacked beside it).
+     A tile whose screen is not built yet shows dimmed and grey, with no badge and no link. In dark mode the navy tiles are lifted a step (a lighter navy and a hairline) so they stand off the page.
+
+     **Budget replaces This week** (`budget_tile`): the hero's button and the bar's This week tab already open the session, while the budget had no way in from Home. It opens You, whose first card is the budget. Labels are short enough to sit on one line, so the grid keeps an even rhythm.
+
+     **One header for the grid screens** (`grid_screen_header`): a "‹ Home" pill, then a small kicker, a big title and one plain line (`page()` in `mobile-tabs.js`). Radar, Week, Pantry, Fitness, Diet, Gifts and Orders all use it.
+  3. mid-week approvals, when there are any; then **Coming up** as date-tile cards (the tile on the left; the countdown pill, title and subtitle stacked beside it). The title is in the body face at 14.5 px and wraps to at most two balanced lines.
 
   **Fresh finds is dropped from Home**: the Deals tile counts the same finds and Radar lists them, so Home stays one screen of entry points plus one row of what is next.
 - **Radar**: what Alfred watches (wishlist items with target pills, "looked 2 min ago"), deals found, and "I check prices every 30 min · last check 2 min ago".
 - **Week**: trips, guests, birthdays, workouts, and how each changed the cart. A navy summary (plans, gift budget, items changed and kept), a month grid with plan days marked (a second month when plans run into it), then one card per plan with its effect in plain sentences, taken from the Sunday session's needs, adjustments and decisions (`week_effects`). Workouts come from the session's fitness adjustments. Races are left out: no data source has them yet.
-- **You**: "₹X left this week" (`capPerWeek − weekSpend`) with a bar, the per-order cap, "Spent on AI so far" (the runs' `cost_usd` against the per-run `costBudgetUsd`), taste rules in plain words (from the diet goals and how Alfred chooses), and "Details for nerds".
-- **Diet** (`#diet`, the home tile "Meal plan & diet"): daily calories and protein, household, grocery budget, what Alfred leaves out, and how workouts and sleep change the week. The data has no meal plan yet.
-- **Session review** and **mid-week approvals**, ending in the raised green "Approve all · ₹X". **What Alfred did**: the checklist. **Details for nerds**: a small link to the full trace.
+- **You**: "₹X left this week" (`capPerWeek − weekSpend`) with a bar, the per-order cap, "Spent on AI so far" (the runs' `cost_usd` against the per-run `costBudgetUsd`; with no model set up it says "$0" and that the run used Alfred's built-in planner, and under a cent it shows "< $0.01"), taste rules in plain words (from the diet goals and how Alfred chooses), and "Details for nerds".
+- **Diet** (`#diet`, the home tile "Meals & diet"): daily calories and protein, household, grocery budget, what Alfred leaves out, and how workouts and sleep change the week. The data has no meal plan yet.
+- **Session review** and **mid-week approvals**, ending in the raised green "Approve all · ₹X". **What Alfred did**: the checklist, under the kicker "Your week so far" ("Just you" belongs to You only). **Details for nerds**: a small link to the full trace.
 
 ## Wording (`plain_words`)
 

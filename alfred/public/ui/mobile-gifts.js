@@ -1,8 +1,9 @@
 // Gifts: birthdays and occasions coming up, their budgets, and the gifts Alfred found for each.
 import { el } from './api.js';
 import { money, plural, storeName } from './format.js';
-import { dateTile, div, hero, icon, pill, raised, section, span, stats, tile } from './kit.js';
+import { dateTile, div, hero, icon, pill, raised, section, stats, tile } from './kit.js';
 import { resultFor, standing } from './mobile-model.js';
+import { page } from './mobile-tabs.js';
 
 const go = (hash) => () => { location.hash = hash; };
 const when = (n) => (n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `${n} days`);
@@ -68,16 +69,13 @@ function summary(occasions, found) {
 }
 
 export function giftsView(ctx) {
-  const back = el('a', { href: '#today', className: 'back' }, icon('back'));
-  back.setAttribute('aria-label', 'Back to Home');
-  back.dataset.key = 'back';
   const occasions = (Array.isArray(ctx.upcoming?.events) ? ctx.upcoming.events : [])
     .filter((e) => e?.kind === 'occasion' && typeof e.start === 'string' && Number.isFinite(e.daysLeft));
   const found = picks(ctx);
-  return [div('head', back, div('', span('sub', 'For the people you love'), el('h2', {}, 'Gifts'))),
+  return page('For the people you love', 'Gifts', 'Birthdays coming up, and the gifts I found for each.',
     summary(occasions, found),
     section('Coming up'),
     occasions.length ? div('stack', ...occasions.map((e) => occasionCard(e, found))) : div('card empty', 'No birthdays or occasions in the next 30 days.'),
     section('Gift picks', found.some((p) => p.needsYou) && '#session', 'Review'),
-    found.length ? div('stack', ...found.map(pickCard)) : div('card empty', 'No gift picks yet. When a birthday is close, I find options and ask you here.')];
+    found.length ? div('stack', ...found.map(pickCard)) : div('card empty', 'No gift picks yet. When a birthday is close, I find options and ask you here.'));
 }
