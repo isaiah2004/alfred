@@ -117,7 +117,7 @@ export function bottomBar(tabs, current, on, toggle) {
   const power = el('button', { type: 'button', className: `power${on ? '' : ' off'}`, onclick: toggle },
     span(on ? 'grain' : '', icon('power')), span('', on ? 'Alfred is on' : 'Alfred is off'));
   power.dataset.key = 'power';
-  settle(power, 'power', on);
+  settle(power, 'power-bar', on);
   power.setAttribute('aria-pressed', String(on));
   power.setAttribute('aria-label', on ? 'Alfred is on. Turn him off' : 'Alfred is off. Turn him on');
   const middle = Math.ceil(links.length / 2);

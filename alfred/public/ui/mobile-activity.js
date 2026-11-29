@@ -10,10 +10,12 @@ const EARLIER = 'activity earlier';
 let runs = [];
 let runsAt = 0;
 let gap = 60_000;
+let runsSettled = false;
 function loadRuns() {
   if (Date.now() - runsAt < gap) return;
   runsAt = Date.now();
-  api.timeline().then((t) => { runs = Array.isArray(t?.runs) ? t.runs : []; gap = 60_000; }).catch(() => { gap = Math.min(gap * 2, 960_000); });
+  api.timeline().then((t) => { runs = Array.isArray(t?.runs) ? t.runs : []; gap = 60_000; }).catch(() => { gap = Math.min(gap * 2, 960_000); })
+    .finally(() => { runsSettled = true; });
 }
 loadRuns();
 
@@ -23,7 +25,8 @@ const seen = new Map();
 let primed = false;
 function moves(rows) {
   const first = !primed;
-  primed = true;
+  // Older run rows arrive with the first timeline answer; until then every draw is a first draw, so history never slides in.
+  if (runsSettled) primed = true;
   const was = new Map(seen);
   seen.clear();
   let n = 0;

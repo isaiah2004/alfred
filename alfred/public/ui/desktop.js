@@ -41,7 +41,7 @@ function sidebar(current) {
 function header() {
   const on = !state.killed;
   const power = raised('power', on ? 'green' : 'off', toggle, icon('power'), on ? 'Alfred is on' : 'Alfred is off');
-  settle(power, 'power', on);
+  settle(power, 'power-header', on);
   power.setAttribute('aria-pressed', String(on));
   power.setAttribute('aria-label', on ? 'Alfred is on. Turn him off' : 'Alfred is off. Turn him on');
   // One line at every width: the part in `.more` drops out first when the header gets narrow.
