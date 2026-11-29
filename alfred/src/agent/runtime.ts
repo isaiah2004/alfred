@@ -115,6 +115,7 @@ export class AgentRuntime {
         live: cfg.live,
         // A bad budget allows no calls at all: the limit fails closed.
         toolBudget: this.budgetInvalid ? 0 : this.budget?.toolCalls,
+        polling: start.job === 'followup',
       },
     });
   }

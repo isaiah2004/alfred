@@ -32,6 +32,8 @@ export interface PolicyContext {
   live: boolean;
   /** The run's tool-call budget, if it has one. */
   toolBudget?: number;
+  /** Only the order follow-up sets it: its polled reads may repeat up to their own `maxRepeats`. */
+  polling?: boolean;
 }
 
 export interface PolicyLimits {
@@ -74,13 +76,11 @@ export class PolicyEngine {
     const rec = this.calls.get(ctx.runId) ?? { total: 0, byKey: new Map() };
     this.calls.set(ctx.runId, rec);
     rec.total++;
-    rec.byKey.set(key, (rec.byKey.get(key) ?? 0) + 1);
-    if ((rec.byKey.get(key) ?? 0) > this.limits.maxIdenticalCalls && tool.kind !== 'read') {
-      return deny('tool_loop', `identical ${name} call repeated ${rec.byKey.get(key)} times`, 'tool_loop');
-    }
-    if ((rec.byKey.get(key) ?? 0) > this.limits.maxIdenticalCalls * 3) {
-      return deny('tool_loop', `identical ${name} call repeated ${rec.byKey.get(key)} times`, 'tool_loop');
-    }
+    const repeats = (rec.byKey.get(key) ?? 0) + 1;
+    rec.byKey.set(key, repeats);
+    // A write may repeat a few times and a read three times as often. Only in the follow-up may a polled read repeat up to its own limit.
+    const maxRepeats = tool.kind !== 'read' ? this.limits.maxIdenticalCalls : (ctx.polling && tool.maxRepeats) || this.limits.maxIdenticalCalls * 3;
+    if (repeats > maxRepeats) return deny('tool_loop', `identical ${name} call repeated ${repeats} times`, 'tool_loop');
     if (ctx.toolBudget !== undefined && rec.total > ctx.toolBudget) return deny('tool_budget', `run used its budget of ${ctx.toolBudget} tool calls`);
     if (rec.total > this.limits.maxCallsPerRun) return deny('tool_loop', `run exceeded ${this.limits.maxCallsPerRun} tool calls`, 'tool_loop');
 

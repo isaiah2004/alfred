@@ -39,6 +39,8 @@ export interface ToolSpec<A = any, R = any> {
   idempotent?: boolean;
   /** Dependency name for the circuit breaker (e.g. "instamart"). */
   dependency?: string;
+  /** For a read meant to be polled: identical calls one run may make before `tool_loop` trips. */
+  maxRepeats?: number;
   /** `signal` is the run's: a read behind a hint must stop when the run does. */
   hints?: (args: A, signal?: AbortSignal) => PolicyHints | Promise<PolicyHints>;
   execute: (args: A, ctx: ToolCtx) => Promise<R>;
