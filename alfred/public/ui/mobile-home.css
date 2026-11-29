@@ -11,3 +11,4 @@
 .feat:active .tile { transform: translateY(2px); }
 /* On the dark page a navy tile needs a hairline to stand off it. */
 @media (prefers-color-scheme: dark) { .feat .tile:not(.green) { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 9%); } }
+.feat.off { opacity: .45; }
