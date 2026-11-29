@@ -6,7 +6,7 @@ Goal: `/m` and `/d` read like a friendly assistant, in the visual language of th
 
 Bottom bar, a floating white pill: **Today · Radar · [on/off] · Week · You**.
 
-- **Today**: date and greeting; the navy hero (what Alfred needs, a ring, three stat chips, "Review your week"); **Coming up** as date-tile cards; **Fresh finds**. When the week is ordered the hero celebrates: orders, money, time saved.
+- **Today**: date and greeting; the navy hero (what Alfred needs, a ring, three stat chips, "Review your week"); **Coming up** as date-tile cards (the tile on the left; the countdown pill, title and subtitle stacked beside it); **Fresh finds**. When the week is ordered the hero celebrates: orders, money, time saved.
 - **Radar**: what Alfred watches (wishlist items with target pills, "looked 2 min ago"), deals found, and "I check prices every 30 min · last check 2 min ago".
 - **Week**: trips, guests, birthdays, workouts, and how each changed the cart.
 - **You**: diet goals, taste rules, "₹X left this week" (`capPerWeek − weekSpend`), "Spent on AI so far".
@@ -46,7 +46,7 @@ Type: Inter Tight 700 for headings (28/31 −0.6, 24/28, 18/22 −0.2, 16/20), 8
 
 ## Components (`public/ui/kit.css|js`)
 
-Raised button (green, white, ghost, glass; 52 px, a 4 px ledge it presses onto); navy hero with a green corner glow, sheen and grain (an inline SVG `feTurbulence`, no image files); stat chips (three cells, white 6% on 10% hairlines); progress ring (64 px, 6 px stroke, green on white 12%); pills; icon tiles (52 px, navy, green or blue); date tiles (48×52, month over day, peach within 7 days); section header with a green link; the floating bar (68 px, radius 24); the checklist ("WHAT I DID · 11 STEPS", 18 px green boxes, a turning dashed box while working, "+6 earlier"). Icons are inline outline SVG paths, stroke 2.
+Raised button (green, white, ghost, glass; 52 px, a 4 px ledge it presses onto); navy hero with a green corner glow, sheen and grain (an inline SVG `feTurbulence`, no image files); stat chips (three cells, white 6% on 10% hairlines); progress ring (64 px, 6 px stroke, green on white 12%); pills; icon tiles (52 px, navy, green or blue); date tiles (a 62×70 calendar page: the month on a navy band, a 27 px day, the weekday; orange band and peach page within 7 days); section header with a green link; the floating bar (68 px, radius 24); the checklist ("WHAT I DID · 11 STEPS", 18 px green boxes, a turning dashed box while working, "+6 earlier"). Icons are Lucide outline paths inlined as SVG, stroke 2 (licence in `public/ui/ICONS-LICENSE.txt`).
 
 ## On/off switch (`switch_not_kill`)
 

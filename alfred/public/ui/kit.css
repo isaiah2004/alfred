@@ -56,12 +56,14 @@
 .tile.green { --sheen: 22%; --grain: 0.5; background: var(--g-green); }
 .tile.blue { --sheen: 30%; background: var(--g-blue); color: var(--navy); }
 
-/* Date tiles: the month over the day, tinted when it is close. */
-.date { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none; width: 48px; height: 52px; border-radius: var(--r-md); background: var(--chip); }
-.date small { font: 600 10px/12px var(--f-body); letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); }
-.date b { font: 700 19px/23px var(--f-head); color: var(--ink); font-variant-numeric: tabular-nums; }
+/* Date tiles: a calendar page with the month on a navy band, tinted orange when it is close. */
+.date { display: flex; flex-direction: column; align-items: center; flex: none; width: 62px; height: 70px; overflow: hidden; border-radius: var(--r-md); background: var(--chip); }
+.date small { align-self: stretch; height: 20px; font: 700 10px/20px var(--f-body); letter-spacing: 1.3px; text-align: center; text-transform: uppercase; color: #fff; background: var(--band); }
+.date b { margin-top: auto; font: 700 27px/30px var(--f-head); letter-spacing: -0.6px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.date span { margin-bottom: auto; padding-bottom: 2px; font: 600 9.5px/11px var(--f-body); letter-spacing: 0.9px; text-transform: uppercase; color: var(--ink2); }
 .date.warn { background: var(--warn-soft); }
-.date.warn small, .date.warn b { color: var(--warn); }
+.date.warn small { background: var(--warn-band); color: #fff; }
+.date.warn span { color: var(--warn-ink); }
 
 /* Section header with an optional green action link. */
 .section { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 26px 4px 12px; }

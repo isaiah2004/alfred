@@ -73,9 +73,8 @@ function comingUp(all) {
   return [section('Coming up', '#week', 'Week'),
     div('soon', ...events.map((e) => {
       const tone = e.daysLeft <= 7 ? 'warn' : '';
-      const card = el('a', { href: '#week', className: 'card upcoming' },
-        div('upcoming-top', dateTile(e.start, tone), pill(tone, when(e.daysLeft))),
-        el('h3', {}, String(e.title ?? '')), span('sub', detail(e)));
+      const card = el('a', { href: '#week', className: 'card upcoming' }, dateTile(e.start, tone),
+        div('grow', pill(tone, when(e.daysLeft)), el('h3', {}, String(e.title ?? '')), span('sub', detail(e))));
       card.dataset.key = `soon ${e.id}`;
       return card;
     }))];

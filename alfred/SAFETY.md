@@ -50,7 +50,7 @@ Enforced by `src/core/policy.ts`, which `src/core/runner.ts` runs before each to
 
 ## Kill switch
 
-`src/proc/supervisor.ts`, `src/proc/gateway.ts`, `src/core/db.ts`. Triggers: the dashboard button, `alfred kill [runId|all]`, Ctrl-C.
+`src/proc/supervisor.ts`, `src/proc/gateway.ts`, `src/core/db.ts`. Triggers: the on/off switch in the middle of the phone's bottom bar, the classic dashboard button, `alfred kill [runId|all]`, Ctrl-C. The switch *is* the kill switch: turning Alfred off calls the same `POST /api/kill`, and turning him on calls the existing resume (`POST /api/kill/clear`), which clears `kill_all` and turns the scheduler back on.
 
 1. Mark runs `killed`. The state is sticky: no writer can change it. `all` also latches `kill_all`.
 2. Revoke approval tokens and gateway leases, aborting store and model requests in flight.
