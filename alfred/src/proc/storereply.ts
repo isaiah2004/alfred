@@ -1,4 +1,5 @@
 // How a store's MCP replies become Alfred's data and errors.
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { TOOL_ERROR_CODES, ToolError } from '../core/errors.ts';
@@ -40,6 +41,17 @@ export function unwrap(res: CallToolResult): unknown {
     throw new ToolError(code, env?.error?.message ?? (text || 'the store refused the call'));
   }
   return env ? env.data : body;
+}
+
+/** One store tool call through `client`: its data, or the ToolError it failed with. */
+export async function callStore(client: Client, name: string, args: Record<string, unknown>, signal: AbortSignal, timeoutMs: number): Promise<unknown> {
+  let res;
+  try {
+    res = await client.callTool({ name, arguments: args }, undefined, { signal, timeout: timeoutMs });
+  } catch (e) {
+    throw upstreamError(e, signal);
+  }
+  return unwrap(res as CallToolResult);
 }
 
 /** Why a store request failed. A revoked lease wins over whatever the transport reported. */

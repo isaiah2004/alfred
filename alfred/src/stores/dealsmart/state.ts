@@ -4,8 +4,10 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { ToolError } from '../../core/errors.ts';
-import { newId, nowIso, round2 } from '../../core/util.ts';
+import { newId, round2 } from '../../core/util.ts';
 import type { Catalog, DealProduct } from './catalog.ts';
+
+const DAY_MS = 86_400_000;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS cart (product_id TEXT PRIMARY KEY, quantity INTEGER NOT NULL);
@@ -30,8 +32,11 @@ export class DealsMartState {
   private db: DatabaseSync;
   private asOf: string;
   private products: Map<string, DealProduct>;
+  /** The week's clock: orders are placed and delivered in its time. */
+  private now: () => number;
 
-  constructor(dbPath: string, catalog: Catalog) {
+  constructor(dbPath: string, catalog: Catalog, now: () => number = Date.now) {
+    this.now = now;
     if (dbPath !== ':memory:') mkdirSync(dirname(dbPath), { recursive: true });
     this.db = new DatabaseSync(dbPath, { timeout: 5000 });
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
@@ -132,7 +137,7 @@ export class DealsMartState {
     this.tx(() => {
       const sell = this.db.prepare('INSERT INTO sold(product_id,quantity) VALUES(?,?) ON CONFLICT(product_id) DO UPDATE SET quantity=quantity+excluded.quantity');
       for (const i of items) sell.run(i.productId, i.quantity);
-      this.db.prepare('INSERT INTO orders(order_id,created_at,total,items) VALUES(?,?,?,?)').run(orderId, nowIso(), total, JSON.stringify(items));
+      this.db.prepare('INSERT INTO orders(order_id,created_at,total,items) VALUES(?,?,?,?)').run(orderId, new Date(this.now()).toISOString(), total, JSON.stringify(items));
       this.db.exec('DELETE FROM cart');
     });
     return { orderId, total };
@@ -142,6 +147,10 @@ export class DealsMartState {
     const row = this.db.prepare('SELECT created_at, total, items FROM orders WHERE order_id=?').get(orderId) as { created_at: string; total: number; items: string } | undefined;
     if (!row) throw new ToolError('NOT_FOUND', `unknown orderId ${orderId}`);
     const items = JSON.parse(row.items) as OrderItem[];
-    return { orderId, status: 'CONFIRMED', total: row.total, items, placedAt: row.created_at, deliveryDays: Math.max(...items.map((i) => i.deliveryDays)) };
+    const deliveryDays = Math.max(0, ...items.map((i) => i.deliveryDays));
+    // Delivered once the slowest item's delivery days have passed on the week's clock.
+    const left = Date.parse(row.created_at) + deliveryDays * DAY_MS - this.now();
+    const etaMinutes = Math.max(0, Math.ceil(left / 60_000));
+    return { orderId, status: etaMinutes ? 'CONFIRMED' : 'DELIVERED', etaMinutes, total: row.total, items, placedAt: row.created_at, deliveryDays };
   }
 }

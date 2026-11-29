@@ -71,9 +71,9 @@ function reply(res: ServerResponse, status: number, message: string): void {
 }
 
 /** Serves the store on 127.0.0.1; only callers holding `token` reach it. Port 0 picks a free port. */
-export async function start(o: { port: number; token: string; dbPath: string; catalogPath?: string }): Promise<{ port: number; close(): Promise<void> }> {
+export async function start(o: { port: number; token: string; dbPath: string; catalogPath?: string; now?: () => number }): Promise<{ port: number; close(): Promise<void> }> {
   if (!o.token) throw new ToolError('INVALID_ARGS', 'a store token is required');
-  const store = new DealsMartState(o.dbPath, loadCatalog(o.catalogPath ?? join(ROOT, 'data', 'catalog', 'deals.json')));
+  const store = new DealsMartState(o.dbPath, loadCatalog(o.catalogPath ?? join(ROOT, 'data', 'catalog', 'deals.json')), o.now);
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (req.url === '/admin' && req.method === 'POST') {

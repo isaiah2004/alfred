@@ -1,6 +1,7 @@
 // The job registry: every job the worker can run, by name, with the local dependencies it needs
 // built from the run's params and the worker's JobEnv. Stores are reached only through `rt.call`.
 import { z } from 'zod';
+import { CLOCK_MARK, followClock } from '../core/clock.ts';
 import type { Db } from '../core/db.ts';
 import { ToolError } from '../core/errors.ts';
 import { parseIcs } from '../domain/calendar.ts';
@@ -20,8 +21,11 @@ import { readRows, runNow, sync, type ScriptDeps } from './jobs/sync.ts';
 import { weeklyJob } from './jobs/weekly.ts';
 import type { AgentRuntime, Job, JobEnv, JobResult } from './runtime.ts';
 
-const FOLLOWUP_POLLS = 20;
+/** Per order, at most. With the stores' ETAs a delivery takes two or three; more orders share the run's call budget. */
+const FOLLOWUP_POLLS = 25;
 const FOLLOWUP_INTERVAL_MS = 30_000;
+/** The follow-up stops this long before the run's deadline, so an order still on its way ends still_open. */
+const FOLLOWUP_MARGIN_MS = 10_000;
 
 /** Signal rows as the jobs see them. A row that no longer parses is left out, never guessed at. */
 export function signalStore(db: Db): SignalStore {
@@ -94,7 +98,11 @@ async function followup(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
   if (!id.success) throw new ToolError('INVALID_ARGS', 'params.sessionId is required');
   const stored = env.db.getSession(id.data);
   if (!stored) throw new ToolError('NOT_FOUND', `no session ${id.data}`);
-  const orders = await followUp(rt, Session.parse(stored).results, { maxPolls: FOLLOWUP_POLLS, intervalMs: FOLLOWUP_INTERVAL_MS });
+  // The week's clock as startAlfred publishes it: simulated in the demo, real time otherwise.
+  const clock = followClock(() => env.db.getControl(CLOCK_MARK));
+  const deadlineMs = rt.budget?.deadlineMs;
+  const stop = deadlineMs === undefined ? undefined : AbortSignal.timeout(Math.max(0, deadlineMs - FOLLOWUP_MARGIN_MS));
+  const orders = await followUp(rt, Session.parse(stored).results, { maxPolls: FOLLOWUP_POLLS, calls: rt.budget?.toolCalls, intervalMs: FOLLOWUP_INTERVAL_MS, sleep: clock.sleep, now: clock.now, stop });
   return { state: 'completed', reason: orders.map((o) => `${o.storeId} ${o.orderId}: ${o.final}`).join('; ') || 'no submitted orders' };
 }
 

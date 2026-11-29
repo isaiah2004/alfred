@@ -1,7 +1,7 @@
 // Behavior of the mock Instamart tools. Inputs and output shapes follow Swiggy's published
 // Instamart MCP reference (mcp.swiggy.com/builders/docs/reference/instamart).
 import { ToolError } from '../../core/errors.ts';
-import { newId, nowIso, round2 } from '../../core/util.ts';
+import { newId, round2 } from '../../core/util.ts';
 import type { Catalog, Product, Variation } from './catalog.ts';
 import type { Address, CartItem, InstamartState, Order } from './state.ts';
 
@@ -42,10 +42,13 @@ export class InstamartStore {
   private state: InstamartState;
   private catalog: Catalog;
   private bySpin = new Map<string, { product: Product; variation: Variation }>();
+  /** The week's clock: orders are placed and delivered in its time. */
+  private now: () => number;
 
-  constructor(state: InstamartState, catalog: Catalog) {
+  constructor(state: InstamartState, catalog: Catalog, now: () => number = Date.now) {
     this.state = state;
     this.catalog = catalog;
+    this.now = now;
     for (const product of catalog.products) for (const variation of product.variations) this.bySpin.set(variation.spinId, { product, variation });
     if (!state.addresses().length) state.insertAddress(DEFAULT_ADDRESS);
   }
@@ -243,7 +246,7 @@ export class InstamartStore {
     const orderId = newId('im');
     this.state.tx(() => {
       for (const i of items) this.state.setStock(i.spinId, this.stockOf(this.known(i.spinId).variation) - i.quantity);
-      this.state.insertOrder({ orderId, createdAt: nowIso(), total, items });
+      this.state.insertOrder({ orderId, createdAt: new Date(this.now()).toISOString(), total, items });
       this.state.clearCart();
     });
     return { orderId, status: 'CONFIRMED', paymentMethod, cartTotal: total, addressId, deliveryAddress: addr.addressLine, deliveryLabel: addr.addressTag };
@@ -270,18 +273,21 @@ export class InstamartStore {
 
   trackOrder({ orderId }: { orderId: string }) {
     const o = this.order(orderId);
-    const minutes = Math.max(0, Math.ceil((Date.parse(o.createdAt) + DELIVERY_MS - Date.now()) / 60_000));
+    const minutes = Math.max(0, Math.ceil((Date.parse(o.createdAt) + DELIVERY_MS - this.now()) / 60_000));
     return {
       orderId, orderTitle: 'Instamart order', orderSubtitle: `${o.items.length} items`,
       status: { statusMessage: minutes ? 'Packing your order' : 'Delivered', etaMinutes: minutes, etaText: minutes ? `${minutes} mins` : 'Delivered' },
       items: o.items.map((i) => ({ name: i.itemName, quantity: i.quantity, price: money(i.discountedFinalPrice * i.quantity) })),
       itemCount: o.items.length, placedAt: o.createdAt, pollingIntervalSeconds: 30,
+      // Also at the top level, where it survives the gateway reading `status` as one string.
+      etaMinutes: minutes,
     };
   }
 
   getDeliveryStatus({ orderId }: { orderId: string }) {
     const deliveryBy = Date.parse(this.order(orderId).createdAt) + DELIVERY_MS;
-    return { orderId, deliveryBy, serverNow: Date.now(), delivered: Date.now() > deliveryBy, pollIntervalSec: 30 };
+    const now = this.now();
+    return { orderId, deliveryBy, serverNow: now, delivered: now > deliveryBy, pollIntervalSec: 30 };
   }
 
   reportError({ tool, errorMessage }: { tool: string; errorMessage: string }) {
