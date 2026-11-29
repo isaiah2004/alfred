@@ -1,0 +1,121 @@
+// What the customer pages share: the loaded week, the live trace and every change (picks, approvals, the on/off switch).
+// A page calls `start(draw)` once; `draw` is called whenever there is something new to show.
+import { api, live } from './api.js';
+
+const KEPT_EVENTS = 300;
+const OFF_CONFIRM = 'Turn Alfred off? He’ll stop right away and won’t order anything until you turn him back on.';
+
+export const state = { data: null, upcoming: null, killed: false, busy: false, offline: false, error: '' };
+const open = new Set(); // disclosures left open, kept across redraws
+const events = new Map(); // recent bus events by id, for What Alfred did
+let latestId = 0;
+let polled = 0;
+let version = 0;
+let applied = 0;
+let draw = () => {};
+
+/** The newest event id seen, so a page can tell when the trace moved. */
+export const latest = () => latestId;
+
+function keep(e) {
+  if (!e.id) return;
+  events.set(e.id, e);
+  latestId = Math.max(latestId, e.id);
+  if (events.size > KEPT_EVENTS) events.delete(Math.min(...events.keys()));
+}
+
+// What is coming up changes slowly, so it is fetched once a minute, not on every poll.
+let upcomingAt = 0;
+function fresh() {
+  if (Date.now() - upcomingAt < 60_000) return Promise.resolve(state.upcoming);
+  upcomingAt = Date.now();
+  return api.upcoming().catch(() => { upcomingAt = 0; return state.upcoming; });
+}
+
+async function load() {
+  const mine = ++version;
+  try {
+    const [sessions, status, newer, upcoming] = await Promise.all([api.sessions(), api.status(), api.events(polled), fresh()]);
+    newer.forEach(keep);
+    // Only polled ids move the cursor, so a gap in the live stream is filled by the next poll.
+    polled = newer.at(-1)?.id ?? polled;
+    // An older reply never overwrites a newer one, or the result of a change made since it started.
+    if (mine < applied) return;
+    applied = mine;
+    if (sessions.week?.id !== state.data?.week?.id) state.error = '';
+    const running = status.runs.filter((r) => r.state === 'running').map((r) => r.id);
+    const sim = status.clock?.simulated ? status.clock.now : null;
+    const weekLeft = status.capPerWeek === null ? null : Math.max(0, status.capPerWeek - status.weekSpend);
+    Object.assign(state, { data: { ...sessions, running }, upcoming, killed: status.killAll, offline: false, sim, weekLeft });
+  } catch {
+    state.offline = true;
+  }
+  draw();
+}
+
+/** Sends one change and records a refusal. The caller reloads to show what was actually stored. */
+async function send(what, request) {
+  try {
+    const res = await request();
+    if (!res.ok) state.error = `${what}: ${res.body.error ?? res.status}`;
+  } catch {
+    state.error = `${what}: Alfred did not answer`;
+  }
+  // Loads that started before this answer are now out of date.
+  applied = ++version;
+}
+
+/** One pick or approval at a time. */
+async function change(what, request) {
+  if (state.busy) return;
+  const focus = document.activeElement?.dataset?.key;
+  Object.assign(state, { busy: true, error: '' });
+  draw();
+  await send(what, request);
+  try {
+    await load();
+  } finally {
+    state.busy = false; // always, or the poll would skip every load from now on
+    draw(focus);
+  }
+}
+
+const pick = (s, d, o) => change('Your pick was not saved', () => api.pick(s.id, d.id, o.id));
+// The hash of what is on screen: the server refuses if the carts changed since.
+const approve = (s) => change('Approval did not finish', () => api.approve(s.id, s.comboHash));
+
+// Turning Alfred off or on never waits behind another change. Off is the kill switch, unchanged.
+let switching = false;
+async function stopOrStart(what, request) {
+  if (switching) return; // a double tap sends one request, not two
+  switching = true;
+  state.error = '';
+  try {
+    await send(what, request);
+    await load();
+  } finally {
+    switching = false;
+  }
+}
+const turnOff = () => !switching && confirm(OFF_CONFIRM) && stopOrStart('Alfred didn’t turn off. Try again', api.kill);
+const resume = () => stopOrStart('Alfred didn’t turn back on. Try again', api.resume);
+/** The switch: off asks first, on does not. */
+export const toggle = () => (state.killed ? resume() : turnOff());
+
+/** What every screen gets: the state plus the changes it may make. */
+export const context = () => ({ ...state, open, events, pick, approve, resume });
+
+export function start(onDraw) {
+  draw = onDraw;
+  addEventListener('hashchange', () => { state.error = ''; draw(); scrollTo(0, 0); });
+  let soon;
+  live((e) => {
+    keep(e);
+    // A burst of events becomes one reload.
+    soon ??= setTimeout(() => { soon = undefined; if (state.busy) draw(); else load(); }, 600);
+  });
+  (async function poll() {
+    setTimeout(poll, 3000); // first, so one bad payload cannot stop the polling
+    if (!state.busy) await load();
+  }());
+}
