@@ -16,8 +16,8 @@ function hero(s, now) {
   return div('hero grain',
     div('eyebrow', `Alfred ${now.finished ? 'finished' : 'noticed'} · Sunday session`),
     el('h2', { className: 'big' }, now.title), el('p', {}, line(s, now)),
-    div('stats', stat('total', 'Total', money(sum(s.carts))), stat('stores', now.filled.length === 1 ? 'Store' : 'Stores', String(now.filled.length)), stat('clock', 'Saved', `${Math.round(s.minutesSaved)} min`)),
-    !now.finished && button('review', 'btn white', () => { location.hash = 'session'; }, icon('arrow'), 'Review your week'));
+    div('stats', stat('wallet', 'Total', money(sum(s.carts))), stat('store', now.filled.length === 1 ? 'Store' : 'Stores', String(now.filled.length)), stat('clock', 'Saved', `${Math.round(s.minutesSaved)} min`)),
+    !now.finished && button('review', 'btn white', () => { location.hash = 'session'; }, icon('list'), 'Review your week'));
 }
 
 export function todayView(ctx) {
