@@ -4,9 +4,29 @@ Goal: `/m` and `/d` read like a friendly assistant, in the visual language of th
 
 ## Screens (`/m`)
 
-Bottom bar, a floating white pill: **Today · Radar · [on/off] · Week · You**.
+Bottom bar, a floating white pill: **Home · This week · [on/off] · Activity · You**.
 
-- **Today**: date and greeting; the navy hero (what Alfred needs, a ring, three stat chips, "Review your week"); **Coming up** as date-tile cards (the tile on the left; the countdown pill, title and subtitle stacked beside it); **Fresh finds**. When the week is ordered the hero celebrates: orders, money, time saved.
+Why this bar: the bar holds the places you come back to on every visit, and the home grid holds the topics you browse. **This week** is the one job Alfred asks of you (the Sunday session), so it gets a tab even though the hero also links there. **Activity** is what Alfred did, the trust and audit trail, so it is one tap away rather than inside You. Radar and Week leave the bar for the grid (Deals, Calendar), where they sit beside Pantry, Fitness, Diet, Gifts and Orders. The switch in the centre is unchanged. Grid screens light Home; the rules light You.
+
+- **Home** (`#today`), in the style of a food-delivery home, at 390×844 the hero and the whole grid show without scrolling and Coming up peeks under them:
+  1. date and greeting; the navy hero, unchanged (what Alfred needs, a ring, three stat chips, "Review your week"; it celebrates when the week is ordered);
+  2. **the feature grid**: 8 icon tiles, 4 to a row, each a kit tile with a short label and an optional tiny badge on the tile. Badges come only from `/api/session` and `/api/upcoming`; no data, no badge.
+
+     | Tile | Route | Badge |
+     |---|---|---|
+     | This week (green) | `#session` | "1 pick" (peach) while picks wait, "Ready", "Done" |
+     | Deals | `#radar` | "2 deals": wishlist items at or under target this week |
+     | Calendar | `#week` | soonest event: "today", "tomorrow", "in 2 days" |
+     | Pantry | `#pantry` | "9 low": pantry needs this week |
+     | Fitness | `#fitness` | "+2 items" from fitness needs |
+     | Meal plan & diet | `#diet` | "+3 items" from diet needs |
+     | Gifts | `#gifts` | "Pick one" (peach) while a gift pick waits, else the next occasion |
+     | Orders | `#orders` | "2 placed" or "1 ready to pay": Sunday and recent mid-week orders |
+
+     A tile whose screen is not built yet shows dimmed, with no badge and no link.
+  3. mid-week approvals, when there are any; then **Coming up** as date-tile cards (the tile on the left; the countdown pill, title and subtitle stacked beside it).
+
+  **Fresh finds is dropped from Home**: the Deals tile counts the same finds and Radar lists them, so Home stays one screen of entry points plus one row of what is next.
 - **Radar**: what Alfred watches (wishlist items with target pills, "looked 2 min ago"), deals found, and "I check prices every 30 min · last check 2 min ago".
 - **Week**: trips, guests, birthdays, workouts, and how each changed the cart.
 - **You**: diet goals, taste rules, "₹X left this week" (`capPerWeek − weekSpend`), "Spent on AI so far".
