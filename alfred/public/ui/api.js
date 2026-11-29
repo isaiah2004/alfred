@@ -24,6 +24,8 @@ export const api = {
   events: (after = 0) => getJson(`/api/events?after=${after}`),
   /** Runs with their steps, for the job timeline. */
   timeline: (since) => getJson(`/api/timeline${since ? `?since=${encodeURIComponent(since)}` : ''}`),
+  /** { events, wishlist } : trips, guests and occasions in the next 30 days, and the wishlist targets. */
+  upcoming: () => getJson('/api/upcoming'),
   pick: (sessionId, decisionId, optionId) => post(`/api/session/${encodeURIComponent(sessionId)}/pick`, { decisionId, optionId }),
   approve: (sessionId, comboHash) => post(`/api/session/${encodeURIComponent(sessionId)}/approve`, { comboHash }),
   kill: () => post('/api/kill'),
