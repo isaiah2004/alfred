@@ -42,16 +42,15 @@ prove each claim.
   approval, the mid-week deal, the kill, a follow-up reaching `delivered`, and the refused
   injection. A claim with no matching record fails the script. Matching is by record type and
   `data.title`/`data.status`, so new step types are copied and indexed without changes here.
+- `evidence_no_keys`: every copied line is scanned for `sk-`, `sk-or-` and `Bearer` strings and for the
+  model keys (whole and a 12-character prefix); the live process also scans for its Keenable and Treg secrets.
+  Only a file and line are ever reported.
 - Line N of an intact trace is the record with `seq` N-1.
 
 ## Files
 `scripts/evidence.ts` (runs and copies), `scripts/evidencelive.ts` (the live week), `scripts/evidenceindex.ts` (claims, leak scan, README),
 `tests/evidence.test.ts`, `package.json` (one script line), `README.md` (Evidence section),
 `evidence/**` (generated).
-
-- `evidence_no_keys`: every copied line is scanned for `sk-`, `sk-or-` and `Bearer` strings and for the
-  model keys (whole and a 12-character prefix); the live process also scans for its Keenable and Treg secrets.
-  Only a file and line are ever reported.
 
 ## Tests
 `tests/evidence.test.ts`, on the committed folder: every trace verifies; every `file#Lnn` link in
