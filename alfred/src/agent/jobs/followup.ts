@@ -25,6 +25,8 @@ export interface FollowUpOpts {
   now?: () => number;
   /** Ends the follow-up, not the run: orders still open then are reported `still_open`. */
   stop?: AbortSignal;
+  /** Called once per order, when its status first reads `delivered`. */
+  onDelivered?: (storeId: string, orderId: string) => void | Promise<void>;
 }
 
 export interface FollowUpOutcome {
@@ -68,7 +70,7 @@ export async function followUp(
   for (let round = 1; round <= rounds; round++) {
     const open = orders.filter((o) => o.final === undefined);
     if (open.length === 0 || rt.signal.aborted || opts.stop?.aborted) break;
-    await Promise.all(open.map((o) => poll(rt, o, opts.now ?? Date.now)));
+    await Promise.all(open.map((o) => poll(rt, o, opts)));
     const left = orders.filter((o) => o.final === undefined);
     if (round < rounds && left.length && !rt.signal.aborted) {
       const wait = Math.max(opts.intervalMs, Math.min(...left.map((o) => o.etaMs ?? opts.intervalMs)));
@@ -91,7 +93,7 @@ export async function followUp(
   return orders.map(({ storeId, orderId, final, polls }) => ({ storeId, orderId, final: final ?? 'still_open', polls }));
 }
 
-async function poll(rt: Rt, o: Order, now: () => number): Promise<void> {
+async function poll(rt: Rt, o: Order, { now = Date.now, onDelivered }: FollowUpOpts): Promise<void> {
   o.polls++;
   const r = await rt.call(`${o.storeId}.order_status`, { orderId: o.orderId }, `follow order ${o.orderId}`);
   if (!r.ok) {
@@ -108,6 +110,7 @@ async function poll(rt: Rt, o: Order, now: () => number): Promise<void> {
     await rt.step('order_status', { storeId: o.storeId, orderId: o.orderId, status, ...(o.dueAt && { dueAt: o.dueAt }) });
   }
   if (TERMINAL.has(status)) o.final = status;
+  if (status === 'delivered') await onDelivered?.(o.storeId, o.orderId);
 }
 
 /** The store's ETA in ms, from a finite `etaMinutes` of 0 or more; anything else means none. */

@@ -5,6 +5,7 @@ import { CLOCK_MARK, followClock } from '../core/clock.ts';
 import type { Db } from '../core/db.ts';
 import { ToolError } from '../core/errors.ts';
 import { parseIcs } from '../domain/calendar.ts';
+import { DELIVERIES_KEY, carryStages, deliveredItems, parseDeliveries, restock, type Delivery } from '../domain/carryover.ts';
 import { awayOn, type SignalStore } from '../domain/checkin.ts';
 import { weekStartAfter } from '../domain/schedule.ts';
 import { Session, WishItem } from '../domain/schemas.ts';
@@ -31,6 +32,16 @@ const FOLLOWUP_MARGIN_MS = 10_000;
 export function signalStore(db: Db): SignalStore {
   const parse = (rows: unknown[]) => rows.flatMap((row) => Signal.safeParse(row).data ?? []);
   return { unhandled: () => parse(db.unhandledSignals()), queued: () => parse(db.queuedSignals()), mark: (id, by) => db.markSignal(id, by) };
+}
+
+/** Records a delivered order once: a second delivered poll or a re-run follow-up adds nothing. */
+export function recordDelivery(db: Db, delivery: Delivery): boolean {
+  return db.tx(() => {
+    const log = parseDeliveries(db.getControl(DELIVERIES_KEY));
+    if (log.some((d) => d.storeId === delivery.storeId && d.orderId === delivery.orderId)) return false;
+    db.setControl(DELIVERIES_KEY, JSON.stringify([...log, delivery]));
+    return true;
+  });
 }
 
 /** A script job, counting the new signals it writes. */
@@ -88,8 +99,15 @@ async function weekly(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
     const { choice, costUsd } = await ask('recovery', view, RecoveryAction.options);
     return { action: choice, costUsd };
   } });
-  const result = await weeklyJob(rt, { weekStart: weekStartAfter(runNow(rt)), loadInputs: (ws) => loadWeekInputs(env.dataDir, ws, WEEK_PARSERS, runNow(rt)),
-    stages: WEEK_STAGES, sink: sessions(env), caps: env.caps, memory: {}, signals, recover });
+  // What the week left: delivered orders restock the pantry, and queued signals shape the stages.
+  const deliveries = parseDeliveries(env.db.getControl(DELIVERIES_KEY));
+  const loadInputs = (ws: string) => {
+    const loaded = loadWeekInputs(env.dataDir, ws, WEEK_PARSERS, runNow(rt));
+    return { ...loaded, inputs: { ...loaded.inputs, pantry: restock(loaded.inputs.pantry, deliveries) } };
+  };
+  const stages = carryStages(WEEK_STAGES, { signals: signals.queued(), deliveries, now: runNow(rt) });
+  const result = await weeklyJob(rt, { weekStart: weekStartAfter(runNow(rt)), loadInputs,
+    stages, sink: sessions(env), caps: env.caps, memory: {}, signals, recover });
   return { ...result, signalsIn, usedModel: model.used };
 }
 
@@ -102,7 +120,16 @@ async function followup(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
   const clock = followClock(() => env.db.getControl(CLOCK_MARK));
   const deadlineMs = rt.budget?.deadlineMs;
   const stop = deadlineMs === undefined ? undefined : AbortSignal.timeout(Math.max(0, deadlineMs - FOLLOWUP_MARGIN_MS));
-  const orders = await followUp(rt, Session.parse(stored).results, { maxPolls: FOLLOWUP_POLLS, calls: rt.budget?.toolCalls, intervalMs: FOLLOWUP_INTERVAL_MS, sleep: clock.sleep, now: clock.now, stop });
+  const session = Session.parse(stored);
+  // Rule delivery_restocks: what a delivered order brought goes into the pantry the pantry tick and the weekly job read.
+  const onDelivered = async (storeId: string, orderId: string) => {
+    const items = deliveredItems(session, storeId);
+    const at = new Date(clock.now()).toISOString();
+    if (!items.length || !recordDelivery(env.db, { storeId, orderId, sessionId: session.id, at, items })) return;
+    const store = storeId.charAt(0).toUpperCase() + storeId.slice(1);
+    await rt.step('pantry_restocked', { storeId, orderId, items: items.map((i) => i.ingredientId), reason: `Your ${store} order arrived, so I updated your pantry.` });
+  };
+  const orders = await followUp(rt, session.results, { maxPolls: FOLLOWUP_POLLS, calls: rt.budget?.toolCalls, intervalMs: FOLLOWUP_INTERVAL_MS, sleep: clock.sleep, now: clock.now, stop, onDelivered });
   return { state: 'completed', reason: orders.map((o) => `${o.storeId} ${o.orderId}: ${o.final}`).join('; ') || 'no submitted orders' };
 }
 
