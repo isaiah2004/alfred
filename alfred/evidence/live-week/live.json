@@ -2,9 +2,9 @@
   "date": "2026-11-30",
   "provider": "openrouter",
   "model": "google/gemini-2.5-flash-lite",
-  "costUsd": 0.000028400000000000003,
+  "costUsd": 0.0040276,
   "modelCalls": 2,
   "modelCallsFailed": 0,
-  "keenable": "keyless, keenable, 1 attempt(s)",
+  "keenable": "keyed, keenable, 1 attempt(s)",
   "treg": "no TREG_TOKEN; no Treg call"
 }

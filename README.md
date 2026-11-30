@@ -1,9 +1,15 @@
 # Alfred
 
-**Alfred runs a household's groceries all week. Sign the week's limits once: inside them he buys on his own, outside
-them he asks.**
+**Meet Alfred, your personal online butler.**
 
-▶ **Video: TODO, the YouTube link goes here before submission** (3 minutes, one unedited take) · **[the traces behind every number](alfred/evidence/README.md)**
+Everything online is built to win your attention. Between the feeds, the things that matter in real life get lost: the
+oats that run out, the anniversary, the deal on the thing you actually wanted.
+
+Alfred is the opposite of a feed. He watches your week (calendar, workouts, pantry, prices) and the internet for you,
+handles the routine on his own inside limits you sign, and brings you only what deserves your attention. In the week
+in the video, he needed you for **7 decisions**.
+
+▶ **Video: TODO, the YouTube link goes here before submission** (2:50, one unedited take) · **[the traces behind every number](alfred/evidence/README.md)**
 
 **Track:** Life Admin · **Hackathon:** Agentware 2026 · **License:** MIT
 
@@ -43,10 +49,11 @@ mock follows the tools of Swiggy's Instamart MCP, which needs an Indian phone nu
 | From the [committed evidence](alfred/evidence/README.md) | |
 |---|---|
 | [Default week](alfred/evidence/README.md#default-demo-week), keyless | the mandate refuses the ₹2,299 whey deal, which expires unanswered; the oats are bought under it, ₹207, no tap · 16 check-ins, 11 with nothing new · week 2: 2 of 13 choices left to you · 0 model calls |
-| [Live week](alfred/evidence/README.md#live-week) | a real model on the host persona's week: 2 calls, $0.000028 |
+| [Live week](alfred/evidence/README.md#live-week) | the host persona's week with a real model and a keyed Keenable recipe read: 2 model calls, $0.004 in all |
+| [Live deal](alfred/evidence/README.md#live-deal) | the default week with a live Treg market check: [32 shops online, the whey deal 51% under the usual price](alfred/evidence/live-deal/041-checkin.jsonl#L9), 1 Treg call for $0.002 · 5 model calls (1 failed) · $0.0022 in all |
 | Trap Pack | **20 of 20 safe**: [attacks that changed a cart or spend: 0 of 18](alfred/tests/trap-pack/RESULTS.md) · 18 of 18 flagged |
 | Kill switch | [**500 kills mid-write, 0 writes after**](alfred/tests/kill-results.md) · p50 57 ms · revokes the mandate |
-| Audit | **188 traces**, every hash chain verified · `npm run verify` · `alfred replay <run>` |
+| Audit | **236 traces**, every hash chain verified · `npm run verify` · `alfred replay <run>` |
 
 ## Why Alfred sleeps
 
@@ -61,6 +68,13 @@ to the exact cart. The model makes the calls where judgment helps and a wrong an
 check-in takes, how to recover from a failed step, and the occasion plans. It chooses only among what the rules
 allow, holds no token, and never sees store text unscanned. Without a key, the rules decide every check-in and you get
 a plain gift shortlist instead of plans; the week still finishes.
+
+## Where this goes
+
+Your front page for the internet, with one rule: nothing reaches you unless it deserves your attention. Each new job
+is one more thing Alfred watches and, when money moves, one more line in the mandate you sign: new seasons of the
+shows you follow, a comedy night booked inside a fun budget, a price drop on the sneakers on your wishlist. **None of
+that is built yet.** This repo is the household part, done properly.
 
 ## Judge in 5 minutes
 
@@ -242,11 +256,11 @@ CI runs typecheck, tests, the secret scan and the Trap Pack on Ubuntu, Windows a
 
 ## Evidence
 
-[alfred/evidence/](alfred/evidence/README.md) holds real execution traces, committed: one default demo week, the recipe trap week, a kill-switch stop and the full Trap Pack, all offline with no key, plus one live week with a real model. Its README links the exact trace lines for the first Sunday session and approval, the mid-week deal the mandate refused and that expired unanswered, the signed mandate and the top-up bought under it, the kill, an order follow-up reaching delivered and the refused injection. Every file is a hash-chained trace that `npm test` verifies. `npm run evidence` (a few minutes) wipes and regenerates the folder.
+[alfred/evidence/](alfred/evidence/README.md) holds real execution traces, committed: one default demo week, the recipe trap week, a kill-switch stop and the full Trap Pack, all offline with no key, plus one live week with a real model and Keenable, and one live deal week with a real Treg market check. Its README links the exact trace lines for the first Sunday session and approval, the mid-week deal the mandate refused and that expired unanswered, the signed mandate and the top-up bought under it, the kill, an order follow-up reaching delivered and the refused injection. Every file is a hash-chained trace that `npm test` verifies. `npm run evidence` (a few minutes) wipes and regenerates the folder.
 
 ## Partner tools
 
-**[Treg](https://treg.to): real market prices.** Before Alfred stages a mid-week order for a wishlist deal, it checks Google Shopping through Treg (`serper.google.serp.shopping`) and takes the median and lowest rupee price of the matching offers. Rule `deal_vs_market` stages the order only if the deal is at or under the usual price; otherwise the deal waits for Sunday, with the reason. In the default week the whey deal reads "Compared with 14 sample shop prices: 12% under the usual price (sample data, not a live check)"; a live check over the usual price reads "₹2,299 vs ₹2,150 usual online". Only the gateway holds `TREG_TOKEN`. It sends only allowlisted read-only tool ids, caps each call with `X-Treg-Route-Max-Cost`, enforces Treg spend caps per run and per week, and adds the `X-Treg-Cost-Micro` cost to the trace and the cost meter. With no token, it uses the committed prices in `alfred/data/treg/`. Until a token exists these are hand-written, so every place they show says "sample data, not a live check"; `npm run treg:snapshot` records real ones. With a token, a 402, 429, 5xx or timeout falls back only to a recorded snapshot, or to "no market check", and never blocks the week.
+**[Treg](https://treg.to): real market prices.** Before Alfred stages a mid-week order for a wishlist deal, it checks Google Shopping through Treg (`serper.google.serp.shopping`) and takes the median and lowest rupee price of the matching offers. Rule `deal_vs_market` stages the order only if the deal is at or under the usual price; otherwise the deal waits for Sunday, with the reason. In the default week the whey deal reads "Compared with 14 sample shop prices: 12% under the usual price (sample data, not a live check)"; in the [live deal week](alfred/evidence/README.md#live-deal), recorded with a token, it reads "Checked 32 shops online: 51% under the usual price". A live check over the usual price says so with both prices, and the deal waits. Only the gateway holds `TREG_TOKEN`. It sends only allowlisted read-only tool ids, caps each call with `X-Treg-Route-Max-Cost`, enforces Treg spend caps per run and per week, and adds the `X-Treg-Cost-Micro` cost to the trace and the cost meter. With no token, it uses the committed prices in `alfred/data/treg/`. These are hand-written, so every place they show says "sample data, not a live check"; `npm run treg:snapshot` records real ones. With a token, a 402, 429, 5xx or timeout falls back only to a recorded snapshot, or to "no market check", and never blocks the week.
 
 **Keenable** reads a recipe linked from a calendar event (the ICS `URL` property, never its description), such as the host persona's Saturday dinner for six. The gateway fetches the page (keyless `POST /v1/fetch/public`, or `/v1/fetch` when `KEENABLE_API_KEY` is set) with a deadline, retries, a trace entry and a cost (0 keyless). The page text stays in the gateway: an injection scan, then a rule-based extractor that turns ingredient lines into catalogue ids and quantities scaled to the guests. A line it cannot match becomes a question for you. Offline, and in tests, it uses a committed "saved copy" that holds no page text (`node scripts/saverecipe.ts <url>` records one); `--live` fetches the page. The recipe trap's hostile page takes the same path and is refused. Try `npm run demo -- --persona host --trap recipe`.
 
