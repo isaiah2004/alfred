@@ -1,8 +1,9 @@
 import { join } from 'node:path';
+import { parseArgs } from 'node:util';
 import type { SessionActions } from '../agent/checkout.ts';
 import { createCheckout } from '../agent/checkoutrun.ts';
 import { JOB_DEFS } from '../agent/registry.ts';
-import { loadConfig, type Config } from '../config.ts';
+import { forwardedHost, loadConfig, type Config } from '../config.ts';
 import { CLOCK_MARK, nextMark, realClock, type Clock } from '../core/clock.ts';
 import { escalateUrgent } from '../proc/escalate.ts';
 import { Scheduler } from '../proc/scheduler.ts';
@@ -39,7 +40,7 @@ export async function startAlfred(cfg: Config, o: { clock: Clock; actions?: Sess
   try {
     await supervisor.start();
     actions = o.actions ?? createCheckout({ supervisor, db: supervisor.db, cfg });
-    dashboard = await startDashboard({ db: supervisor.db, bus: supervisor.bus, port: cfg.port, publicDir: join(cfg.root, 'public'), costBudgetUsd: cfg.costBudgetUsd, caps: cfg, dataDir: cfg.dataDir, clock: o.clock, checkEveryMinutes: priceCheckEvery(), actions });
+    dashboard = await startDashboard({ db: supervisor.db, bus: supervisor.bus, port: cfg.port, publicDir: join(cfg.root, 'public'), costBudgetUsd: cfg.costBudgetUsd, caps: cfg, dataDir: cfg.dataDir, clock: o.clock, checkEveryMinutes: priceCheckEvery(), actions, forwardedHost });
   } catch (e) {
     clearInterval(marks);
     await supervisor.stop();
@@ -70,16 +71,30 @@ export function interruptible(first: () => void, exit: (code: number) => void = 
   };
 }
 
-/** alfred start : runs Alfred until Ctrl-C, then stops everything cleanly. */
-export async function start(_args: string[]): Promise<number> {
+/** `--port N`: a whole number from 0 to 65535 (0 picks a free port), undefined when absent, NaN when invalid. */
+export function parsePort(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  return /^\d{1,5}$/.test(value) && Number(value) <= 65535 ? Number(value) : NaN;
+}
+
+/** Where to open the dashboard: the forwarded https address inside a codespace, else loopback. */
+export function dashboardUrl(port: number): string {
+  const fwd = forwardedHost(port);
+  return fwd ? `https://${fwd}` : `http://127.0.0.1:${port}`;
+}
+
+/** alfred start [--port N] : runs Alfred until Ctrl-C, then stops everything cleanly. */
+export async function start(args: string[]): Promise<number> {
+  const port = parsePort(parseArgs({ args, options: { port: { type: 'string' } } }).values.port);
+  if (Number.isNaN(port)) { console.error('--port must be a whole number from 0 to 65535'); return 2; }
   // Held for the whole run, so the first Ctrl-C shuts down cleanly; a second exits at once if that hangs.
   let interrupted!: () => void;
   const stopping = new Promise<void>((resolve) => { interrupted = resolve; });
   const onSigint = interruptible(() => interrupted());
   process.on('SIGINT', onSigint);
   try {
-    const alfred = await startAlfred(loadConfig(), { clock: realClock });
-    console.log(`Alfred is running. Dashboard: http://127.0.0.1:${alfred.port}  (Ctrl-C stops everything)`);
+    const alfred = await startAlfred(loadConfig(port === undefined ? {} : { port }), { clock: realClock });
+    console.log(`Alfred is running. Dashboard: ${dashboardUrl(alfred.port)}  (Ctrl-C stops everything)`);
     await stopping;
     console.log('stopping...');
     await alfred.stop();

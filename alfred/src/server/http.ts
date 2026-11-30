@@ -13,13 +13,13 @@ import { household } from './household.ts';
 import { orderUpdates } from './orders.ts';
 
 /** Starts the bounded local monitoring server. */
-export async function startDashboard(o: { db: Db; bus: Bus; port: number; publicDir: string; costBudgetUsd?: number; caps?: { capPerOrder: number; capPerWeek: number }; dataDir?: string; clock?: Clock & { done?(): boolean }; checkEveryMinutes?: number; actions?: Parameters<typeof handleSession>[3]['actions'] }): Promise<{ port: number; close(): Promise<void> }> {
+export async function startDashboard(o: { db: Db; bus: Bus; port: number; publicDir: string; costBudgetUsd?: number; caps?: { capPerOrder: number; capPerWeek: number }; dataDir?: string; clock?: Clock & { done?(): boolean }; checkEveryMinutes?: number; actions?: Parameters<typeof handleSession>[3]['actions']; forwardedHost?: (port: number) => string | undefined }): Promise<{ port: number; close(): Promise<void> }> {
   // Pages get the guard token. `/` is the judge portal; `/classic` keeps the original page.
   const pages: Record<string, string> = { '/': 'ui/portal.html', '/classic': 'index.html', '/portal': 'ui/portal.html', '/m': 'ui/mobile.html', '/d': 'ui/desktop.html' };
   const files: Record<string, string> = { '/app.js': 'app.js', '/style.css': 'style.css', '/session.js': 'session.js', '/session.css': 'session.css', '/timeline.js': 'timeline.js', '/timeline.css': 'timeline.css' };
   /** A page, a classic asset, or a flat `public/ui/` script or stylesheet; never a path out of `public/`. */
   const fileFor = (path: string) => pages[path] ?? files[path] ?? (/^\/ui\/[a-z0-9-]+\.(js|css)$/.test(path) ? path.slice(1) : undefined);
-  const guard = createGuard();
+  const guard = createGuard(o.forwardedHost);
   // One clock on the pages. Stored events and runs keep their wall-clock stamps; under a simulated
   // clock they are mapped to its time here, on the way out. Nothing is written back.
   const at = o.clock?.at?.bind(o.clock);
