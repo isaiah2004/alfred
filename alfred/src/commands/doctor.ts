@@ -2,7 +2,7 @@ import { existsSync, accessSync, constants, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { loadConfig, ROOT } from '../config.ts';
+import { loadConfig, optionalKeys, ROOT } from '../config.ts';
 
 type Check = { name: string; ok: boolean; detail: string; fatal?: boolean };
 
@@ -39,6 +39,8 @@ export async function doctor(_args: string[]): Promise<number> {
     ok: true,
     detail: cfg.provider === 'offline' ? 'offline planner (no API key needed)' : `${cfg.provider} / ${cfg.model}`,
   });
+  // Presence only, never the value. Neither key is needed for the demo, so a missing one is not a warning.
+  for (const k of optionalKeys()) checks.push({ name: k.name, ok: true, detail: `${k.set ? 'set' : 'not set'}: ${k.enables} (not needed for the demo)` });
   checks.push({ name: 'approval mode', ok: true, detail: cfg.approvalMode });
   checks.push({ name: 'spending caps', ok: true, detail: `per order ₹${cfg.capPerOrder}, per week ₹${cfg.capPerWeek}` });
   checks.push({ name: 'live mode', ok: !cfg.live, detail: cfg.live ? 'LIVE: real store, real money' : 'off (mock stores only)' });

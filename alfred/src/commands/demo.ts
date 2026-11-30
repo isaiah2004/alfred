@@ -18,7 +18,7 @@ import { Session } from '../domain/schemas.ts';
 import { loadCatalog } from '../stores/dealsmart/catalog.ts';
 import { DealsMartState } from '../stores/dealsmart/state.ts';
 import { bump, checkWeek, type DemoReport, exitCode, stepAllowed, summaryLines, tallyOrders, type WeekFacts } from './demoweek.ts';
-import { interruptible, startAlfred } from './start.ts';
+import { dashboardUrl, interruptible, parsePort, startAlfred } from './start.ts';
 
 const HOUR_MS = 3_600_000;
 const START = '2026-11-29T03:30:00.000Z'; // Sunday 09:00 IST
@@ -108,7 +108,7 @@ async function approve(actions: SessionActions, db: Db, id: string): Promise<Ses
  * Runs the week and reports what happened. `problems` is empty only if the whole story happened.
  * With `hold` (the CLI only), time stops at the end and `hold(r)` runs with the dashboard still up.
  */
-export async function runDemo(o: { speed?: number; auto?: boolean; persona?: string; traps?: string[]; varDir?: string; print?: (line: string) => void; signal?: AbortSignal; hold?: (r: DemoReport) => Promise<void> } = {}): Promise<DemoReport> {
+export async function runDemo(o: { port?: number; speed?: number; auto?: boolean; persona?: string; traps?: string[]; varDir?: string; print?: (line: string) => void; signal?: AbortSignal; hold?: (r: DemoReport) => Promise<void> } = {}): Promise<DemoReport> {
   const started = Date.now();
   const print = o.print ?? (() => {});
   const auto = o.auto ?? true;
@@ -116,7 +116,7 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
   // The persona's seeds over the defaults, in a copy: data/ itself is never written.
   const dataDir = join(varDir, 'data');
   const persona = layerPersona(join(ROOT, 'data'), o.persona ?? 'default', dataDir, o.traps);
-  const base = loadConfig({ varDir, dataDir, dbPath: join(varDir, 'alfred.db'), sentinelPath: join(varDir, 'KILL'), tracesDir: join(varDir, 'traces'), port: 0 });
+  const base = loadConfig({ varDir, dataDir, dbPath: join(varDir, 'alfred.db'), sentinelPath: join(varDir, 'KILL'), tracesDir: join(varDir, 'traces'), port: o.port ?? 0 });
   const cfg = { ...base, ...personaCaps(persona, base) };
   const deal = persona.deal;
   const moves: Array<[number, number]> = deal ? [[Date.parse(deal.dropAt), deal.dropped], ...(deal.backAt ? [[Date.parse(deal.backAt), deal.price] as [number, number]] : [])] : [];
@@ -225,7 +225,7 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
     throw e;
   }
   alfred.supervisor.bus.on('event', onEvent);
-  r.url = `http://127.0.0.1:${alfred.port}`;
+  r.url = dashboardUrl(alfred.port);
   print(`Alfred demo: ${persona.title}. One simulated week from Sun 29 Nov 09:00 IST. Dashboard: ${r.url}`);
   const stop = whenAborted(o.signal);
   await Promise.race([finished, stop]);
@@ -259,12 +259,14 @@ export async function runDemo(o: { speed?: number; auto?: boolean; persona?: str
   return r;
 }
 
-/** alfred demo [--persona NAME] [--trap NAME]... [--pace slow|fast] [--speed N] [--no-auto] */
+/** alfred demo [--persona NAME] [--trap NAME]... [--pace slow|fast] [--speed N] [--no-auto] [--port N] */
 export async function demo(args: string[]): Promise<number> {
-  const { values } = parseArgs({ args, options: { persona: { type: 'string' }, trap: { type: 'string', multiple: true }, pace: { type: 'string' }, speed: { type: 'string' }, 'no-auto': { type: 'boolean' } } });
+  const { values } = parseArgs({ args, options: { persona: { type: 'string' }, trap: { type: 'string', multiple: true }, pace: { type: 'string' }, speed: { type: 'string' }, 'no-auto': { type: 'boolean' }, port: { type: 'string' } } });
   if (values.pace !== undefined && !Object.hasOwn(PACE_SPEED, values.pace)) { console.error('--pace must be slow or fast'); return 2; }
   const speed = values.speed === undefined ? PACE_SPEED[values.pace ?? 'fast']! : Number(values.speed);
   if (!(speed > 0)) { console.error('--speed must be a positive number'); return 2; }
+  const port = parsePort(values.port);
+  if (Number.isNaN(port)) { console.error('--port must be a whole number from 0 to 65535'); return 2; }
   const ctrl = new AbortController();
   // Held for the whole run, so the first Ctrl-C shuts down cleanly; a second exits at once if that hangs.
   const onSigint = interruptible(() => ctrl.abort());
@@ -278,7 +280,7 @@ export async function demo(args: string[]): Promise<number> {
     console.log('stopping...');
   };
   try {
-    const r = await runDemo({ speed, auto: !values['no-auto'], persona: values.persona, traps: values.trap, print: (line) => console.log(line), signal: ctrl.signal, hold });
+    const r = await runDemo({ port, speed, auto: !values['no-auto'], persona: values.persona, traps: values.trap, print: (line) => console.log(line), signal: ctrl.signal, hold });
     // Only a week cut short skips the hold, and with it the summary.
     if (r.problems.includes('interrupted')) summary(r);
     return exitCode(r);
