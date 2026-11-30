@@ -34,13 +34,14 @@ export function signalStore(db: Db): SignalStore {
   return { unhandled: () => parse(db.unhandledSignals()), queued: () => parse(db.queuedSignals()), mark: (id, by) => db.markSignal(id, by) };
 }
 
-/** Records a delivered order once: a second delivered poll or a re-run follow-up adds nothing. */
-export function recordDelivery(db: Db, delivery: Delivery): boolean {
+/** Records a delivered order once: a second delivered poll or a re-run follow-up adds nothing. An unreadable log is never overwritten. */
+export function recordDelivery(db: Db, delivery: Delivery): 'recorded' | 'already' | 'log_unreadable' {
   return db.tx(() => {
     const log = parseDeliveries(db.getControl(DELIVERIES_KEY));
-    if (log.some((d) => d.storeId === delivery.storeId && d.orderId === delivery.orderId)) return false;
+    if (!log) return 'log_unreadable';
+    if (log.some((d) => d.storeId === delivery.storeId && d.orderId === delivery.orderId)) return 'already';
     db.setControl(DELIVERIES_KEY, JSON.stringify([...log, delivery]));
-    return true;
+    return 'recorded';
   });
 }
 
@@ -99,15 +100,11 @@ async function weekly(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
     const { choice, costUsd } = await ask('recovery', view, RecoveryAction.options);
     return { action: choice, costUsd };
   } });
-  // What the week left: delivered orders restock the pantry, and queued signals shape the stages.
-  const deliveries = parseDeliveries(env.db.getControl(DELIVERIES_KEY));
-  const loadInputs = (ws: string) => {
-    const loaded = loadWeekInputs(env.dataDir, ws, WEEK_PARSERS, runNow(rt));
-    return { ...loaded, inputs: { ...loaded.inputs, pantry: restock(loaded.inputs.pantry, deliveries) } };
-  };
-  const stages = carryStages(WEEK_STAGES, { signals: signals.queued(), deliveries, now: runNow(rt) });
-  const result = await weeklyJob(rt, { weekStart: weekStartAfter(runNow(rt)), loadInputs,
-    stages, sink: sessions(env), caps: env.caps, memory: {}, signals, recover });
+  // What the week left: delivered orders count in the pantry, and queued signals shape the stages.
+  const deliveries = parseDeliveries(env.db.getControl(DELIVERIES_KEY)) ?? [];
+  const loadInputs = (ws: string, l = loadWeekInputs(env.dataDir, ws, WEEK_PARSERS, runNow(rt))) => ({ ...l, inputs: { ...l.inputs, pantry: restock(l.inputs.pantry, deliveries, runNow(rt)) } });
+  const result = await weeklyJob(rt, { weekStart: weekStartAfter(runNow(rt)), loadInputs, stages: carryStages(WEEK_STAGES, { signals: signals.queued(), deliveries, now: runNow(rt) }),
+    sink: sessions(env), caps: env.caps, memory: {}, signals, recover });
   return { ...result, signalsIn, usedModel: model.used };
 }
 
@@ -121,13 +118,13 @@ async function followup(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
   const deadlineMs = rt.budget?.deadlineMs;
   const stop = deadlineMs === undefined ? undefined : AbortSignal.timeout(Math.max(0, deadlineMs - FOLLOWUP_MARGIN_MS));
   const session = Session.parse(stored);
-  // Rule delivery_restocks: what a delivered order brought goes into the pantry the pantry tick and the weekly job read.
+  // Rule delivery_restocks: what a delivered order brought counts in the pantry the pantry tick and the weekly job read.
   const onDelivered = async (storeId: string, orderId: string) => {
     const items = deliveredItems(session, storeId);
-    const at = new Date(clock.now()).toISOString();
-    if (!items.length || !recordDelivery(env.db, { storeId, orderId, sessionId: session.id, at, items })) return;
-    const store = storeId.charAt(0).toUpperCase() + storeId.slice(1);
-    await rt.step('pantry_restocked', { storeId, orderId, items: items.map((i) => i.ingredientId), reason: `Your ${store} order arrived, so I updated your pantry.` });
+    const recorded = items.length ? recordDelivery(env.db, { storeId, orderId, sessionId: session.id, at: new Date(clock.now()).toISOString(), items }) : 'already';
+    const store = rt.stores.find((s) => s.id === storeId)?.name ?? storeId;
+    if (recorded === 'log_unreadable') await rt.step('pantry_not_counted', { storeId, orderId, reason: 'The delivery log could not be read, so this order is not counted in your pantry.' });
+    if (recorded === 'recorded') await rt.step('pantry_restocked', { storeId, orderId, items: items.map((i) => i.ingredientId), reason: `Your ${store} order arrived, so I'm counting it in your pantry.` });
   };
   const orders = await followUp(rt, session.results, { maxPolls: FOLLOWUP_POLLS, calls: rt.budget?.toolCalls, intervalMs: FOLLOWUP_INTERVAL_MS, sleep: clock.sleep, now: clock.now, stop, onDelivered });
   return { state: 'completed', reason: orders.map((o) => `${o.storeId} ${o.orderId}: ${o.final}`).join('; ') || 'no submitted orders' };

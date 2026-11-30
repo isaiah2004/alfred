@@ -37,64 +37,65 @@ export function deliveredItems(session: Session, storeId: string): Delivery['ite
   });
 }
 
-/** The pantry with every delivered item added to its row (same ingredient and unit). Items it does not track are left out. */
-export function restock(pantry: PantryItem[], deliveries: Delivery[]): PantryItem[] {
-  const items = deliveries.flatMap((d) => d.items);
+/** Deliveries in the planning window: after the previous Sunday run, i.e. the 7 days up to `now`. Older stock is already counted as used. */
+function recent(deliveries: Delivery[], now: string): Delivery[] {
+  const end = Date.parse(now);
+  return deliveries.filter((d) => Date.parse(d.at) <= end && Date.parse(d.at) > end - 7 * DAY_MS);
+}
+
+/** The pantry with every delivery of the past 7 days added to its row (same ingredient and unit). Items it does not track are left out. */
+export function restock(pantry: PantryItem[], deliveries: Delivery[], now: string): PantryItem[] {
+  const items = recent(deliveries, now).flatMap((d) => d.items);
   return pantry.map((row) => {
     const added = items.filter((i) => i.ingredientId === row.ingredientId && i.unit === row.unit).reduce((sum, i) => sum + i.qty, 0);
     return added ? { ...row, qty: round2(row.qty + added) } : row;
   });
 }
 
-/** The stored log. An unreadable one reads as empty, which can only make Alfred buy again, never skip an item. */
-export function parseDeliveries(text: string | undefined): Delivery[] {
+/** The stored log, or undefined if it is unreadable. Readers treat that as no deliveries: Alfred may buy again, never skip an item. */
+export function parseDeliveries(text: string | undefined): Delivery[] | undefined {
   try {
     return text === undefined ? [] : z.array(Delivery).parse(JSON.parse(text));
   } catch {
-    return []; // see above: the safe reading of a broken log is "nothing arrived"
+    return undefined; // the caller decides: read as empty, but never overwritten
   }
-}
-
-/** Items a mid-week order delivered in the 7 days up to `now`, with the IST weekday they came. */
-function boughtMidweek(deliveries: Delivery[], now: string): Map<string, string> {
-  const end = Date.parse(now);
-  const bought = new Map<string, string>();
-  for (const d of deliveries) {
-    const at = Date.parse(d.at);
-    if (!d.sessionId.startsWith('mid_') || at > end || at <= end - 7 * DAY_MS) continue;
-    for (const i of d.items) bought.set(i.ingredientId, weekday(at + IST_OFFSET_MS));
-  }
-  return bought;
 }
 
 /** Rule workload_spike_protein: the fresh food with the most protein per kcal the diet allows, not already planned. */
-function spikeNeed(spikes: SpikeData[], diet: DietGoals, ingredients: Ingredient[], planned: Need[]): { need: Need; adjustment: Adjustment } | undefined {
+function spikeNeed(spikes: SpikeData[], diet: DietGoals, ingredients: Ingredient[], planned: Need[]): { needs: Need[]; adjustments: Adjustment[] } {
   const have = new Set(planned.map((n) => n.item));
   const food = ingredients
     .filter((i) => i.perishable && !i.caffeine && i.per100g.protein >= FRESH_MIN_PROTEIN_PER_100G && allowedFor(diet, i) && !have.has(i.id))
     .sort((a, b) => b.per100g.protein * a.per100g.kcal - a.per100g.protein * b.per100g.kcal || a.id.localeCompare(b.id))[0];
-  if (!spikes.length || !food) return undefined;
+  if (!spikes.length) return { needs: [], adjustments: [] };
+  if (!food) return { needs: [], adjustments: [{ rule: 'workload_spike_no_food', reason: 'Your week looks heavy, but no extra protein food fits your diet.' }] };
   const grams = (SPIKE_PROTEIN_G * spikes.length * 100) / food.per100g.protein;
   const qty = food.unit === 'pc' ? Math.ceil(grams / food.typicalServingG) : Math.ceil(grams / PACK_STEP) * PACK_STEP;
   const top = spikes.reduce((a, b) => (b.exerciseMinutes > a.exerciseMinutes ? b : a));
   const reason = `Added ${words(food.id)} because your week looks heavy: ${top.exerciseMinutes} exercise minutes on ${weekday(Date.parse(top.date))} against a usual ${Math.round(top.meanMinutes)}.`;
   const need: Need = { id: `need_fitness_${food.id}`, source: 'fitness', item: food.id, qty, unit: food.unit, perishable: true, reason };
-  return { need, adjustment: { rule: 'workload_spike_protein', needId: need.id, before: 0, after: qty, reason } };
+  return { needs: [need], adjustments: [{ rule: 'workload_spike_protein', needId: need.id, before: 0, after: qty, reason }] };
 }
 
-/** The week stages plus what the week left: queued spikes add protein, mid-week deliveries are not restocked again. */
+/** The stages plus what the week left: spikes add protein; rule bought_midweek removes pantry needs (reported by an extra, which runs after). */
 export function carryStages(stages: Stages<Ingredient>, c: { signals: Signal[]; deliveries: Delivery[]; now: string }): Stages<Ingredient> {
   const spikes = c.signals.flatMap((s) => (s.kind === 'workload_spike' ? [s.data] : []));
-  const bought = boughtMidweek(c.deliveries, c.now);
-  const skipped: Adjustment[] = [...bought].map(([item, day]) => ({ rule: 'bought_midweek', needId: `need_pantry_${item}`, reason: `Skipped ${words(item)}, bought on ${day}.` }));
+  const bought = new Map(recent(c.deliveries, c.now).filter((d) => d.sessionId.startsWith('mid_'))
+    .flatMap((d) => d.items.map((i) => [i.ingredientId, weekday(Date.parse(d.at) + IST_OFFSET_MS)] as const)));
+  let removed: Need[] = [];
   return {
     ...stages,
-    pantryNeeds: (pantry, isPerishable) => stages.pantryNeeds(pantry, isPerishable).filter((n) => !bought.has(n.item)),
+    pantryNeeds: (pantry, isPerishable) => {
+      const needs = stages.pantryNeeds(pantry, isPerishable);
+      removed = needs.filter((n) => bought.has(n.item));
+      return needs.filter((n) => !bought.has(n.item));
+    },
     dietNeeds: (diet, ingredients, existing) => {
       const r = stages.dietNeeds(diet, ingredients, existing);
-      const spike = spikeNeed(spikes, diet, ingredients, r.needs);
-      return spike ? { needs: [...r.needs, spike.need], adjustments: [...r.adjustments, spike.adjustment] } : r;
+      const spike = spikeNeed(spikes, diet, ingredients, [...existing, ...r.needs]);
+      return { needs: [...r.needs, ...spike.needs], adjustments: [...r.adjustments, ...spike.adjustments] };
     },
-    extraNeeds: [...(stages.extraNeeds ?? []), () => ({ needs: [], adjustments: skipped })],
+    extraNeeds: [...(stages.extraNeeds ?? []), () => ({ needs: [], adjustments: removed.map((n): Adjustment => ({ rule: 'bought_midweek', needId: n.id,
+      before: n.qty, after: 0, reason: `Skipped ${words(n.item)}, bought on ${bought.get(n.item)}.` })) })],
   };
 }

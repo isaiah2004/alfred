@@ -8,7 +8,7 @@ import { emit, readRows, runNow, runScripts, type ScriptDeps, type ScriptRt } fr
 export async function pantryTick(rt: ScriptRt, { sink, dataDir }: ScriptDeps): Promise<{ state: RunState; reason: string }> {
   const now = runNow(rt);
   return runScripts(rt, [['pantry.tick', () => {
-    const pantry = restock(readRows(dataDir, 'week/pantry.json', PantryItem), parseDeliveries(sink.getControl(DELIVERIES_KEY)));
+    const pantry = restock(readRows(dataDir, 'week/pantry.json', PantryItem), parseDeliveries(sink.getControl(DELIVERIES_KEY)) ?? [], now);
     return emit(sink, now, 'pantry.tick', runOutBeforeSunday(pantry, now));
   }]]);
 }

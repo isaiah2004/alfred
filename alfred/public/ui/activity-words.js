@@ -39,7 +39,7 @@ const ADJUSTED = {
   training_load_protein: 'You trained a lot, so I raised your protein.', race_carb_load: 'You have a long race coming up, so I added %s to carb-load.', active_kcal_topup: 'You were active, so I raised your calories.',
   short_sleep_less_caffeine: 'You slept little, so I went easy on caffeine.', gift_person_unknown: 'I couldn’t tell who a birthday was for, so I skipped that gift.',
   stock_substitute: '%s was sold out, so I picked a close swap.', stock_skip: '%s was sold out, so I left it out.',
-  workload_spike_protein: 'Your week looks heavy, so I added %s for the extra protein.', bought_midweek: 'I skipped %s: you bought it mid-week.',
+  workload_spike_protein: 'Your week looks heavy, so I added %s for the extra protein.', bought_midweek: 'I skipped %s: you bought it mid-week.', workload_spike_no_food: 'Your week looks heavy, but no extra protein food fits your diet.',
 };
 
 const SIGNALS = { runs_out_before_sunday: 'something running low', deal_hit: 'a good deal', workload_spike: 'your busier training', calendar_changed: 'a change in your calendar' };
@@ -75,7 +75,7 @@ function step(d, ts) {
     case 'signal_noted': return [done(`I made a note of ${signal(d.kind)}.`)];
     case 'store_cart_busy': return [done(`Your ${shop(d.storeId)} cart was busy, so I waited.`)];
     case 'budget_exhausted': return [done('I ran out of time and saved the rest for later.')];
-    case 'pantry_restocked': return [done(`Your ${shop(d.storeId)} order arrived, so I updated your pantry.`)];
+    case 'pantry_restocked': return [done(`Your ${shop(d.storeId)} order arrived, so I’m counting it in your pantry.`)];
     case 'order_status': return d.status ? [done(`Order update from ${shop(d.storeId)}: ${words(d.status)}.`)] : [];
     // The order is on its way, not lost: an expected end, said as one.
     case 'followup_poll_limit': return [done(`I’ll keep an eye on your ${shop(d.storeId)} order${weekday(d.dueAt) ? `; it’s due by ${weekday(d.dueAt)}` : ' until it arrives'}.`)];

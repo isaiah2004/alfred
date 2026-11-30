@@ -181,7 +181,7 @@ CI runs typecheck, tests, the secret scan and the Trap Pack on Ubuntu, Windows a
 - Gift options are not filtered by delivery date. Allergens filter the grocery list, not each store product.
 - The diet file's `weeklyBudget` is ignored; the spend caps are the budget.
 - Trimming to the caps can drop items from a store that is under its cap.
-- A delivered order adds what the plan needed to the pantry, not the whole pack, and nothing is used up between Sundays. The household page still shows the start-of-week pantry.
+- A delivered order counts in the pantry for 7 days as what the plan needed, not the whole pack. The pantry file is not written and nothing is used up between Sundays; the household page shows the start-of-week pantry.
 - The dashboard shows only the most recently updated session.
 - No resume command. `replay` re-checks only the policy decisions a trace holds enough facts for.
 
