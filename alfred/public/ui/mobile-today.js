@@ -24,9 +24,9 @@ function waiting(s, now) {
   return `I’ve lined up ${plural(now.filled.flatMap((c) => c.lines).length, 'item')} for your week. Check my picks, then approve. Nothing is ordered until you do.`;
 }
 
-/** "≈ 163 min saved this week · from 1,090 steps Alfred took": counted from the trace; the minutes are an estimate. */
+/** "≈ 115 min saved this week · from 1,066 steps Alfred took": the whole week, counted from the trace; the minutes are an estimate. */
 const weekSaved = (t) => (Number.isFinite(t?.minutes) && t.steps > 0
-  ? el('p', { className: 'hero-saved' }, `≈ ${Math.round(t.minutes)} min saved this week · from ${t.steps.toLocaleString('en-IN')} steps Alfred took`) : null);
+  ? el('p', {}, `≈\u00a0${Math.round(t.minutes)}\u00a0min saved this week · from ${t.steps.toLocaleString('en-IN')} steps Alfred took`) : null);
 
 function weekHero(ctx) {
   const s = ctx.data.week;
@@ -41,13 +41,14 @@ function weekHero(ctx) {
       el('p', {}, 'I’m putting your Sunday session together. It shows up here when it’s ready.'), week);
   }
   const now = standing(s);
-  // One figure on the hero: the week's estimate when the trace count is in, else this session's.
-  const saved = `${Math.round(week ? ctx.data.timeSaved.minutes : s.minutesSaved)} min`;
+  // The tile and the copy are this session's estimate; the line under the tiles is the whole week's.
+  const mins = Math.round(s.minutesSaved);
+  const saved = `≈\u00a0${mins}\u00a0min`;
   if (now.finished) {
     const orders = s.results.filter((r) => r.status === 'submitted' || r.status === 'handed_off').length;
     return hero(
       div('hero-top', div('', div('eyebrow', 'Alfred finished · Sunday session'), el('h2', {}, now.title)), ring(1, icon('check'))),
-      el('p', {}, `${plural(orders, 'order')} for ${money(sum(s.carts))}. That’s about ${saved} of shopping you didn’t have to do.`),
+      el('p', {}, `${plural(orders, 'order')} for ${money(sum(s.carts))}. That’s about ${mins}\u00a0min of shopping you didn’t have to do.`),
       stats([['bag', 'Orders', String(orders)], ['wallet', 'Spent', money(sum(s.carts))], ['clock', 'Saved', saved]]), week,
       div('actions', raised('did', 'white', go('activity'), icon('list'), 'See what Alfred did')));
   }

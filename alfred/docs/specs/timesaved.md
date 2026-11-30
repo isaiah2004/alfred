@@ -10,6 +10,7 @@ Show how much hand work Alfred took off the user each week. The figure is counte
   - `records` are `TraceRecord`s, or anything with `runId`, `ts`, `type` and `data`.
 - `Session.minutesSaved` is `estimateMinutes` over the weekly run's own searches, unit-price comparisons, cart writes and taste decisions. It is the same counting and the same constants, so there is one estimate, at two scopes: one run and the whole week.
 - `DemoReport.timeSaved?: TimeSaved` feeds the demo summary line `time saved  ~N min this week (an estimate), from M steps Alfred took`.
+- Stacked follow-up: the hero's tile and copy are the session's estimate ("≈", "about"); the line under them is the week's.
 - Stacked follow-up: `GET /api/session` carries `timeSaved` for the week, and the phone hero shows `≈ N min saved this week · from M steps Alfred took`.
 
 ## Rules
@@ -25,7 +26,7 @@ Show how much hand work Alfred took off the user each week. The figure is counte
 - `src/agent/jobs/weekly.ts`, `tests/weekly.test.ts`;
 - `src/commands/demo.ts` and `src/commands/demoweek.ts`: one summary line;
 - `AGENT.md`: the constants table.
-- Stacked follow-up: `src/server/timesaved.ts` (new; reads the last 7 days of trace files, re-reading a file only when it grew), plus small edits to `src/server/session.ts`, `src/server/http.ts`, `src/commands/start.ts` and `public/ui/mobile-today.js`.
+- Stacked follow-up: `src/server/timesaved.ts` (new; reads the last 7 days of trace files, keeping each file's counts keyed on its size and modified time, never throwing), plus small edits to `src/server/session.ts`, `src/server/http.ts`, `src/commands/start.ts` and `public/ui/mobile-today.js`.
 
 ## Tests
 - The counts from a small fixture trace.

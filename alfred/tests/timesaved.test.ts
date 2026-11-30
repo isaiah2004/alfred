@@ -100,3 +100,9 @@ test('GET /api/session carries the week figure read-only when the dashboard know
   assert.deepEqual((await body(withTraces.port)).timeSaved, timeSaved(fixture()));
   assert.equal('timeSaved' in await body(without.port), false);
 });
+
+test('a trace line with no data, a torn line or a missing folder never breaks the week reader', (t) => {
+  const dir = tracesDir(t);
+  appendFileSync(join(dir, 'run_week.jsonl'), '{"type":"step","runId":"run_followup","data":null}\nnull\n{"type":"step","da');
+  assert.deepEqual([weekTimeSaved(dir)().minutes, weekTimeSaved(join(dir, 'missing'))().steps], [17, 0]);
+});
