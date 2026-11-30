@@ -1,7 +1,7 @@
 // The phone app: routes by the URL hash and redraws on change. Loading and changes live in app-state.js.
 import { el } from './api.js';
 import { context, latest, start, state, toggle } from './app-state.js';
-import { simBadge } from './format.js';
+import { capture, simBadge } from './format.js';
 import { navBar } from './mobile-nav.js';
 import { VIEWS, has } from './views.js';
 
@@ -24,7 +24,7 @@ function draw(focus = document.activeElement?.dataset?.key) {
   shown = next;
   const view = state.data ? VIEWS[page]({ ...context(), has }) : [el('p', { className: 'sub' }, 'Loading…')];
   root.replaceChildren(...[
-    state.sim && el('p', { className: 'chip pick simclock' }, simBadge(state.sim, state.simDone)),
+    state.sim && !capture && el('p', { className: 'chip pick simclock' }, simBadge(state.sim, state.simDone)),
     state.offline && banner('alert', 'Can’t reach Alfred. This may be out of date.'),
     state.error && banner('alert', state.error),
     ...view,

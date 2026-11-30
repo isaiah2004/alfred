@@ -48,6 +48,24 @@ export function icon(name) {
   return svg;
 }
 
+/** The Alfred mark: four rounded squares, each turned 45°, set as a plus. Filled with currentColor. */
+const MARK = [[22.73, 9.64, 31.12, 18.03], [35.93, 22.84, 44.32, 31.23], [22.84, 35.93, 31.23, 44.32], [9.64, 22.73, 18.03, 31.12]];
+export function alfredMark() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '6 6 50.35 50.35');
+  svg.setAttribute('class', 'alfred-mark');
+  svg.setAttribute('aria-hidden', 'true');
+  const g = document.createElementNS(svg.namespaceURI, 'g');
+  g.setAttribute('fill', 'currentColor');
+  for (const [x, y, cx, cy] of MARK) {
+    const rect = document.createElementNS(svg.namespaceURI, 'rect');
+    for (const [k, v] of [['x', x], ['y', y], ['width', 16.78], ['height', 16.78], ['rx', 4.2], ['transform', `rotate(45 ${cx} ${cy})`]]) rect.setAttribute(k, String(v));
+    g.append(rect);
+  }
+  svg.append(g);
+  return svg;
+}
+
 export const div = (className, ...children) => el('div', { className }, ...children);
 export const span = (className, ...children) => el('span', { className }, ...children);
 export const pill = (tone, ...children) => span(`chip ${tone}`, ...children);
@@ -111,13 +129,16 @@ export const section = (title, href, action) => div('section', el('h2', {}, titl
  */
 export function bottomBar(tabs, current, on, toggle) {
   const links = tabs.map(([id, label, name]) => {
-    const link = el('a', { href: `#${id}`, className: 'tab' }, icon(name), label);
+    // Icons only: the label stays as the name, the tooltip and hidden text.
+    const link = el('a', { href: `#${id}`, className: 'tab', title: label }, icon(name), span('sr', label));
+    link.setAttribute('aria-label', label);
     link.dataset.key = `tab ${id}`;
     if (id === current) link.setAttribute('aria-current', 'page');
     return link;
   });
   const power = el('button', { type: 'button', className: `power${on ? '' : ' off'}`, onclick: toggle },
-    span(on ? 'grain' : '', icon('power')), span('', on ? 'Alfred is on' : 'Alfred is off'));
+    span(on ? 'grain' : '', alfredMark()), span('sr', on ? 'Alfred is on' : 'Alfred is off'));
+  power.title = on ? 'Alfred is on' : 'Alfred is off';
   power.dataset.key = 'power';
   settle(power, 'power-bar', on);
   power.setAttribute('aria-pressed', String(on));

@@ -32,6 +32,8 @@ export const clock = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 
 /** "Thu": the short weekday of `iso` in the same local time as `clock`, or '' when it is not a time. */
 export const weekday = (iso) => (Number.isNaN(Date.parse(iso)) ? '' : new Date(iso).toLocaleDateString('en-IN', { weekday: 'short' }));
 
+/** `?capture=1` on /m or /d hides the simulated-week badge, for clean screen captures. Off everywhere else. */
+export const capture = new URLSearchParams(globalThis.location?.search ?? '').get('capture') === '1';
 /** The demo's header badge: Simulated week · Tue 1 Dec 08:00, in the same local time as `clock`, or · done once the week is over. */
 export const simBadge = (iso, done = false) => {
   if (done) return 'Simulated week · done';
