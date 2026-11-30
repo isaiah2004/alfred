@@ -13,7 +13,7 @@ in the video, he needed you for **7 decisions**.
 
 **Track:** Life Admin · **Hackathon:** Agentware 2026 · **License:** MIT
 
-Shown on a **simulated week** (7 days in about 90 seconds in `npm run demo`) against
+Shown on a **simulated week** (7 days in 1.5 to 3 minutes in `npm run demo`) against
 **two mock stores with fake money**, so you can run it with no account and no key. Model calls are real when a key is
 set, and Treg market prices are real when a Treg token is set. A real store would be one more MCP server: the Instamart
 mock follows the tools of Swiggy's Instamart MCP, which needs an Indian phone number to sign in.
@@ -89,14 +89,14 @@ No API key and no `.env` file are needed. All stores are mocks, so no real money
 **Local** (Node 24 or newer; `node -v` to check):
 
 ```sh
-cd alfred
-npm ci            # about 15 s
+git clone https://github.com/isaiah2004/alfred && cd alfred/alfred
+npm ci            # about 30 s
 npm run doctor    # setup check; lists which optional keys are set, never their values
 npm run demo      # prints the dashboard URL, e.g. http://127.0.0.1:<port>; open it
 npm run trap      # the official Trap Pack, about 20 s: attacks that changed a cart or spend 0 of 18
 ```
 
-Add `-- --port 4317` to `npm run demo` for a fixed port. The simulated week takes about 90 seconds and ends with `demo: the week happened as planned`, then the dashboard stays open until Ctrl+C. `.env` is optional, and on a fresh clone `doctor` may show one `[warn]` for the secret-scan git hook, which only matters to contributors.
+Add `-- --port 4317` to `npm run demo` for a fixed port. The simulated week takes 1.5 to 3 minutes, depending on the machine, and ends with `demo: the week happened as planned`, then the dashboard stays open until Ctrl+C. `.env` is optional, and on a fresh clone `doctor` may show one `[warn]` for the secret-scan git hook, which only matters to contributors.
 
 **GitHub Codespaces:** [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://github.com/codespaces/new?hide_repo_select=true&ref=main&repo=1475533681). The codespace runs `npm ci` itself. Then run:
 
