@@ -1,0 +1,18 @@
+{
+  "date": "2026-11-30",
+  "provider": "openrouter",
+  "model": "google/gemini-2.5-flash-lite",
+  "costUsd": 0.0022446,
+  "modelCalls": 5,
+  "modelCallsFailed": 1,
+  "keenable": "no recipe read",
+  "treg": "token set; live",
+  "deal": {
+    "tool": "serper.google.serp.shopping",
+    "calls": 1,
+    "costUsd": 0.002,
+    "costClamped": false,
+    "outcome": "buy now (signal handled: midweek, rule wait_loses_value)",
+    "reason": "Checked 32 shops online: 51% under the usual price"
+  }
+}
