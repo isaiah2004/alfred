@@ -19,9 +19,9 @@ function block(fields: string) {
   return `BEGIN:VEVENT\n${fields}\nEND:VEVENT`;
 }
 
-test('The shipped calendar contains four events with inclusive away dates', () => {
+test('The shipped calendar contains five events with inclusive away dates', () => {
   assert.deepEqual(parseIcs(sample).skipped, []);
-  assert.deepEqual(events.map(e => e.kind), ['away', 'guests', 'occasion', 'other']);
+  assert.deepEqual(events.map(e => e.kind), ['away', 'guests', 'occasion', 'other', 'occasion']);
   assert.equal(trip.start, '2026-12-03');
   assert.equal(trip.end, '2026-12-06');
   assert.equal(guests.guests, 4);

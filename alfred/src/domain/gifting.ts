@@ -13,7 +13,7 @@ interface GiftProduct {
   rating?: number;
 }
 
-function shortDate(date: string): string {
+export function shortDate(date: string): string {
   // toUTCString has a fixed English format, so the text does not depend on the host locale.
   const [weekday, day, month] = new Date(`${date}T00:00:00Z`).toUTCString().split(' ');
   return `${weekday!.slice(0, 3)} ${Number(day)} ${month}`;
@@ -24,6 +24,8 @@ export function giftNeeds(people: Person[], occasions: CalendarEvent[]): { needs
   const adjustments: Adjustment[] = [];
   for (const occasion of occasions) {
     const person = people.find((p) => p.id === occasion.personId);
+    // A partner's occasion is planned on its own (occasion.ts), never as a plain gift line.
+    if (person?.relation === 'partner') continue;
     if (!person) {
       adjustments.push({ rule: 'gift_person_unknown', reason: `No gift for "${occasion.title}" on ${shortDate(occasion.start)}: it matches no known person.` });
       continue;

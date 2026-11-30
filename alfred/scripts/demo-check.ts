@@ -48,6 +48,9 @@ try {
   assert.ok(r.folded >= 1);
   // Taste memory: the second Sunday asks far fewer choices than the first.
   assert.ok(r.choices?.lastWeek !== undefined && r.choices.lastWeek - r.choices.yours >= 10, `choices: ${JSON.stringify(r.choices)}`);
+  // Occasions: the anniversary nudge, then (keyless) the gift-shortlist plan.
+  assert.equal(r.occasion?.nudge, 'Your anniversary is Sat 12 Dec. Want me to plan something?');
+  assert.deepEqual([r.occasion?.source, r.occasion?.plans], ['keyless', 1]);
   assert.equal(r.traces.broken, 0);
   assert.ok(r.traces.total > 300);
   // The loop closes: both grocery orders restocked the pantry once, and the next Sunday shows the queued spike and the mid-week oats.
