@@ -21,6 +21,7 @@ import { followUp } from './jobs/followup.ts';
 import { pantryTick } from './jobs/pantrytick.ts';
 import { readRows, runNow, sync, type ScriptDeps } from './jobs/sync.ts';
 import { lastWeekChoices, weeklyJob } from './jobs/weekly.ts';
+import { marketCheck } from './tregtools.ts';
 import type { AgentRuntime, Job, JobEnv, JobResult } from './runtime.ts';
 
 /** Per order, at most. With the stores' ETAs a delivery takes two or three; more orders share the run's call budget. */
@@ -86,7 +87,7 @@ async function checkin(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
   if (skipped.length) rt.step('calendar_skipped', { events: skipped });
   // The job's own budget stops it cleanly, with a trace step, before the runtime's hard stop.
   const result = await checkinJob({ now, away, calendarUnreadable, signals, sink: sessions(env), caps: env.caps, memory: tasteMemory(env.db),
-    choose: ask && (async (v) => (await ask('checkin', v, v.allowed)).choice),
+    choose: ask && (async (v) => (await ask('checkin', v, v.allowed)).choice), market: (call, signal) => marketCheck(rt, call, signal),
     deadlineMs: rt.budget?.deadlineMs, maxToolCalls: rt.budget?.toolCalls })(rt);
   return { ...result, signalsIn, usedModel: model.used, ...(signalsIn ? {} : { outcome: 'nothing_new' as const }) };
 }

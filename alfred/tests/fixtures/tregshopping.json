@@ -1,0 +1,14 @@
+{
+  "shopping": [
+    { "title": "Whey Protein 1 kg, Chocolate", "source": "Shop A", "price": "₹2,400.00" },
+    { "title": "WHEY PROTEIN Isolate 1 kg", "source": "Shop B", "price": "Rs. 1,999" },
+    { "title": "Whey Protein Concentrate 1 kg", "source": "Shop C", "price": "INR 2,100.50" },
+    { "title": "Whey Protein 1 kg, Vanilla", "source": "Shop D", "price": "₹ 2,600" },
+    { "title": "Whey Protein 1 kg (imported)", "source": "Shop E", "price": "$32.99" },
+    { "title": "Whey Protein 1 kg, any flavour", "source": "Shop F", "price": "₹2,000 - ₹3,000" },
+    { "title": "Protein Shaker Bottle 700 ml", "source": "Shop G", "price": "₹349.00" },
+    { "title": "Whey Protein 1 kg, free", "source": "Shop H", "price": "₹0" },
+    { "title": "Whey Protein 1 kg", "source": "Shop I" },
+    "not an offer"
+  ]
+}

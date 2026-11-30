@@ -8,6 +8,8 @@ import { CheckinAction, allowedActions, daysToSunday, fallbackAction, signalNeed
 import type { Session, TasteMemory } from '../../domain/schemas.ts';
 import { SignalKind, type Signal } from '../../domain/signals.ts';
 import { cartArgs, toCandidates } from '../normalise.ts';
+import type { MarketCheck } from '../tregtools.ts';
+import type { ToolOutcome } from '../../core/runner.ts';
 import type { Caps, CartPlanner, JobResult, WeeklyRt } from './weekly.ts';
 
 /** All the model sees of a signal: ids, enums and numbers. */
@@ -35,6 +37,8 @@ export interface CheckinDeps {
   away?: string;
   /** The calendar could not be read: treated like a trip, with its own reason (fails closed). */
   calendarUnreadable?: boolean;
+  /** Rule deal_vs_market: a deal's online price check before a mid-week order (agent/tregtools.ts). */
+  market?: (call: (name: string, args: unknown, why: string) => Promise<ToolOutcome>, signal: Signal) => Promise<MarketCheck | undefined>;
 }
 
 const DEADLINE_MS = 120_000;
@@ -94,10 +98,12 @@ export function checkinJob(deps: CheckinDeps) {
     };
 
     /** Stages one need's cart and saves a ready session; false if nothing could be staged. */
-    const midweek = async (signal: Signal): Promise<boolean> => {
+    const midweek = async (signal: Signal, market?: MarketCheck): Promise<boolean> => {
       const target = signalNeed(signal);
       if (!target) return false;
-      const { need, storeId } = target;
+      const said = market && `${market.reason}${market.label ? ` (${market.label})` : ''}`;
+      const { storeId } = target;
+      const need = said ? { ...target.need, reason: `${target.need.reason}; ${said}` } : target.need;
       const found = await call(`${storeId}.search`, { query: planner.searchQuery(need) }, `mid-week: ${need.reason}`);
       if (!found.ok || rt.signal.aborted) return false;
       let staged;
@@ -123,7 +129,7 @@ export function checkinJob(deps: CheckinDeps) {
       if (!written.ok) return false;
       const date = new Date(Date.parse(deps.now) + IST_OFFSET_MS).toISOString().slice(0, 10);
       const session: Session = { id: `mid_${date}_${signal.id}`, runId: rt.runId, weekStart: date, status: 'ready', needs: [need],
-        adjustments: plan.adjustments, carts: [cart], decisions: plan.decisions, comboHash: comboHash([cart]), results: [], skus, minutesSaved: 0 };
+        adjustments: [...plan.adjustments, ...(said ? [{ rule: 'deal_vs_market', needId: need.id, reason: said }] : [])], carts: [cart], decisions: plan.decisions, comboHash: comboHash([cart]), results: [], skus, minutesSaved: 0 };
       deps.sink.save(session);
       rt.step('midweek_ready', { sessionId: session.id, signalId: signal.id, storeId: cart.storeId, total: cart.total, hash: cart.hash });
       return true;
@@ -134,15 +140,17 @@ export function checkinJob(deps: CheckinDeps) {
       try {
         if (overBudget()) throw new OverBudget();
         const choice = await pick(signal);
-        const staged = choice.action === 'midweek' && !rt.signal.aborted && await midweek(signal);
+        const market = choice.action === 'midweek' && deps.market && !rt.signal.aborted ? await deps.market(call, signal) : undefined;
+        const wait = market?.stage === false;
+        const staged = choice.action === 'midweek' && !wait && !rt.signal.aborted && await midweek(signal, market);
         if (rt.signal.aborted) break;
         const action = choice.action === 'midweek' && !staged ? 'queue' : choice.action;
-        if (action !== choice.action) rt.step('midweek_failed', { signalId: signal.id, reason: 'nothing could be staged mid-week; queued for Sunday' });
+        if (action !== choice.action && !wait) rt.step('midweek_failed', { signalId: signal.id, reason: 'nothing could be staged mid-week; queued for Sunday' });
         deps.signals.mark(signal.id, HANDLED_BY[action]);
         handled[action]++;
         done++;
         rt.step(action === 'note' ? 'signal_noted' : 'signal_handled', { signalId: signal.id, kind: signal.kind, action, by: choice.by,
-          rule: action === 'midweek' ? 'wait_loses_value' : choice.by === 'rules' ? 'checkin_fallback' : 'model_choice' });
+          rule: action === 'midweek' ? 'wait_loses_value' : wait ? 'deal_vs_market' : choice.by === 'rules' ? 'checkin_fallback' : 'model_choice', ...(wait && { reason: market.reason }) });
       } catch (e) {
         if (!(e instanceof OverBudget)) throw e;
         rt.step('budget_exhausted', { calls, maxCalls, ms: clock() - started, deadlineMs, left: pending.length - done });

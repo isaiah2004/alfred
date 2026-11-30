@@ -176,6 +176,10 @@ CI runs typecheck, tests, the secret scan and the Trap Pack on Ubuntu, Windows a
 
 [alfred/evidence/](alfred/evidence/README.md) holds real execution traces, committed: one default demo week, the recipe trap week, a kill-switch stop and the full Trap Pack, all offline with no key. Its README links the exact trace lines for the first Sunday session and approval, the mid-week deal, the kill, an order follow-up reaching delivered and the refused injection. Every file is a hash-chained trace that `npm test` verifies. `npm run evidence` (a few minutes) wipes and regenerates the folder.
 
+## Partner tools
+
+**[Treg](https://treg.to): real market prices.** Before Alfred stages a mid-week order for a wishlist deal, it checks Google Shopping through Treg (`serper.google.serp.shopping`) and takes the median and lowest rupee price of the matching offers. Rule `deal_vs_market` stages the order only if the deal is at or under the usual price; otherwise the deal waits for Sunday, with the reason ("₹2,299 vs ₹2,150 usual online"). Only the gateway holds `TREG_TOKEN`. It sends only allowlisted read-only tool ids, caps each call with `X-Treg-Route-Max-Cost`, enforces Treg spend caps per run and per week, and adds the `X-Treg-Cost-Micro` cost to the trace and the cost meter. With no token, or on a 402, 429, 5xx or timeout, it uses the committed snapshot in `alfred/data/treg/`, labelled "snapshot from 30 Nov" (written by hand until a token exists; `npm run treg:snapshot` re-records it).
+
 ## Limitations
 
 - The dashboard refuses cross-site and rebinding requests but has no user authentication ([known gaps](alfred/SAFETY.md#known-gaps)).
