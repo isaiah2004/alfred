@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { ToolError, type ToolErrorCode } from './errors.ts';
 
 /** Deterministic JSON: object keys sorted recursively. Used for hashing. */
 export function canonicalJson(value: unknown): string {
@@ -20,6 +21,21 @@ function sortDeep(v: unknown): unknown {
 
 export function sha256(s: string): string {
   return createHash('sha256').update(s).digest('hex');
+}
+
+/**
+ * A body parsed as JSON, read chunk by chunk and refused with `code` as soon as it passes `maxBytes`, so an
+ * oversized request or reply is never buffered whole. `what` names it in the error.
+ */
+export async function readJson(body: AsyncIterable<Uint8Array> | null, maxBytes: number, code: ToolErrorCode, what: string): Promise<unknown> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of body ?? []) {
+    size += chunk.length;
+    if (size > maxBytes) throw new ToolError(code, `${what} too large`);
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new ToolError(code, `${what} is not JSON`); }
 }
 
 export function newId(prefix: string): string {
