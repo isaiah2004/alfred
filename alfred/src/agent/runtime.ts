@@ -13,6 +13,7 @@ import { GatewayClient, ModelAnswer, ModelAsk } from '../proc/gatewayclient.ts';
 import { recipeTool } from './recipes.ts';
 import { PlanArgs } from '../domain/occasion.ts';
 import { PriceBook, storeTools } from './storetools.ts';
+import { researchTool } from './research.ts';
 import { tregTools } from './tregtools.ts';
 
 /** What the supervisor hands a worker. The only secret is this run's gateway capability. */
@@ -26,7 +27,7 @@ export interface WorkerStart {
   capability: string;
   leaseExpiresAt: number;
   stores: StoreConfig[];
-  cfg: { dbPath: string; dataDir: string; tracesDir: string; live: boolean; capPerOrder: number; capPerWeek: number; costBudgetUsd: number; model?: boolean };
+  cfg: { dbPath: string; dataDir: string; tracesDir: string; live: boolean; capPerOrder: number; capPerWeek: number; costBudgetUsd: number; model?: boolean; research?: boolean };
 }
 
 export type WorkerCommand = WorkerStart | { type: 'lease'; expiresAt: number } | { type: 'abort'; reason: string };
@@ -57,6 +58,8 @@ export class AgentRuntime {
   readonly runId: string;
   readonly params: Record<string, unknown>;
   readonly stores: StoreConfig[];
+  /** With --live and a Keenable key (never the key itself), the front page may search the web through the gateway. */
+  readonly research: boolean;
   readonly prices = new PriceBook();
   /** Product ids a job has flagged as unsafe; policy refuses any write naming one. */
   readonly quarantine = new Set<string>();
@@ -92,6 +95,7 @@ export class AgentRuntime {
     registry.register(recipeTool(gateway));
     registry.register({ name: 'occasion.plan', kind: 'read', dependency: 'planner', description: 'the gateway plans an occasion: typed plans only',
       args: PlanArgs, timeoutMs: 25_000, retries: 0, execute: (args, ctx) => gateway.occasionPlan(args, ctx.signal) });
+    if ((this.research = cfg.research === true)) registry.register(researchTool(gateway));
     this.costBudgetUsd = cfg.costBudgetUsd;
     if (cfg.model) {
       // No retries: a repeated model call spends twice. The gateway's own timeout is shorter.

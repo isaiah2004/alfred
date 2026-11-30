@@ -131,7 +131,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
 
 /** Optional partner keys. None is needed for the demo; each enables one live integration. */
 const OPTIONAL_KEYS = [
-  { name: 'KEENABLE_API_KEY', enables: 'Keenable: keyed reads of recipe pages linked from the calendar (keyless reads work without it)' },
+  { name: 'KEENABLE_API_KEY', enables: 'Keenable: keyed reads of recipe pages linked from the calendar (keyless reads work without it), and with --live the front page web search' },
   { name: 'TREG_TOKEN', enables: 'Treg: live market prices for mid-week deals (sample prices without it)' },
 ];
 
