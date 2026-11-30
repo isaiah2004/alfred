@@ -56,7 +56,7 @@ async function cart(rt: AgentRuntime, env: JobEnv, s: State, index: number, toda
   rt.step('plan_chosen', { occasionId: s.id, plan: index, theme: chosen.theme });
   const [needs, candidates, skus]: [Need[], Record<string, Candidate[]>, Record<string, string>] = [[], {}, {}];
   for (const [n, item] of chosen.items.entries()) {
-    const need: Need = { id: `need_occ_${n}_${item.category}`, source: 'gift', item: item.term, qty: 1, unit: 'pc', perishable: false,
+    const need: Need = { id: `need_occ_${n}_${item.category}`, source: 'calendar', item: item.term, qty: 1, unit: 'pc', perishable: false,
       maxPrice: chosen.split[item.category] || s.budget, byDate: s.date, reason: `${s.kind} on ${s.date}: ${item.category}` };
     needs.push(need);
     for (const store of rt.stores) {
