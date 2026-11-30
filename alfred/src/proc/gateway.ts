@@ -23,12 +23,12 @@ import { start as startInstamart } from '../stores/instamart/server.ts';
 import { monotonicMs } from './clock.ts';
 import { createProvider, type ModelProvider } from './model.ts';
 import { ModelPort } from './modelport.ts';
+import { readJsonBody } from './requestbody.ts';
 import { callStore, toOrderStatus, toStoreCart, upstreamError } from './storereply.ts';
 import { NO_TREG, tregPort, type TregPort } from './treg.ts';
 
 const MOCK_DEV_TOKEN = 'mock-local-dev-token';
 const UPSTREAM_TIMEOUT_MS = 8000;
-const MAX_BODY_BYTES = 256_000;
 const DRAIN_MS = 1500;
 
 export interface GatewayOptions {
@@ -165,15 +165,7 @@ export class Gateway {
   }
 
   private async handle(req: IncomingMessage): Promise<unknown> {
-    const chunks: Buffer[] = [];
-    let size = 0;
-    for await (const chunk of req) {
-      size += (chunk as Buffer).length;
-      if (size > MAX_BODY_BYTES) throw new ToolError('INVALID_ARGS', 'request body too large');
-      chunks.push(chunk as Buffer);
-    }
-    let json: unknown;
-    try { json = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new ToolError('INVALID_ARGS', 'request body is not JSON'); }
+    const json = await readJsonBody(req);
     const [runId, capability] = [String(req.headers['x-alfred-run']), String(req.headers['x-alfred-capability'])];
     if (req.url === '/model') {
       const lease = this.leaseFor(runId, capability);
