@@ -174,7 +174,7 @@ export class Gateway {
     if (req.url !== '/call') {
       // A model call spends money and a page fetch reaches the web, so each faces the same checks as a write, again just before it is sent.
       const lease = this.leaseFor(runId, capability), admit = () => { this.leaseFor(runId, capability); this.assertRunning(runId); };
-      if (req.url === '/occasion-plan') return planOccasion(this.o.planWriter, (id, usd) => this.db.addCost(id, usd), runId, json, lease.abort.signal, admit);
+      if (req.url === '/occasion-plan') return planOccasion(this.o.planWriter, (id, usd) => this.db.addCost(id, usd), runId, lease.tokens, json, lease.abort.signal, admit);
       return req.url === '/model' ? this.models.ask(runId, lease.tokens, json, lease.abort.signal, admit) : recipePort(this.o, this.db).read(runId, json, lease.abort.signal, admit);
     }
     const body = CallBody.safeParse(json);
