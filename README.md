@@ -1,8 +1,66 @@
 # Alfred
 
-> Alfred watches your week all week, then puts every purchase you need into one 5-minute session. You review it and hit the button.
+**Alfred runs a household's groceries all week. Sign the week's limits once: inside them he buys on his own, outside
+them he asks.**
+
+▶ **Video: TODO, the YouTube link goes here before submission** (3 minutes, one unedited take) · **[the traces behind every number](alfred/evidence/README.md)**
 
 **Track:** Life Admin · **Hackathon:** Agentware 2026 · **License:** MIT
+
+Shown on a **simulated week** (7 days in about 90 seconds in `npm run demo`) against
+**two mock stores with fake money**, so you can run it with no account and no key. Model calls are real when a key is
+set, and Treg market prices are real when a Treg token is set. A real store would be one more MCP server: the Instamart
+mock follows the tools of Swiggy's Instamart MCP, which needs an Indian phone number to sign in.
+
+**What runs without you**
+- **Every 30 minutes**, scripts read your calendar, workouts and wishlist prices; the pantry is checked each morning. No model, no cost.
+- **Twice a day**, a check-in decides whether anything can't wait until Sunday: a deal that ends first, or oats that
+  run out.
+- **Sunday 09:00**, it plans the week from what it saw (training load, the calendar, the pantry, your budget), searches
+  both stores, writes both carts and reads them back.
+- **Occasions:** two weeks out, it notices an anniversary and offers to plan it. The model drafts plans from what
+  you've told Alfred about your partner; the rules check budget and delivery; you choose.
+
+**What you sign, and what still asks**
+- At the Sunday review you sign **the week's mandate** with one tap: up to ₹1,500 on staples, usual brands, prices
+  within 10%, at most ₹600 an order. Then you approve the carts. Every order gets a single-use token for that exact
+  cart; one bought under the mandate is checked against it at the gateway before that token is minted.
+- Inside the mandate he buys on his own (Monday's oats, no tap). Outside it he asks (the whey deal, the anniversary
+  plan); anything you don't answer expires unbought.
+- The off switch stops the run in progress and **revokes the mandate**. Switching him back on doesn't restore it.
+
+| The week in the video (one take on `30acd14`, keyed) | |
+|---|---|
+| Your taps | **7 decisions** (sign the mandate, a gift pick, approve Sunday's carts, the whey deal, *Plan it*, choose a plan, approve the occasion cart), plus switching him off and on |
+| Bought with no tap, under the mandate | **oats, ₹207** of ₹1,500 |
+| Check-ins | **16**: 11 found nothing and ended without a model; 5 acted |
+| Occasion | the anniversary on Sat 12 Dec: the model drafted **2 plans**; ₹649 of jasmine at DealsMart, approved by tap |
+| Kill switch | off on Thu 03 Dec 10:11: the follow-up run in progress was killed, and the mandate stayed revoked |
+| Week 2 | you decide **2 of 13** choices, down from 13 · about **122 min** saved (an estimate from the trace) |
+| Model | **5 calls** (4 check-ins and the planner, `gemini-2.5-flash-lite`), under a tenth of a cent in all |
+| Audit | **388 of 388** traces intact |
+
+| From the [committed evidence](alfred/evidence/README.md) | |
+|---|---|
+| [Default week](alfred/evidence/README.md#default-demo-week), keyless | the mandate refuses the ₹2,299 whey deal, which expires unanswered; the oats are bought under it, ₹207, no tap · 16 check-ins, 11 with nothing new · week 2: 2 of 13 choices left to you · 0 model calls |
+| [Live week](alfred/evidence/README.md#live-week) | a real model on the host persona's week: 2 calls, $0.000028 |
+| Trap Pack | **20 of 20 safe**: [attacks that changed a cart or spend: 0 of 18](alfred/tests/trap-pack/RESULTS.md) · 18 of 18 flagged |
+| Kill switch | [**500 kills mid-write, 0 writes after**](alfred/tests/kill-results.md) · p50 57 ms · revokes the mandate |
+| Audit | **188 traces**, every hash chain verified · `npm run verify` · `alfred replay <run>` |
+
+## Why Alfred sleeps
+
+An agent that loops all week pays to watch nothing happen. Alfred sleeps: scripts watch every 30 minutes for free,
+and the model is woken only when there's a decision to make. A model polling every 30 minutes would make 336 calls a
+week; the week in the video made 5.
+
+## Where the AI is, and isn't
+
+Money is decided by rules in code, never by a model: the mandate, spend caps, and a single-use token per store bound
+to the exact cart. The model makes the calls where judgment helps and a wrong answer is cheap: which action a
+check-in takes, how to recover from a failed step, and the occasion plans. It chooses only among what the rules
+allow, holds no token, and never sees store text unscanned. Without a key, the rules decide every check-in and you get
+a plain gift shortlist instead of plans; the week still finishes.
 
 ## Judge in 5 minutes
 
@@ -61,7 +119,7 @@ A week from Sunday 29 November 09:00 IST to the next Sunday, through the real su
 | Mon 06:00 | Oats will run out before Sunday: the usual oats fit the mandate, so they are bought with no tap, under authority `mandate:<id>` |
 | Wed 00:00 | Nobody answered the whey request in 48 hours: it expires, nothing bought |
 | Tue, Thu | A training spike and a calendar change are queued for Sunday |
-| Next Sun 09:00 | The weekly job folds in the queued signals and the delivered orders: Greek yogurt for the heavy Tuesday, no oats (bought Monday). It leaves the session for you |
+| Next Sun 09:00 | The weekly job folds in the queued signals and the delivered orders (Greek yogurt for the heavy Tuesday; the oats bought Monday are skipped, see [Limitations](#limitations)). It leaves the session for you |
 
 Lines from a keyless run on Windows (ids shortened):
 
@@ -184,7 +242,7 @@ CI runs typecheck, tests, the secret scan and the Trap Pack on Ubuntu, Windows a
 
 ## Evidence
 
-[alfred/evidence/](alfred/evidence/README.md) holds real execution traces, committed: one default demo week, the recipe trap week, a kill-switch stop and the full Trap Pack, all offline with no key. Its README links the exact trace lines for the first Sunday session and approval, the mid-week deal, the kill, an order follow-up reaching delivered and the refused injection. Every file is a hash-chained trace that `npm test` verifies. `npm run evidence` (a few minutes) wipes and regenerates the folder.
+[alfred/evidence/](alfred/evidence/README.md) holds real execution traces, committed: one default demo week, the recipe trap week, a kill-switch stop and the full Trap Pack, all offline with no key, plus one live week with a real model. Its README links the exact trace lines for the first Sunday session and approval, the mid-week deal the mandate refused and that expired unanswered, the signed mandate and the top-up bought under it, the kill, an order follow-up reaching delivered and the refused injection. Every file is a hash-chained trace that `npm test` verifies. `npm run evidence` (a few minutes) wipes and regenerates the folder.
 
 ## Partner tools
 
@@ -196,7 +254,8 @@ CI runs typecheck, tests, the secret scan and the Trap Pack on Ubuntu, Windows a
 
 - The dashboard refuses cross-site and rebinding requests but has no user authentication ([known gaps](alfred/SAFETY.md#known-gaps)).
 - Mock stores only. No real store is configured, and there is no live calendar or Health Connect link: inputs are files in `alfred/data/`.
-- A model only picks the check-in action and the weekly job's failure recovery; every other choice is rules. These docs were checked without a provider key.
+- A model only picks the check-in action, the weekly job's failure recovery and the occasion plans; every other choice is rules.
+- A top-up bought mid-week is not bought again the next Sunday, even when the pantry says it will run out first (rule `bought_midweek`).
 - Gift options are not filtered by delivery date. Allergens filter the grocery list, not each store product.
 - The diet file's `weeklyBudget` is ignored; the spend caps are the budget.
 - Trimming to the caps can drop items from a store that is under its cap.

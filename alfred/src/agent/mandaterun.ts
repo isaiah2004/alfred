@@ -137,7 +137,7 @@ export function createMandates(o: { db: Db; bus: Bus; tracesDir: string; caps: {
       if (db.getControl('kill_all') === 'on') throw new ToolError('POLICY_DENIED', 'Alfred is off: turn him on, then sign again');
       const at = o.now();
       const m = signMandate(db, narrow(DEFAULT_TERMS, o.caps), by, at);
-      traced(by, (write) => write('mandate_signed', { mandateId: m.id, ap2: 'intent_mandate', rules: m.rules, window: { from: iso(m.signedAt), to: iso(m.endsAt) }, signedBy: by, ceilings: o.caps }));
+      traced(by, (write) => write('mandate_signed', { mandateId: m.id, ap2: 'intent_mandate', rules: m.rules, window: { from: iso(m.signedAt), to: iso(m.endsAt) }, signedBy: by, ceilings: { capPerOrder: o.caps.capPerOrder, capPerWeek: o.caps.capPerWeek } }));
       return view(m);
     },
     revoke(by) {
