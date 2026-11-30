@@ -42,7 +42,9 @@ export function parse(text: string): Intent {
 const rupees = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 const total = (s: any) => (s?.carts ?? []).reduce((a: number, c: any) => a + (c.total ?? 0), 0);
 const open = (s: any) => s && ['ready', 'approved', 'needs_reapproval', 'partial'].includes(s.status) ? s : undefined;
-const waiting = (s: any) => (s?.decisions ?? []).find((d: any) => d.kind === 'taste' && d.status === 'pending');
+const choices = (s: any) => (s?.decisions ?? []).filter((d: any) => d.kind === 'taste' && d.status === 'pending');
+const waiting = (s: any) => choices(s)[0];
+const topic = (d: any) => String(d.topic ?? '').replace(/_/g, ' ');
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const CONFIRM_MS = 60_000;
 
@@ -90,16 +92,18 @@ export function createVoice(o: { call: Call; bus: Bus; now?: () => number }) {
       const d = waiting(week);
       if (i.kind === 'review') {
         const stores = week.carts.filter((c: any) => c.lines.length).length;
-        return { said: `Your week is ${rupees(total(week))} across ${plural(stores, 'store')}.${d ? ` One choice is open, ${d.topic}: ${d.options.map((x: any, k: number) => `option ${k + 1}, ${x.label}`).join('; ')}.` : ' Nothing needs a choice. Say approve all to order.'}` };
+        return { said: `Your week is ${rupees(total(week))} across ${plural(stores, 'store')}.${d ? ` ${choices(week).length === 1 ? 'One choice is open' : `${choices(week).length} choices are open, one at a time. First`}, ${topic(d)}: ${d.options.map((x: any, k: number) => `option ${k + 1}, ${x.label}`).join('; ')}.` : ' Nothing needs a choice. Say approve all to order.'}` };
       }
       if (i.kind === 'pick') {
         if (!d) return { said: 'There’s no choice waiting.' };
         const opt = d.options[i.n - 1];
-        if (!opt) return { said: `There are only ${plural(d.options.length, 'option')} for ${d.topic}.` };
+        if (!opt) return { said: `There are only ${plural(d.options.length, 'option')} for ${topic(d)}.` };
         const r = await o.call('POST', `/api/session/${encodeURIComponent(week.id)}/pick`, { decisionId: d.id, optionId: opt.id });
-        return failed(r, 'pick that') ?? { said: `Picked ${opt.label} for ${d.topic}.`, did: `picked option ${i.n}` };
+        const fresh = (await o.call('GET', '/api/session')).body ?? {}; const next = choices(fresh.week ?? fresh.session).length;
+        return failed(r, 'pick that') ?? { said: `Picked ${opt.label} for ${topic(d)}.${next ? ` ${plural(next, 'choice')} left. Say review my week for the next one.` : ' That’s every choice. Say approve all to order.'}`, did: `picked option ${i.n}` };
       }
-      return ask('approve', async () => { const r = await o.call('POST', `/api/session/${encodeURIComponent(week.id)}/approve`, { comboHash: week.comboHash }); return failed(r, 'approve') ?? { said: `Done. Your week is ${String(r.body?.session?.status ?? 'sent')}.`, did: `approved the week for ${rupees(total(week))}` }; }, `Approve your week for ${rupees(total(week))}?`);
+      return ask('approve', async () => { const r = await o.call('POST', `/api/session/${encodeURIComponent(week.id)}/approve`, { comboHash: week.comboHash }); if (r.status >= 400 && /needs your pick/.test(String(r.body?.error))) return { said: `I couldn’t approve yet: ${plural(choices(week).length, 'choice')} still need your pick. Say review my week to hear the next one.` };
+        return failed(r, 'approve') ?? { said: `Done. Your week is ${String(r.body?.session?.status ?? 'sent')}.`, did: `approved the week for ${rupees(total(week))}` }; }, `Approve your week for ${rupees(total(week))}?`);
     }
     if (i.kind === 'plan' || i.kind === 'choose') {
       const occ = (await o.call('GET', '/api/occasion')).body?.occasion;
