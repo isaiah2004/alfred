@@ -27,9 +27,9 @@ mock follows the tools of Swiggy's Instamart MCP, which needs an Indian phone nu
 - **Occasions:** two weeks out, it notices an anniversary and offers to plan it. The model drafts plans from what
   you've told Alfred about your partner; the rules check budget and delivery. You pick a plan, and Alfred asks before
   buying anything for it.
-- **Your front page:** from the first Sunday, once a day, it adds things around your interests (a film night, a
-  painting class, a video), checked against your calendar: one that clashes with your week is left off, with the reason. It only tells
-  you; nothing is booked. In the demo the candidates come from a committed mock.
+- **Your front page:** once a day, on the 30-minute sync, it adds things around your interests (a film night, a
+  painting class, a video). An event on a day you're away or hosting is left off, and the trace says why. It only
+  tells you; nothing is booked. In the demo the candidates come from a committed mock.
 
 **What you approve, and what you sign**
 - Alfred never places an order without your OK: you approve each cart, or you sign a weekly mandate in advance.
@@ -78,8 +78,8 @@ a plain gift shortlist instead of plans; the week still finishes.
 ## Where this goes
 
 A front page for the whole internet, with one rule: nothing reaches you unless it deserves your attention. Today's
-front page is rule-built from a mock; next it reads the web for real. Each new job is one more thing Alfred watches and, when money moves, one more line in the mandate you sign: new seasons of the
-shows you follow, a comedy night booked inside a fun budget, a price drop on the sneakers on your wishlist. **None of
+front page is rule-built from a mock; next it reads the web for real. Each new job is one more thing Alfred watches
+and, when money moves, one more line in the mandate you sign: new seasons of the shows you follow, a comedy night booked inside a fun budget, a price drop on the sneakers on your wishlist. **None of
 those jobs is built yet.** This repo is the household part, done properly.
 
 ## Judge in 5 minutes
