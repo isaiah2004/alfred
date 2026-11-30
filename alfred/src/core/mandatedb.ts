@@ -43,7 +43,11 @@ export function revokeOnKill(db: Db): void { bumpEpoch(db); revokeAll(db); }
  */
 export function killLatch(db: Db, write: () => void, revoke = revokeOnKill): void {
   try { db.tx(() => { write(); revoke(db); }); } catch {
-    try { db.tx(() => { write(); bumpEpoch(db); }); } catch { write(); }
+    try { db.tx(() => { write(); bumpEpoch(db); }); } catch {
+      write(); // the latch first; then best effort, each on its own, so a mandate is not left revivable
+      try { bumpEpoch(db); } catch { /* the watcher revokes on the next epoch */ }
+      try { revokeAll(db); } catch { /* the epoch, if bumped, still retires it */ }
+    }
   }
 }
 
