@@ -12,11 +12,13 @@ No API key and no `.env` file are needed. All stores are mocks, so no real money
 
 ```sh
 cd alfred
-npm ci
+npm ci            # about 15 s
+npm run doctor    # setup check; lists which optional keys are set, never their values
 npm run demo      # prints the dashboard URL, e.g. http://127.0.0.1:<port>; open it
+npm run trap      # the official Trap Pack, about 20 s: 20 of 20 pass
 ```
 
-Add `-- --port 4317` to `npm run demo` for a fixed port. The simulated week takes about two minutes, then the dashboard stays open until Ctrl+C. `npm run doctor` checks the setup and lists which optional keys are set, never their values.
+Add `-- --port 4317` to `npm run demo` for a fixed port. The simulated week takes about 90 seconds and ends with `demo: the week happened as planned`, then the dashboard stays open until Ctrl+C. `doctor` shows one `[warn]` for the missing `.env`; that file is optional.
 
 **GitHub Codespaces:** [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://github.com/codespaces/new?hide_repo_select=true&ref=main&repo=1475533681). The codespace runs `npm ci` itself. Then run:
 
@@ -36,9 +38,9 @@ Needs Node 24 or newer. No API key or `.env` file is needed.
 
 ```sh
 cd alfred
-npm i
+npm ci
 npm run doctor                   # setup check
-npm run demo                     # one simulated week, a few minutes
+npm run demo                     # one simulated week, about 90 s
 npm run alfred -- run weekly     # build a session now from the sample data
 npm start                        # judge portal at http://127.0.0.1:4317, Ctrl-C stops
                                  # /m is the phone view (main experience), /d the same app on a desktop
@@ -72,12 +74,16 @@ Mon, 30 Nov 00:00  approved  midweek mid_2026-11-30_sig_…: submitted, dealsmar
 Mon, 30 Nov 08:00  checkin        458 ms  model no   nothing_new
 
 Summary
-  runs        sync 337, weekly 2, checkin 16, pantry.tick 7
+  runs        sync 337, weekly 2, checkin 16, pantry.tick 7, followup 3
   check-ins   16, 11 nothing_new; model calls 0
-  orders      first Sunday: instamart 1, dealsmart 1; mid-week: dealsmart 1, instamart 1 (2 approvals)
+  orders      first Sunday: instamart 1, dealsmart 1; mid-week: dealsmart 1, instamart 1 (2 of 2 top-ups approved)
   signals     queued workload_spike 1, calendar_changed 1; folded into the next Sunday 2
+  choices     you decide 2 of 13, last week 13
   traces      372 of 372 intact
-  time        202.5 s
+  time saved  ~112 min this week (an estimate), from 1063 steps Alfred took
+  time        94.1 s
+
+demo: the week happened as planned
 ```
 
 For recorded walkthroughs, pick a persona and a pace. Each persona is a folder of seeds under `alfred/data/personas/` that replaces the defaults ([spec](alfred/docs/specs/demo-personas.md)):
