@@ -1,9 +1,15 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolve } from 'node:path';
+import { appendFileSync, copyFileSync, mkdtempSync, rmSync, utimesSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { Bus } from '../src/core/bus.ts';
+import { Db } from '../src/core/db.ts';
 import { readTrace } from '../src/core/trace.ts';
 import { summaryLines, type DemoReport } from '../src/commands/demoweek.ts';
-import { countPart, countSteps, emptyCounts, estimateMinutes, mergeParts, STEP_MINUTES, timeSaved } from '../src/domain/timesaved.ts';
+import { countPart, countSteps, emptyCounts, estimateMinutes, mergeParts, STEP_MINUTES, timeSaved, type TimeSaved } from '../src/domain/timesaved.ts';
+import { startDashboard } from '../src/server/http.ts';
+import { weekTimeSaved } from '../src/server/timesaved.ts';
 
 // Seven runs: a weekly run, three deal-check syncs over two days, two pantry ticks (one failed) and a follow-up.
 const fixture = () => readTrace(resolve('tests/fixtures/timesavedtrace.jsonl'));
@@ -64,4 +70,33 @@ test('counting run by run and merging gives the same counts as counting the whol
   const parts = [...new Set(records.map((r) => r.runId))].map((id) => countPart(records.filter((r) => r.runId === id)));
   assert.deepEqual(mergeParts(parts), countSteps(records));
   assert.deepEqual(mergeParts([]), emptyCounts());
+});
+
+function tracesDir(t: TestContext): string {
+  const dir = mkdtempSync(join(tmpdir(), 'alfred-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  copyFileSync(resolve('tests/fixtures/timesavedtrace.jsonl'), join(dir, 'run_week.jsonl'));
+  return dir;
+}
+
+test('the week reader counts the last 7 days of trace files and re-reads a file once it grows', (t) => {
+  const dir = tracesDir(t);
+  const read = weekTimeSaved(dir);
+  assert.deepEqual([read().minutes, read().steps], [17, 13]);
+  appendFileSync(join(dir, 'run_week.jsonl'), `${JSON.stringify({ seq: 99, ts: '2026-12-01T00:00:00.000Z', runId: 'run_followup', type: 'step', data: { title: 'order_status' } })}\n`);
+  assert.deepEqual([read().counts.followupPolls, read().minutes], [3, 18]);
+  const old = (Date.now() - 8 * 24 * 3_600_000) / 1000;
+  utimesSync(join(dir, 'run_week.jsonl'), old, old);
+  assert.deepEqual(read(), timeSaved([]));
+});
+
+test('GET /api/session carries the week figure read-only when the dashboard knows the traces', async (t) => {
+  const db = new Db(':memory:');
+  const bus = new Bus(db);
+  const withTraces = await startDashboard({ db, bus, port: 0, publicDir: resolve('public'), tracesDir: tracesDir(t) });
+  const without = await startDashboard({ db, bus, port: 0, publicDir: resolve('public') });
+  t.after(async () => { await withTraces.close(); await without.close(); db.close(); });
+  const body = async (port: number) => (await fetch(`http://127.0.0.1:${port}/api/session`)).json() as Promise<{ timeSaved?: TimeSaved }>;
+  assert.deepEqual((await body(withTraces.port)).timeSaved, timeSaved(fixture()));
+  assert.equal('timeSaved' in await body(without.port), false);
 });

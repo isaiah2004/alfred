@@ -25,6 +25,7 @@ Show how much hand work Alfred took off the user each week. The figure is counte
 - `src/agent/jobs/weekly.ts`, `tests/weekly.test.ts`;
 - `src/commands/demo.ts` and `src/commands/demoweek.ts`: one summary line;
 - `AGENT.md`: the constants table.
+- Stacked follow-up: `src/server/timesaved.ts` (new; reads the last 7 days of trace files, re-reading a file only when it grew), plus small edits to `src/server/session.ts`, `src/server/http.ts`, `src/commands/start.ts` and `public/ui/mobile-today.js`.
 
 ## Tests
 - The counts from a small fixture trace.
@@ -33,6 +34,7 @@ Show how much hand work Alfred took off the user each week. The figure is counte
 - The estimate equals the documented constants, and taste decisions earn 0.
 - An empty trace gives 0.
 - The summary line.
+- Stacked follow-up: the week reader skips files older than 7 days and re-reads a grown file; `GET /api/session` carries `timeSaved` only when the dashboard knows the traces directory.
 
 ## Out of scope
 Per-user calibration of the minutes, and money saved.
