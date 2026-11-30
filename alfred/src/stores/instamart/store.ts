@@ -16,11 +16,11 @@ const PAYMENT_METHOD = 'SwiggyPay';
 
 const DEFAULT_ADDRESS: Address = {
   id: 'addr_home_01',
-  addressLine: '4th Cross, Koramangala 5th Block, Bengaluru 560095',
+  addressLine: 'Flat 101, Sample Residency, Example Road, Bengaluru 560000',
   phoneNumber: '+91-90000-00000',
   addressCategory: 'HOME',
   addressTag: 'Home',
-  area: 'Koramangala',
+  area: 'Example Road',
   name: 'Demo User',
   city: 'Bengaluru',
 };
