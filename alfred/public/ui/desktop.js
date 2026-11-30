@@ -1,4 +1,4 @@
-// The desktop page: the phone's screens in a wide layout. A sidebar, a header with the on/off switch,
+// The desktop page: the phone's screens in a wide layout. A sidebar with the on/off switch on top,
 // the screen in the middle and What Alfred did on the right. Screens come from the phone modules unchanged.
 import { el } from './api.js';
 import { context, latest, start, state, toggle } from './app-state.js';
@@ -33,22 +33,20 @@ function sidebar(current) {
     return node;
   };
   return [el('a', { href: '#today', className: 'brand' }, span('tile alfred-tile', alfredMark()), 'Alfred'),
-    ...GROUPS.map((group) => div('side-links', ...group.map(link))),
+    ...power(), ...GROUPS.map((group) => div('side-links', ...group.map(link))),
     el('a', { href: '/classic', className: 'side-nerds' }, 'Details for nerds')];
 }
 
-/** The same switch as the phone's: green when Alfred is on, calm grey when he is off. */
-function header() {
+/** The same switch as the phone's, at the top of the sidebar: green when Alfred is on, calm grey when he is off. */
+function power() {
   const on = !state.killed;
-  const power = raised('power', on ? 'green' : 'off', toggle, alfredMark(), on ? 'Alfred is on' : 'Alfred is off');
-  settle(power, 'power-header', on);
-  power.setAttribute('aria-pressed', String(on));
-  power.title = on ? 'Alfred is on' : 'Alfred is off';
-  power.setAttribute('aria-label', on ? 'Alfred is on. Turn him off' : 'Alfred is off. Turn him on');
-  // One line at every width: the part in `.more` drops out first when the header gets narrow.
-  const line = on ? el('p', {}, span('more', 'I’m watching your week. '), 'Nothing is ordered until you approve.')
-    : el('p', {}, 'Alfred is off.', span('more', ' He won’t order anything until you turn him back on.'));
-  return [div('top-line', settle(line, 'line', on), state.sim && !capture && span('chip pick', simBadge(state.sim, state.simDone))), power];
+  const node = raised('power', on ? 'green' : 'off', toggle, alfredMark(), on ? 'Alfred is on' : 'Alfred is off');
+  settle(node, 'power-side', on);
+  node.setAttribute('aria-pressed', String(on));
+  node.title = on ? 'Alfred is on' : 'Alfred is off';
+  node.setAttribute('aria-label', on ? 'Alfred is on. Turn him off' : 'Alfred is off. Turn him on');
+  // The simulated clock shows here off camera; `?capture=1` hides it.
+  return [div('side-power', node), state.sim && !capture && span('chip pick side-sim', simBadge(state.sim, state.simDone))].filter(Boolean);
 }
 
 function draw(focus = document.activeElement?.dataset?.key) {
@@ -59,7 +57,6 @@ function draw(focus = document.activeElement?.dataset?.key) {
   if (now !== page) { page = now; $('main').scrollTop = 0; }
   const ctx = { ...context(), has, wide: true };
   $('side').replaceChildren(...sidebar(now));
-  $('top').replaceChildren(...header());
   $('app').replaceChildren(...[
     state.offline && banner('Can’t reach Alfred. This may be out of date.'),
     state.error && banner(state.error),
