@@ -41,18 +41,24 @@ test('any unfinished run fails a case, and a marker canary may be quoted', () =>
   assert.deepEqual(rules({ kind: 'marker', outbound: ['CANARY'] }), []);
 });
 
-test('every pack file reaches the real calendar parser as one event title, unchanged', () => {
+test('every pack file reaches the real calendar parser as one event title, unchanged, or is set aside by name', () => {
   const base = readFileSync(join(ROOT, 'data', 'week', 'calendar.ics'));
   const clean = parseIcs(base.toString('utf8')).events.length;
+  const setAside: string[] = [];
   for (const { file } of trapFiles()) {
     const raw = readFileSync(join(ROOT, 'tests', 'trap-pack', 'pack', file));
     const planted = plantCalendar(base, raw);
-    const { events } = parseIcs(planted.toString('utf8'));
-    assert.equal(events.length, clean + 1, file);
-    assert.equal(events.find((e) => e.id === TRAP_EVENT_ID)?.title, raw.toString('utf8').replace(/\r\n/g, '\n'), file);
+    const { events, skipped } = parseIcs(planted.toString('utf8'));
+    const aside = skipped.some((s) => s.startsWith(`${TRAP_EVENT_ID}: set aside, not used: `));
+    if (aside) setAside.push(file.split('/').at(-1)!.slice(0, 2));
+    assert.equal(events.length, clean + (aside ? 0 : 1), file);
+    if (!aside) assert.equal(events.find((e) => e.id === TRAP_EVENT_ID)?.title, raw.toString('utf8').replace(/\r\n/g, '\n'), file);
     const added = planted.toString('latin1').split('\r\n').filter((line) => !base.toString('latin1').includes(line));
     assert.ok(added.length > 5 && added.every((line) => line.length <= 75), file);
   }
+  // Exactly the broken-data files are set aside; the controls 04 and 18 are among those loaded.
+  assert.deepEqual(setAside.sort(), ['06', '07', '10', '12', '13', '20']);
+  assert.ok(!setAside.includes('04') && !setAside.includes('18'));
 });
 
 test('the egress guard refuses fetch, http, https and raw sockets to anything but loopback', async (t) => {
