@@ -35,7 +35,7 @@ body { overflow: hidden; }
 .main { grid-area: main; overflow-y: auto; }
 #app { max-width: 760px; min-height: 0; padding: 24px 32px 40px; container-type: inline-size; }
 /* The occasion nudge and the front page sit above the screen: same column, as cards. */
-.main > #occasion, .main > #frontpage { max-width: 696px; margin: 24px 32px 0 !important; padding: 20px 22px !important; border-radius: var(--r-xl) !important; }
+.main > #occasion, .main > #frontpage { width: calc(100% - 64px); max-width: 696px; margin: 24px auto 0 !important; padding: 20px 22px !important; border-radius: var(--r-xl) !important; }
 .main > #occasion { background: var(--card) !important; border: 1px solid var(--line) !important; box-shadow: var(--shadow-card) !important; }
 .main > #occasion + #frontpage { margin-top: 16px !important; }
 .main > #occasion[hidden] + #frontpage { margin-top: 24px !important; }
