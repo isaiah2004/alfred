@@ -7,7 +7,9 @@ import { ToolError } from '../core/errors.ts';
 import { parseIcs } from '../domain/calendar.ts';
 import { awayOn, type SignalStore } from '../domain/checkin.ts';
 import { weekStartAfter } from '../domain/schedule.ts';
-import { RememberedPick, Session, WishItem, type TasteMemory } from '../domain/schemas.ts';
+import { parseMemory } from '../domain/memory.ts';
+import { Session, WishItem, type TasteMemory } from '../domain/schemas.ts';
+import { rememberedPicks } from '../core/tastedb.ts';
 import { Signal, istDate } from '../domain/signals.ts';
 import { WEEK_STAGES } from '../domain/week.ts';
 import { WEEK_PARSERS, loadCalendar, loadWeekInputs } from './inputs.ts';
@@ -46,9 +48,8 @@ function script(run: (rt: AgentRuntime, deps: ScriptDeps) => Promise<JobResult>)
   };
 }
 
-/** The remembered picks, by need item. A row that no longer parses is left out, so that need is asked again. */
-export const tasteMemory = (db: Db): TasteMemory =>
-  Object.fromEntries(db.rememberedPicks().flatMap(({ item, ...row }) => { const p = RememberedPick.safeParse(row); return p.success ? [[item, p.data]] : []; }));
+/** The remembered picks, by need item. */
+export const tasteMemory = (db: Db): TasteMemory => parseMemory(rememberedPicks(db));
 
 const sessions = (env: JobEnv) => ({ save: (session: Session) => env.db.saveSession(session) });
 

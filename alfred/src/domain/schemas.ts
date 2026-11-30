@@ -149,6 +149,8 @@ export const Option = z.object({
   price: inr.optional(),
   /** Packs on the line this option would buy. */
   qty: z.number().int().positive().optional(),
+  /** Size of one pack, in the need's unit; taste memory compares price per unit with it. */
+  packQty: z.number().positive().optional(),
 });
 export type Option = z.infer<typeof Option>;
 
@@ -210,8 +212,8 @@ export const Candidate = z.object({
 });
 export type Candidate = z.infer<typeof Candidate>;
 
-/** The product last chosen for a grocery need; `unitPrice` is one pack's price, `pickedOn` an IST date. */
-export const RememberedPick = z.object({ storeId: z.string(), productId: z.string(), unitPrice: inr, pickedOn: isoDate });
+/** The product last chosen for a grocery need; `unitPrice` is per unit of `packQty` (₹/g, ₹/ml, ₹/pc), `pickedOn` an IST date. */
+export const RememberedPick = z.object({ storeId: z.string(), productId: z.string(), packQty: z.number().positive(), unitPrice: z.number().positive(), pickedOn: isoDate });
 export type RememberedPick = z.infer<typeof RememberedPick>;
 
 /** Need item -> the pick remembered for it. */
