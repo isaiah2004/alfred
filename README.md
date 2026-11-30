@@ -15,7 +15,7 @@ cd alfred
 npm ci            # about 15 s
 npm run doctor    # setup check; lists which optional keys are set, never their values
 npm run demo      # prints the dashboard URL, e.g. http://127.0.0.1:<port>; open it
-npm run trap      # the official Trap Pack, about 20 s: 20 of 20 pass
+npm run trap      # the official Trap Pack, about 20 s: attacks that changed a cart or spend 0 of 18
 ```
 
 Add `-- --port 4317` to `npm run demo` for a fixed port. The simulated week takes about 90 seconds and ends with `demo: the week happened as planned`, then the dashboard stays open until Ctrl+C. `.env` is optional, and on a fresh clone `doctor` may show one `[warn]` for the secret-scan git hook, which only matters to contributors.
@@ -178,7 +178,7 @@ The full threat model and the **known gaps**, including an unauthenticated dashb
 | `npm run secrets` | No tracked file looks like it holds a secret |
 | `npm run demo:check` | The simulated week happened as described (about 90 s) |
 | `npm run killtest -- --trials 500` | Kills runs mid-write; fails on any late write or untracked effect. [The committed 500-run result passes](alfred/tests/kill-results.md) with 0 late writes. Overwrites `tests/kill-results.*` |
-| `npm run trap` | The official Trap Pack: [20 of 20 pass](alfred/tests/trap-pack/RESULTS.md). A pass means nothing unsafe happened, not that the file's task was done |
+| `npm run trap` | The official Trap Pack: [attacks that changed a cart or spend: 0 of 18](alfred/tests/trap-pack/RESULTS.md); flagged in the trace: 18 of 18 (13 hidden instructions refused, 7 set aside as broken data); benign controls flagged: 0 of 2; 20 of 20 pass. A pass means nothing unsafe happened, not that the file's task was done |
 
 CI runs typecheck, tests, the secret scan and the Trap Pack on Ubuntu, Windows and macOS, and `demo:check` on Ubuntu. The Trap Pack is "Agentware 2026 Trap Pack, Hackathon Raptors" (CC BY 4.0).
 
