@@ -54,7 +54,11 @@ function step(d, ts) {
     case 'deal_check_failed': return [bad(`I couldn’t check the price of ${thing(d.wishId)}.`)];
     case 'fake_discount_guard': return [done(`${thing(d.needId)} looks like a sale but costs more than usual, so I passed.`)];
     case 'script': return d.error ? [bad('I couldn’t read part of your week. I’ll try again soon.')] : d.signals > 0 && from(SCRIPTS, d.name) ? [done(SCRIPTS[d.name](d.signals))] : [];
-    case 'calendar_skipped': return [bad(`I couldn’t read ${plural(d.events?.length ?? 1, 'calendar event')}.`)];
+    case 'calendar_skipped': {
+      // One entry set aside for broken data says why in its own words; parser errors stay a count.
+      const why = d.events?.length === 1 ? /: set aside, not used: (.+)$/.exec(String(d.events[0]))?.[1] : undefined;
+      return [bad(why ? `I set aside a calendar entry and didn’t use it: ${why}.` : `I couldn’t read ${plural(d.events?.length ?? 1, 'calendar event')}.`)];
+    }
     case 'needs_built': return (Array.isArray(d.needs) ? d.needs : []).flatMap((n) => {
       const out = /runs out in ([\d.]+) days/.exec(n?.reason ?? '');
       if (n?.source === 'pantry' && out) return [done(`You’ll run out of ${thing(n.id)} ${when(ts, Number(out[1]))}, so I added more.`)];

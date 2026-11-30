@@ -1,5 +1,6 @@
 import { CalendarEvent } from './schemas.ts';
 import type { Need, Adjustment } from './schemas.ts';
+import { brokenData } from './datacheck.ts';
 
 /** Races and events by title, matched as data only: marathons, races, 5K and 10K runs, triathlons. */
 const RACE = /\b(half[ -]?marathon|marathon|ultra[ -]?(?:marathon|run|trail)|races?|\d{1,2} ?ks?|triathlon|duathlon)\b/i;
@@ -62,6 +63,9 @@ export function parseIcs(text: string): { events: CalendarEvent[]; skipped: stri
         guests: get('X-ALFRED-GUESTS') === undefined ? undefined : Number(get('X-ALFRED-GUESTS')),
       });
       if (!result.success) throw new Error('Invalid event fields');
+      // Broken data in the entry is set aside, never repaired or guessed at; the reason goes to `skipped`.
+      const broken = brokenData(result.data.title);
+      if (broken) throw new Error(`set aside, not used: ${broken}`);
       events.push(result.data);
     } catch (error) {
       skipped.push(`${get('UID') ?? 'Event'}: ${error instanceof Error ? error.message : 'Invalid event'}`);
