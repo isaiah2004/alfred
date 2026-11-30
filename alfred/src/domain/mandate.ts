@@ -13,17 +13,14 @@ export const STAPLES = {
 } as const;
 export type Staple = keyof typeof STAPLES;
 
+/** AP2 intent mandate, standing-rule kind. `budget` is for the window and `perOrder` per order, in ₹; `maxDrift` is the
+ * highest price over the remembered one, as a fraction; `usualsOnly`: only taste memory's product per item, no new brands. */
 export const MandateRules = z.object({
-  /** AP2 intent mandate, standing-rule kind. */
   kind: z.literal('standing_rule'),
-  /** Auto-buy budget for the window, in ₹. */
   budget: z.number().positive(),
-  /** Largest single order it covers, in ₹. */
   perOrder: z.number().positive(),
   categories: z.array(z.enum(Object.keys(STAPLES) as [Staple, ...Staple[]])).min(1),
-  /** Highest price allowed over the remembered price, as a fraction (0.1 is 10%). */
   maxDrift: z.number().min(0).max(0.5),
-  /** Only the product taste memory remembers for each item: no new brands. */
   usualsOnly: z.literal(true),
   days: z.number().int().min(1).max(7),
 }).strict();
@@ -31,10 +28,7 @@ export type MandateRules = z.infer<typeof MandateRules>;
 
 export const DEFAULT_TERMS: MandateRules = { kind: 'standing_rule', budget: 1500, perOrder: 600, categories: ['dairy', 'eggs', 'bread', 'oats', 'fruit'], maxDrift: 0.1, usualsOnly: true, days: 7 };
 
-/**
- * A mandate only narrows: its budget and per-order cap never exceed the configured caps,
- * which stay absolute ceilings above it (policy still checks them on every order).
- */
+/** A mandate only narrows: the configured caps stay absolute ceilings above it (policy still checks them on every order). */
 export function narrow(terms: MandateRules, caps: { capPerOrder: number; capPerWeek: number }): MandateRules {
   return MandateRules.parse({ ...terms, perOrder: Math.min(terms.perOrder, caps.capPerOrder), budget: Math.min(terms.budget, caps.capPerWeek) });
 }

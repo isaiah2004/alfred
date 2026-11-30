@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Db } from '../src/core/db.ts';
-import { activeMandate, assertMandate, latestMandate, linkToken, recordSpend, revokeMandate, signMandate, usedBy } from '../src/core/mandatedb.ts';
+import { activeMandate, assertMandate, consumeToken, latestMandate, linkToken, recordSpend, revokeMandate, signMandate, untracedRevokes, usedBy } from '../src/core/mandatedb.ts';
 import { rememberPick } from '../src/core/tastedb.ts';
 import { ToolError } from '../src/core/errors.ts';
 import { checkCart, DEFAULT_TERMS, narrow, type MandateCart } from '../src/domain/mandate.ts';
@@ -35,13 +35,43 @@ test('the kill switch revokes the mandate, and switching back on does not restor
   const m = signMandate(db, DEFAULT_TERMS, 'user', SUN);
   assert.equal(activeMandate(db, SUN + DAY)?.id, m.id);
   assert.equal(activeMandate(db, SUN + 8 * DAY), undefined, 'the window is 7 days');
+  // Off and straight back on, with no process watching: the kill's own write revoked it.
   db.setControl('kill_all', 'on');
-  assert.equal(activeMandate(db, SUN + DAY), undefined, 'nothing is bought under a mandate while Alfred is off');
-  assert.equal(revokeMandate(db, 'kill_switch', SUN + DAY)?.revokedBy, 'kill_switch');
   db.setControl('kill_all', 'off');
   assert.equal(activeMandate(db, SUN + DAY), undefined);
-  assert.equal(latestMandate(db)?.status, 'revoked');
+  assert.deepEqual([latestMandate(db)?.status, latestMandate(db)?.revokedBy], ['revoked', 'kill_switch']);
+  assert.equal(revokeMandate(db, 'user', SUN + DAY), undefined, 'nothing left to revoke');
+  assert.deepEqual(untracedRevokes(db, SUN + DAY).map((x) => x.id), [m.id], 'the trace still learns of it once');
+  assert.deepEqual(untracedRevokes(db, SUN + DAY), []);
   assert.equal(signMandate(db, DEFAULT_TERMS, 'user', SUN + DAY).status, 'active', 'signing again works');
+  db.close();
+});
+
+test('a mandate signed before the last kill is never active, even if its row says active', () => {
+  const db = new Db(':memory:');
+  const m = signMandate(db, DEFAULT_TERMS, 'user', SUN);
+  db.setControl('kill_all', 'on');
+  db.setControl('kill_all', 'off');
+  db.run("UPDATE mandates SET status='active' WHERE id=?", m.id); // as if the revoke were lost
+  assert.equal(activeMandate(db, SUN + DAY), undefined);
+  db.close();
+});
+
+test('each checkout under a mandate is charged with its burn, so a later cart sees the budget used', () => {
+  const db = new Db(':memory:');
+  rememberPick(db, 'rolled_oats', memory.rolled_oats!);
+  const m = signMandate(db, { ...DEFAULT_TERMS, budget: 500 }, 'user', Date.now() - DAY);
+  for (const t of ['tok_1', 'tok_2']) linkToken(db, t, m.id);
+  const burned = new Set<string>();
+  const burn = (t: string) => () => !burned.has(t) && !!burned.add(t);
+  assert.equal(consumeToken(db, 'tok_1', oats(210), burn('tok_1')), true);
+  assert.equal(usedBy(db, m.id), 210);
+  // Together ₹630, over the ₹500 budget: the second cart is refused and its token stays unburned.
+  assert.throws(() => consumeToken(db, 'tok_2', { ...oats(210), lines: [{ ...oats(210).lines[0]!, qty: 2 }], total: 420 }, burn('tok_2')), /budget/);
+  assert.equal(burned.has('tok_2'), false);
+  assert.equal(usedBy(db, m.id), 210);
+  assert.equal(consumeToken(db, 'tok_user', oats(999), burn('tok_user')), true, 'a user token is not charged to the mandate');
+  assert.equal(usedBy(db, m.id), 210);
   db.close();
 });
 
