@@ -12,6 +12,7 @@ import type { StoreConfig } from '../domain/stores.ts';
 import { GatewayClient, ModelAnswer, ModelAsk } from '../proc/gatewayclient.ts';
 import { recipeTool } from './recipes.ts';
 import { PriceBook, storeTools } from './storetools.ts';
+import { tregTools } from './tregtools.ts';
 
 /** What the supervisor hands a worker. The only secret is this run's gateway capability. */
 export interface WorkerStart {
@@ -86,7 +87,7 @@ export class AgentRuntime {
     this.trace = new TraceWriter(cfg.tracesDir, runId, bus);
     const registry = new ToolRegistry();
     const gateway = new GatewayClient(start.gatewayUrl, runId, start.capability);
-    for (const tool of storeTools(gateway, start.stores, this.prices)) registry.register(tool);
+    for (const tool of [...storeTools(gateway, start.stores, this.prices), ...tregTools(gateway)]) registry.register(tool);
     registry.register(recipeTool(gateway));
     this.costBudgetUsd = cfg.costBudgetUsd;
     if (cfg.model) {

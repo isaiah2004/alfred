@@ -18,6 +18,7 @@ import { parseStores } from '../src/domain/stores.ts';
 import { StoreCart } from '../src/domain/schemas.ts';
 import { Gateway, type GatewayOptions } from '../src/proc/gateway.ts';
 import { GatewayClient } from '../src/proc/gatewayclient.ts';
+import { TregPort } from '../src/proc/treg.ts';
 import { scrubbedEnv } from '../src/proc/env.ts';
 import { PriceBook, storeTools } from '../src/agent/storetools.ts';
 import { fake, start, writeStores } from './helpers/fakestore.ts';
@@ -217,4 +218,18 @@ test('a kill committed the instant a write is stamped is seen by its check, so n
   await assert.rejects(client.call('instamart.update_cart', items('dal'), signal), code('POLICY_DENIED'));
   assert.equal(fake.writes, 0);
   assert.equal(gw.writes.length, 0);
+});
+
+test('a treg tool goes through the gateway only for a leased, running check-in, and reads the sample with no token', async (t) => {
+  const treg = new TregPort({ caps: { tregCapRunUsd: 0.02, tregCapWeekUsd: 0.2 }, snapshotDir: join(ROOT, 'data', 'treg') });
+  const { client, url, gw, db } = await setup(t, { treg });
+  db.createRun({ id: 'chk', kind: 'checkin', trigger: 'test' });
+  gw.grant('chk', 'capc');
+  const [tool, args, checkin] = ['treg.serper.google.serp.shopping', { q: 'whey protein', gl: 'in', hl: 'en', num: 40 }, new GatewayClient(url, 'chk', 'capc')] as const;
+  const r = await checkin.call(tool, args, signal) as { source: string; sample: boolean };
+  assert.deepEqual([r.source, r.sample], ['snapshot', true]);
+  await assert.rejects(new GatewayClient(url, 'run2', 'cap1').call(tool, args, signal), code('NO_LEASE'));
+  await assert.rejects(client.call(tool, args, signal), code('POLICY_DENIED'));
+  db.setControl('kill_all', 'on');
+  await assert.rejects(checkin.call(tool, args, signal), code('POLICY_DENIED'));
 });

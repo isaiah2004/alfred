@@ -52,6 +52,8 @@ function step(d, ts) {
   switch (d.title) {
     case 'deal_checked': return d.targetMet && cash(d.price) ? [done(`I found ${thing(d.wishId)} at ${cash(d.price)}${sum(', under your target of ', d.targetPrice)}.`)] : [];
     case 'deal_check_failed': return [bad(`I couldn’t check the price of ${thing(d.wishId)}.`)];
+    case 'deal_vs_market': return [done(`${d.reason}${d.label ? ` (${d.label})` : ''}${d.stage ? '.' : ', so it can wait for Sunday.'}`)];
+    case 'market_unchecked': return [done('I couldn’t check prices online this time, so I went by the deal alone.')];
     case 'fake_discount_guard': return [done(`${thing(d.needId)} looks like a sale but costs more than usual, so I passed.`)];
     case 'script': return d.error ? [bad('I couldn’t read part of your week. I’ll try again soon.')] : d.signals > 0 && from(SCRIPTS, d.name) ? [done(SCRIPTS[d.name](d.signals))] : [];
     case 'calendar_skipped': {

@@ -1,0 +1,117 @@
+{
+  "label": "sample data, not a live check",
+  "recordedAt": "2026-11-30",
+  "handWritten": true,
+  "note": "Hand-written before a Treg token was available: plausible prices for the shape documented at https://treg.to/catalog/search?q=google+shopping (serper.google.serp.shopping). Not a real recording. Re-record with npm run treg:snapshot once TREG_TOKEN is set.",
+  "replies": {
+    "whey protein": {
+      "searchParameters": {
+        "q": "whey protein",
+        "gl": "in",
+        "hl": "en",
+        "num": 40,
+        "type": "shopping",
+        "engine": "google"
+      },
+      "shopping": [
+        {
+          "title": "MuscleVeda Whey Protein Concentrate 1 kg, Double Chocolate",
+          "source": "Amazon.in",
+          "price": "₹2,249.00",
+          "position": 1
+        },
+        {
+          "title": "Whey Protein 1 kg Unflavoured, 24 g protein",
+          "source": "Flipkart",
+          "price": "₹2,349.00",
+          "position": 2
+        },
+        {
+          "title": "Raw Whey Protein Concentrate 80% 1 kg",
+          "source": "Nutrabay",
+          "price": "₹2,399.00",
+          "position": 3
+        },
+        {
+          "title": "Whey Protein Blend 1 kg, Cafe Mocha",
+          "source": "JioMart",
+          "price": "₹2,449.00",
+          "position": 4
+        },
+        {
+          "title": "MuscleVeda Whey Protein Concentrate 1 kg, Vanilla",
+          "source": "Tata CLiQ",
+          "price": "₹2,499.00",
+          "position": 5
+        },
+        {
+          "title": "Whey Protein 1 kg, Double Rich Chocolate (imported)",
+          "source": "iHerb",
+          "price": "$32.99",
+          "position": 6
+        },
+        {
+          "title": "Whey Protein 1 kg, Rich Chocolate",
+          "source": "BigBasket",
+          "price": "₹2,549.00",
+          "position": 7
+        },
+        {
+          "title": "Whey Protein Concentrate 1 kg, Kesar Kulfi",
+          "source": "HealthKart",
+          "price": "₹2,599.00",
+          "position": 8
+        },
+        {
+          "title": "100% Whey Protein 1 kg, Malai Kulfi",
+          "source": "Tata 1mg",
+          "price": "₹2,629.00",
+          "position": 9
+        },
+        {
+          "title": "Protein Shaker Bottle 700 ml",
+          "source": "Amazon.in",
+          "price": "₹349.00",
+          "position": 10
+        },
+        {
+          "title": "Whey Protein 1 kg, Cookies and Cream",
+          "source": "Netmeds",
+          "price": "₹2,649.00",
+          "position": 11
+        },
+        {
+          "title": "Whey Protein Concentrate 1 kg, Banana",
+          "source": "Amazon.in - Seller",
+          "price": "₹2,699.00",
+          "position": 12
+        },
+        {
+          "title": "Classic Whey Protein 1 kg, Double Chocolate",
+          "source": "Flipkart - Seller",
+          "price": "₹2,799.00",
+          "position": 13
+        },
+        {
+          "title": "Whey Protein Isolate Blend 1 kg, Chocolate",
+          "source": "Nykaa",
+          "price": "₹2,849.00",
+          "position": 14
+        },
+        {
+          "title": "Whey Protein 1 kg with Digestive Enzymes",
+          "source": "Myntra",
+          "price": "₹2,999.00",
+          "position": 15
+        },
+        {
+          "title": "Premium Whey Protein 1 kg, Belgian Chocolate",
+          "source": "Ajio",
+          "price": "₹3,199.00",
+          "position": 16
+        }
+      ],
+      "credits": 2
+    }
+  }
+}
