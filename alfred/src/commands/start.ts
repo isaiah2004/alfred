@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { SessionActions } from '../agent/checkout.ts';
 import { createCheckout } from '../agent/checkoutrun.ts';
+import { createMandates, type Mandates } from '../agent/mandaterun.ts';
 import { JOB_DEFS } from '../agent/registry.ts';
 import { forwardedHost, loadConfig, type Config } from '../config.ts';
 import { CLOCK_MARK, nextMark, realClock, type Clock } from '../core/clock.ts';
@@ -30,6 +31,7 @@ export async function startAlfred(cfg: Config, o: { clock: Clock; actions?: Sess
   });
   let dashboard: Awaited<ReturnType<typeof startDashboard>>;
   let actions: SessionActions;
+  let mandates: Mandates | undefined;
   // One clock for every process: the gateway and the workers follow these marks, in real or simulated time.
   let mark = nextMark(o.clock);
   const publish = () => {
@@ -39,21 +41,25 @@ export async function startAlfred(cfg: Config, o: { clock: Clock; actions?: Sess
   const marks = setInterval(publish, MARK_EVERY_MS);
   try {
     await supervisor.start();
-    actions = o.actions ?? createCheckout({ supervisor, db: supervisor.db, cfg });
+    const checkout = o.actions ? undefined : createCheckout({ supervisor, db: supervisor.db, cfg });
+    actions = o.actions ?? checkout!;
+    mandates = createMandates({ db: supervisor.db, bus: supervisor.bus, tracesDir: cfg.tracesDir, caps: cfg, now: () => o.clock.now(), checkout });
     dashboard = await startDashboard({ db: supervisor.db, bus: supervisor.bus, port: cfg.port, publicDir: join(cfg.root, 'public'), costBudgetUsd: cfg.costBudgetUsd, caps: cfg, dataDir: cfg.dataDir, clock: o.clock, checkEveryMinutes: priceCheckEvery(), actions, forwardedHost, tracesDir: cfg.tracesDir });
   } catch (e) {
     clearInterval(marks);
+    mandates?.stop();
     await supervisor.stop();
     throw e;
   }
   const escalations = escalateUrgent({ bus: supervisor.bus, db: supervisor.db, requestCheckin: (reason) => scheduler.requestCheckin(reason) });
   scheduler.start();
   return {
-    supervisor, scheduler, escalations, actions, port: dashboard.port,
+    supervisor, scheduler, escalations, actions, mandates: mandates!, port: dashboard.port,
     /** Stops starting jobs first, then the dashboard, then kills any live run and the gateway. */
     async stop(): Promise<void> {
       clearInterval(marks);
       escalations.stop();
+      mandates?.stop();
       await scheduler.stop();
       await dashboard.close();
       await supervisor.stop();

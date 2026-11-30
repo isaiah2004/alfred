@@ -41,10 +41,16 @@ export interface CheckoutDeps {
   followUp?: (sessionId: string) => Promise<{ runId: string }>;
 }
 
+/** The Session page's actions, plus a checkout under a signed mandate (agent/mandaterun.ts decides when). */
+export interface CheckoutActions extends SessionActions {
+  /** Approves with `authority` (`mandate:<id>`), hands the minted token ids to `link`, then checks out. */
+  underMandate(sessionId: string, authority: string, link: (tokenIds: string[]) => void): Promise<Session>;
+}
+
 interface Run { id: string; action: string; trace: TraceWriter; orders: number; runner?: ToolRunner; signal?: AbortSignal }
 
 /** The Session page's actions. An order needs policy and an unused token; `kill_all` stops everything. */
-export function createCheckout({ supervisor, db, cfg, followUp }: CheckoutDeps): SessionActions {
+export function createCheckout({ supervisor, db, cfg, followUp }: CheckoutDeps): CheckoutActions {
   const { tokens, bus } = supervisor;
   // With its budget, so the runtime enforces the job's call cap and deadline. `now` is the week's time: the run summary's start.
   const budget = JOB_DEFS.find((d) => d.name === 'followup')?.budget;
@@ -165,17 +171,26 @@ export function createCheckout({ supervisor, db, cfg, followUp }: CheckoutDeps):
       }
     },
 
-    submit: (sessionId) => online('submit', sessionId, async (run) => {
-      const session = await actions.submit(sessionId);
-      if (run.orders > 0) {
-        try {
-          run.trace.write('followup_started', { sessionId, runId: (await follow(sessionId)).runId });
-        } catch (e) {
-          // The orders are placed whatever happens to following them.
-          run.trace.write('followup_not_started', { sessionId, reason: asToolError(e).message });
-        }
-      }
-      return session;
+    underMandate: (sessionId, authority, link) => online('mandate', sessionId, async (run) => {
+      const approved = actions.approveAll(sessionId, authority);
+      link(approved.results.flatMap((r) => (r.status === 'pending' && r.tokenId ? [r.tokenId] : [])));
+      return submitted(run, sessionId);
     }),
+
+    submit: (sessionId) => online('submit', sessionId, (run) => submitted(run, sessionId)),
   };
+
+  /** Checks out, then starts following any order placed. */
+  async function submitted(run: Run, sessionId: string): Promise<Session> {
+    const session = await actions.submit(sessionId);
+    if (run.orders > 0) {
+      try {
+        run.trace.write('followup_started', { sessionId, runId: (await follow(sessionId)).runId });
+      } catch (e) {
+        // The orders are placed whatever happens to following them.
+        run.trace.write('followup_not_started', { sessionId, reason: asToolError(e).message });
+      }
+    }
+    return session;
+  }
 }
