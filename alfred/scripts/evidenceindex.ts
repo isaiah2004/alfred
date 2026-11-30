@@ -14,6 +14,9 @@ export function readFolder(root: string, dir: string): Trace[] {
     .map((f) => ({ file: `${dir}/${f}`, records: readTrace(join(root, dir, f)) }));
 }
 
+/** An idempotency key as written in a trace: a quoted 32-hex sha256 prefix, never a credential. */
+export const IDEM_KEY = /^"[0-9a-f]{32}"$/;
+
 /** Drive-letter paths (raw or JSON-escaped) and macOS or Linux home folders. */
 const PATH_PATTERNS = [/\b[A-Za-z]:(\\\\|\/)[A-Za-z]/, /\/(Users|home)\/[A-Za-z]/];
 
@@ -39,7 +42,8 @@ const need = (hit: Hit | undefined, what: string): Hit => {
   if (!hit) throw new Error(`evidence: no trace record shows ${what}`);
   return hit;
 };
-const link = (h: Hit) => `[${h.file}:${h.line}](${h.file}#L${h.line})`;
+/** A line link, labelled with what the record is: its `delivered` status, step title or type. */
+const link = (h: Hit) => `[${h.file}:${h.line}](${h.file}#L${h.line}) \`${h.rec.data.status === 'delivered' ? 'delivered' : h.rec.type === 'step' ? str(h.rec.data.title) : h.rec.type}\``;
 const titled = (title: string) => (r: TraceRecord) => r.data.title === title;
 const str = (v: unknown) => String(v ?? '');
 
@@ -57,7 +61,7 @@ export function claims(week: Trace[], recipe: Trace[], kill: Trace[]): string[] 
   const injection = need(find(recipe, (r) => r.type.includes('injection') || str(r.data.title).includes('injection')), 'the refused injection');
   return [
     `- **First Sunday session.** The weekly run builds session \`${str(sid)}\`: ${str(sunday.rec.data.needs)} needs, ${str(sunday.rec.data.taste)} left to the user: ${link(sunday)}.`,
-    `  Approval mints one token per store cart, bound to its hash and total: ${link(forSession('approval', sid))}. The session is submitted: ${link(forSession('session_submitted', sid))}.`,
+    `  The approval records each store cart's hash and total: ${link(forSession('approval', sid))}. The session is submitted: ${link(forSession('session_submitted', sid))}.`,
     `- **Mid-week deal.** A check-in handles a \`deal_hit\` signal by rule \`${str(deal.rec.data.rule)}\`: ${link(deal)}. It builds a ₹${str(dealReady.rec.data.total)} ${str(dealReady.rec.data.storeId)} session: ${link(dealReady)}.`,
     `  Approved: ${link(forSession('approval', dealId))}. Submitted: ${link(forSession('session_submitted', dealId))}.`,
     `- **Kill switch.** The \`kill_all\` flag (trigger \`${str(killed.rec.data.trigger)}\`) stops a cart-churning run mid-way in ${str(killed.rec.data.stopMs)} ms; the supervisor appends the kill record: ${link(killed)}.`,

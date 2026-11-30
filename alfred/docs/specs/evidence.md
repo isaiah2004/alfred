@@ -13,12 +13,16 @@ prove each claim.
 4. `trap-pack/`: `npm run trap` as a child process; its `var/trap/*.jsonl` traces.
 
 ## Rules
-- `evidence_wiped_first`: the folder is deleted and rewritten on every run; one command, no flags.
+- `evidence_wiped_first`: built in a temp folder and swapped in only when every check passed; one command,
+  no flags. Note that the trap run rewrites `tests/trap-pack/RESULTS.md` (deterministic).
+- `evidence_offline`: fails if the configured provider is not `offline` or a demo week made a model call.
+- `evidence_stamped`: the index names the last commit outside `evidence/`, with `-dirty` if that code
+  has uncommitted changes.
 - `evidence_verified`: every source trace is verified before copying and every copied file after;
   any broken chain fails the script. Records are never edited, redacted or re-chained.
 - `evidence_scanner_safe`: gitleaks takes the journal's idempotency hashes for API keys, and decodes
   JSON escapes. The copy pads the colon after `idemKey` with 8 spaces of JSON whitespace on each
-  side, past its pattern. The parsed records, and so every hash, are unchanged; no allowlist.
+  side, past its pattern, and only when the value is a 32-hex hash; anything else fails the script. The parsed records, and so every hash, are unchanged; no allowlist.
 - `evidence_pruned_syncs`: in the demo weeks, a `sync` run that raised no signal is not copied (they
   are 90% of the bytes). It is still listed, with its record count and final hash, in `runs.tsv`.
   The week's first sync is always copied.
