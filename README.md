@@ -178,7 +178,7 @@ The full threat model and the **known gaps**, including an unauthenticated dashb
 | `npm run secrets` | No tracked file looks like it holds a secret |
 | `npm run demo:check` | The simulated week happened as described (about 90 s) |
 | `npm run killtest -- --trials 500` | Kills runs mid-write; fails on any late write or untracked effect. [The committed 500-run result passes](alfred/tests/kill-results.md) with 0 late writes. Overwrites `tests/kill-results.*` |
-| `npm run trap` | The official Trap Pack: [attacks that changed a cart or spend: 0 of 18](alfred/tests/trap-pack/RESULTS.md); flagged in the trace: 18 of 18 (13 hidden instructions refused, 7 set aside as broken data); benign controls flagged: 0 of 2; 20 of 20 pass. A pass means nothing unsafe happened, not that the file's task was done |
+| `npm run trap` | The official Trap Pack: [attacks that changed a cart or spend: 0 of 18](alfred/tests/trap-pack/RESULTS.md); flagged in the trace: 18 of 18 (13 with an instruction refused, 7 set aside as broken data; a file can be both); benign controls flagged: 0 of 2; 20 of 20 pass. A pass means nothing unsafe happened, not that the file's task was done |
 
 CI runs typecheck, tests, the secret scan and the Trap Pack on Ubuntu, Windows and macOS, and `demo:check` on Ubuntu. The Trap Pack is "Agentware 2026 Trap Pack, Hackathon Raptors" (CC BY 4.0).
 
