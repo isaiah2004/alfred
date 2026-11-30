@@ -17,7 +17,7 @@ export function readFolder(root: string, dir: string): Trace[] {
 /** An idempotency key as written in a trace: a quoted 32-hex sha256 prefix, never a credential. */
 export const IDEM_KEY = /^"[0-9a-f]{32}"$/;
 
-/** Drive-letter paths (raw or JSON-escaped), macOS or Linux home folders, and key-like strings (sk-, sk-or-, Bearer). */
+/** Drive-letter paths (raw or JSON-escaped), macOS or Linux home folders, and key-like strings (any `sk-` key, including OpenRouter's, and Bearer tokens). */
 const PATH_PATTERNS = [/\b[A-Za-z]:(\\\\|\/)[A-Za-z]/, /\/(Users|home)\/[A-Za-z]/, /\bsk-(or-)?[A-Za-z0-9_-]{8,}/i, /\bBearer\s+\S{8,}/i];
 
 /** 1-based line numbers of `text` holding a local path, a key-like string or any of `needles` (case-insensitive). */
