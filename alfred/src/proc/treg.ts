@@ -22,7 +22,7 @@ const Shopping = z.object({ q: z.string().trim().min(1).max(120), gl: z.literal(
 
 /** Read-only data tools Alfred may call, the jobs allowed each, and the most one call may cost. No other id is sent. */
 export const TREG_TOOLS: Record<string, { args: z.ZodType<Record<string, unknown>>; jobs: string[]; maxCostUsd: number; snapshot: string; key: string }> = {
-  'serper.google.serp.shopping': { args: Shopping, jobs: ['checkin'], maxCostUsd: 0.01, snapshot: 'shopping.json', key: 'q' },
+  'serper.google.serp.shopping': { args: Shopping, jobs: ['checkin', 'treg_snapshot'], maxCostUsd: 0.01, snapshot: 'shopping.json', key: 'q' },
 };
 
 export type TregCaps = Pick<Config, 'tregCapRunUsd' | 'tregCapWeekUsd'>;
