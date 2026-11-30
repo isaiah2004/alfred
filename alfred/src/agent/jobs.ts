@@ -18,6 +18,7 @@ import { cartchurn } from './jobs/cartchurn.ts';
 import { checkinJob } from './jobs/checkin.ts';
 import { dealWatch } from './jobs/dealwatch.ts';
 import { followUp } from './jobs/followup.ts';
+import { occasion } from './jobs/occasion.ts';
 import { pantryTick } from './jobs/pantrytick.ts';
 import { readRows, runNow, sync, type ScriptDeps } from './jobs/sync.ts';
 import { lastWeekChoices, weeklyJob } from './jobs/weekly.ts';
@@ -147,4 +148,5 @@ export const jobs: Record<string, Job> = {
   followup,
   dealwatch,
   cartchurn,
+  occasion,
 };

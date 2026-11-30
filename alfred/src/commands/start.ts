@@ -44,7 +44,9 @@ export async function startAlfred(cfg: Config, o: { clock: Clock; actions?: Sess
     const checkout = o.actions ? undefined : createCheckout({ supervisor, db: supervisor.db, cfg });
     actions = o.actions ?? checkout!;
     mandates = createMandates({ db: supervisor.db, bus: supervisor.bus, tracesDir: cfg.tracesDir, caps: cfg, now: () => o.clock.now(), checkout });
-    dashboard = await startDashboard({ mandates, db: supervisor.db, bus: supervisor.bus, port: cfg.port, publicDir: join(cfg.root, 'public'), costBudgetUsd: cfg.costBudgetUsd, caps: cfg, dataDir: cfg.dataDir, clock: o.clock, checkEveryMinutes: priceCheckEvery(), actions, forwardedHost, tracesDir: cfg.tracesDir });
+    dashboard = await startDashboard({ mandates, db: supervisor.db, bus: supervisor.bus, port: cfg.port, publicDir: join(cfg.root, 'public'), costBudgetUsd: cfg.costBudgetUsd, caps: cfg, dataDir: cfg.dataDir, clock: o.clock, checkEveryMinutes: priceCheckEvery(), actions, forwardedHost, tracesDir: cfg.tracesDir,
+      // Occasions always ask: the dashboard starts the plan and cart runs, and approval goes through the top-up page.
+      occasionRun: (p) => supervisor.startRun('occasion', { ...p, budget: JOB_DEFS.find((d) => d.name === 'occasion')?.budget, now: new Date(o.clock.now()).toISOString() }, 'dashboard') });
   } catch (e) {
     clearInterval(marks);
     mandates?.stop();

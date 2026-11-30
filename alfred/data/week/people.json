@@ -1,5 +1,8 @@
 [
   { "id": "p_meera", "name": "Meera", "relation": "sister", "interests": ["running", "recovery"], "giftBudget": 3000 },
   { "id": "p_arjun", "name": "Arjun", "relation": "friend", "interests": ["coffee", "board_game"], "giftBudget": 2000 },
-  { "id": "p_lakshmi", "name": "Lakshmi", "relation": "mother", "interests": ["plants", "books"], "giftBudget": 2500 }
+  { "id": "p_lakshmi", "name": "Lakshmi", "relation": "mother", "interests": ["plants", "books"], "giftBudget": 2500 },
+  { "id": "p_kavya", "name": "Kavya", "relation": "partner", "interests": ["jasmine", "filter coffee", "novels"], "giftBudget": 4000,
+    "profile": { "likes": ["jasmine flowers", "filter coffee", "Kerala food", "mystery novels", "dark chocolate"], "dislikes": ["red roses", "very sweet cake"],
+      "diet": "vegetarian", "notes": "Loves a quiet dinner at home more than going out. Last year I gave her a scarf, so not clothes again." } }
 ]

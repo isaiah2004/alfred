@@ -19,7 +19,7 @@ import { timeSaved } from '../domain/timesaved.ts';
 import { loadCatalog } from '../stores/dealsmart/catalog.ts';
 import { DealsMartState } from '../stores/dealsmart/state.ts';
 import { mandateLine } from './demomandate.ts';
-import { bump, checkWeek, type DemoReport, exitCode, stepAllowed, summaryLines, tallyOrders, type WeekFacts } from './demoweek.ts';
+import { bump, checkWeek, type DemoReport, exitCode, occasionBeat, stepAllowed, summaryLines, tallyOrders, type WeekFacts } from './demoweek.ts';
 import { dashboardUrl, interruptible, parsePort, startAlfred } from './start.ts';
 
 const HOUR_MS = 3_600_000;
@@ -202,6 +202,8 @@ export async function runDemo(o: { port?: number; speed?: number; auto?: boolean
     if (e.type === 'trace.step' && d.title === 'midweek_ready') midweekIds.push(String(d.sessionId));
     const said = mandateLine(e, ist);
     if (said) say(clock.now(), said);
+    // Auto presses "Plan it" only; the occasion cart always waits for a person.
+    if (e.type === 'trace.step') occasionBeat(d, r, (text) => say(clock.now(), text), auto ? () => act(async () => { await (await alfred.supervisor.startRun('occasion', { mode: 'plan', budget: JOB_DEFS.find((j) => j.name === 'occasion')?.budget, now: new Date(clock.now()).toISOString() }, 'demo')).done; }) : undefined);
     if (e.type !== 'run_finished') return;
     if (e.runId) live.delete(e.runId);
     const job = String(d.job);

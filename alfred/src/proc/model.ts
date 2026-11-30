@@ -22,6 +22,22 @@ export function tokenPrices(provider: keyof typeof TOKEN_PRICES, model: string):
 }
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1';
 
+/** The configured model, or undefined offline. `fetch` lets a caller cap redirects and reply size. */
+export function languageModel(cfg: Pick<Config, 'provider' | 'model'>, fetch?: typeof globalThis.fetch) {
+  const provider = cfg.provider;
+  if (provider === 'offline' || provider === 'replay') return undefined;
+  const apiKey = apiKeyFor(provider);
+  const model = provider === 'anthropic'
+    ? createAnthropic({ apiKey, fetch })(cfg.model)
+    : provider === 'openai'
+      ? createOpenAI({ apiKey, fetch })(cfg.model)
+      : provider === 'openrouter'
+        // OpenRouter speaks the OpenAI chat-completions API.
+        ? createOpenAI({ baseURL: OPENROUTER_URL, apiKey, fetch }).chat(cfg.model)
+        : createGoogleGenerativeAI({ apiKey, fetch })(cfg.model);
+  return { model, provider };
+}
+
 export interface ModelRequest { system: string; prompt: string; choices: [string, ...string[]]; maxOutputTokens: number }
 export interface ModelReply { choice: unknown; inputTokens: number; outputTokens: number; costUsd: number }
 /** What the gateway calls. Tests inject a fake, so they never reach a provider. */
@@ -29,17 +45,9 @@ export type ModelProvider = (req: ModelRequest, signal: AbortSignal) => Promise<
 
 /** Gateway-only: the provider key is read here, through config.ts, and never leaves this process. */
 export function createProvider(cfg: Pick<Config, 'provider' | 'model'>): ModelProvider | undefined {
-  const provider = cfg.provider;
-  if (provider === 'offline' || provider === 'replay') return undefined;
-  const apiKey = apiKeyFor(provider);
-  const model = provider === 'anthropic'
-    ? createAnthropic({ apiKey })(cfg.model)
-    : provider === 'openai'
-      ? createOpenAI({ apiKey })(cfg.model)
-      : provider === 'openrouter'
-        // OpenRouter speaks the OpenAI chat-completions API.
-        ? createOpenAI({ baseURL: OPENROUTER_URL, apiKey }).chat(cfg.model)
-        : createGoogleGenerativeAI({ apiKey })(cfg.model);
+  const built = languageModel(cfg);
+  if (!built) return undefined;
+  const { model, provider } = built;
   const [inputPrice, outputPrice] = tokenPrices(provider, cfg.model);
   return async ({ system, prompt, choices, maxOutputTokens }, signal) => {
     const result = await generateText({

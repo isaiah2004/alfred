@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { planOccasion, type PlanWriter } from '../src/proc/occasionport.ts';
+
+const body = { kind: 'anniversary', daysUntil: 12, budget: 3000, profile: { name: 'Kavya', likes: ['jasmine flowers'], dislikes: [], diet: 'vegetarian', notes: '' } };
+const plan = (theme: string) => ({ theme, reason: 'She likes it.', split: { flowers: 1000, gift: 1500 }, items: [{ category: 'flowers', term: 'jasmine' }] });
+const signal = new AbortController().signal;
+
+function ledger() {
+  const costs: number[] = [];
+  return { costs, add: (_: string, usd: number) => void costs.push(usd) };
+}
+
+test('the planner refuses a run with no token budget or too small a one, before any call', async () => {
+  let calls = 0;
+  const writer: PlanWriter = async () => { calls++; return { output: {}, costUsd: 0, model: 'm', tokens: 0 }; };
+  for (const tokens of [undefined, 100]) {
+    await assert.rejects(planOccasion(writer, ledger().add, 'r1', tokens, body, signal, () => {}), { code: 'BUDGET_TOKENS' });
+  }
+  assert.equal(calls, 0);
+});
+
+test('a failed planner call is still costed, and its reservation stops a second call', async () => {
+  const l = ledger();
+  const writer: PlanWriter = Object.assign(async () => { throw new Error('schema mismatch'); }, { usdPerToken: 1e-6 });
+  const r = await planOccasion(writer, l.add, 'r2', 1500, body, signal, () => {});
+  assert.equal(r.source, 'keyless');
+  assert.ok(l.costs[0]! > 0, 'the failed call recorded no cost');
+  await assert.rejects(planOccasion(writer, l.add, 'r2', 1500, body, signal, () => {}), { code: 'BUDGET_TOKENS' });
+});
+
+test('valid plans come back typed; a split over the budget falls back to keyless', async () => {
+  const reply = (output: unknown): PlanWriter => async () => ({ output, costUsd: 0.001, model: 'm', tokens: 500 });
+  const ok = await planOccasion(reply({ plans: [plan('Kerala dinner'), plan('Jasmine and books')] }), ledger().add, 'r3', 4000, body, signal, () => {});
+  assert.deepEqual([ok.source, ok.plans?.length], ['model', 2]);
+  const over = { plans: [plan('a'), { ...plan('b'), split: { gift: 5000 } }] };
+  assert.equal((await planOccasion(reply(over), ledger().add, 'r4', 4000, body, signal, () => {})).source, 'keyless');
+  assert.equal((await planOccasion(undefined, ledger().add, 'r5', undefined, body, signal, () => {})).why, 'no_model');
+});

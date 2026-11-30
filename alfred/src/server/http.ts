@@ -7,6 +7,7 @@ import { SPEND_WINDOW_MS } from '../core/policy.ts';
 import { handleSession } from './session.ts';
 import { handleMandate } from './mandate.ts';
 import type { Mandates } from '../agent/mandaterun.ts';
+import { handleOccasion, type StartOccasionRun } from './occasion.ts';
 import { timelineRuns } from './timeline.ts';
 import { createGuard } from './guard.ts';
 import { upcoming } from './upcoming.ts';
@@ -16,7 +17,7 @@ import { orderUpdates } from './orders.ts';
 import { weekTimeSaved } from './timesaved.ts';
 
 /** Starts the bounded local monitoring server. */
-export async function startDashboard(o: { db: Db; bus: Bus; port: number; publicDir: string; costBudgetUsd?: number; caps?: { capPerOrder: number; capPerWeek: number }; dataDir?: string; clock?: Clock & { done?(): boolean }; checkEveryMinutes?: number; actions?: Parameters<typeof handleSession>[3]['actions']; forwardedHost?: (port: number) => string | undefined; tracesDir?: string; mandates?: Mandates }): Promise<{ port: number; close(): Promise<void> }> {
+export async function startDashboard(o: { db: Db; bus: Bus; port: number; publicDir: string; costBudgetUsd?: number; caps?: { capPerOrder: number; capPerWeek: number }; dataDir?: string; clock?: Clock & { done?(): boolean }; checkEveryMinutes?: number; actions?: Parameters<typeof handleSession>[3]['actions']; forwardedHost?: (port: number) => string | undefined; tracesDir?: string; mandates?: Mandates; occasionRun?: StartOccasionRun }): Promise<{ port: number; close(): Promise<void> }> {
   // Pages get the guard token. `/` is the judge portal; `/classic` keeps the original page.
   const pages: Record<string, string> = { '/': 'ui/portal.html', '/classic': 'index.html', '/portal': 'ui/portal.html', '/m': 'ui/mobile.html', '/d': 'ui/desktop.html' };
   const files: Record<string, string> = { '/app.js': 'app.js', '/style.css': 'style.css', '/session.js': 'session.js', '/session.css': 'session.css', '/timeline.js': 'timeline.js', '/timeline.css': 'timeline.css' };
@@ -71,6 +72,7 @@ export async function startDashboard(o: { db: Db; bus: Bus; port: number; public
         res.writeHead(200, { 'content-type': file.endsWith('.js') ? 'text/javascript; charset=utf-8' : file.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/html; charset=utf-8' });
         res.end(content); return;
       }
+      if (await handleOccasion(req, res, url, { db: o.db, start: o.occasionRun })) return;
       if (await handleSession(req, res, url, { ...o, timeSaved })) return;
       if (o.mandates && await handleMandate(req, res, url, o.mandates)) return;
       json(404, { error: 'not found' });

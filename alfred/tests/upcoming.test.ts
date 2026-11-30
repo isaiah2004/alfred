@@ -17,7 +17,7 @@ const event = (uid: string, start: string, category: string, summary: string, ex
 
 test('upcoming lists trips, guests and occasions from today for 30 days, with the person and budget', () => {
   const r = upcoming(resolve('data'), SUNDAY);
-  assert.deepEqual(r.events.map((e) => [e.title, e.daysLeft]), [['Dinner with friends', 2], ['Goa trip', 4], ["Meera's birthday", 10]]);
+  assert.deepEqual(r.events.map((e) => [e.title, e.daysLeft]), [['Dinner with friends', 2], ['Goa trip', 4], ["Meera's birthday", 10], ['Our anniversary', 13]]);
   assert.deepEqual([r.events[2]!.person, r.events[2]!.budget], ['Meera', 3000]);
   assert.ok(r.wishlist.some((w) => w.id === 'foam_roller' && w.targetPrice === 1399));
 });
