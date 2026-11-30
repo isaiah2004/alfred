@@ -26,20 +26,23 @@ test('the market median and lowest come only from matching offers priced in rupe
   assert.equal(marketPrices(fixture, 'running shoes'), undefined);
   assert.equal(marketPrices({ shopping: [] }, 'whey protein'), undefined);
   assert.equal(marketPrices('junk', 'whey protein'), undefined);
-  assert.deepEqual(['₹2,29,999', 'Rs 499', '$32.99', '₹2,000 - ₹3,000', '₹0', '2299'].map(parseInr), [229999, 499, undefined, undefined, undefined, undefined]);
+  assert.deepEqual(['₹2,29,999', 'Rs 499', '$32.99', '₹2,000 - ₹3,000', '₹0', '2299', '₹1,,2', '₹1,2'].map(parseInr), [229999, 499, ...Array(6).fill(undefined)]);
+  // Whole words only: "wheyprotein" names neither word.
+  assert.equal(marketPrices({ shopping: [{ title: 'Wheyprotein bar', price: '₹99' }] }, 'whey protein'), undefined);
 });
 
 test('deal_vs_market stages a deal at or under the median and queues one over it, with the reason', () => {
   const market = { offers: 14, medianInr: 2614, lowestInr: 2249 };
   assert.deepEqual(dealVsMarket(2299, market), { stage: true, pctUnder: 12, reason: 'Checked 14 shops online: 12% under the usual price' });
-  assert.equal(dealVsMarket(2614, market).reason, 'Checked 14 shops online: at the usual price');
+  assert.equal(dealVsMarket(2614, { ...market, offers: 1 }).reason, 'Checked 1 shop online: at the usual price');
+  assert.deepEqual(dealVsMarket(2299, market, true).reason, 'Compared with 14 sample shop prices: 12% under the usual price');
   assert.deepEqual(dealVsMarket(2299, { ...market, medianInr: 2150 }), { stage: false, pctUnder: -7, reason: '₹2,299 vs ₹2,150 usual online' });
 });
 
 test('the committed snapshot keeps the default week: the whey deal is under the usual price', () => {
   const snap = JSON.parse(readFileSync(join(ROOT, 'data', 'treg', 'shopping.json'), 'utf8'));
   const market = marketPrices(snap.replies['whey protein'], 'whey protein')!;
-  assert.deepEqual([market.offers, market.medianInr, market.lowestInr, snap.label, snap.handWritten], [14, 2614, 2249, 'snapshot from 30 Nov', true]);
+  assert.deepEqual([market.offers, market.medianInr, market.lowestInr, snap.label, snap.handWritten], [14, 2614, 2249, 'sample data, not a live check', true]);
   assert.equal(dealVsMarket(2299, market).stage, true);
 });
 
@@ -51,16 +54,16 @@ async function checkin(verdict: { stage: boolean; reason: string } | undefined) 
   const result = { products: [{ productId: 'D2015', title: 'Whey', brand: 'MuscleVeda', price: 2299, mrp: 2799, stock: 3 }] };
   await checkinJob({ now: NOW, caps: { perStore: 5000, combo: 9000, budget: 9000 }, memory: {}, sink: { save: (s) => { saved.push(s); } },
     signals: { unhandled: () => (marks.length ? [] : [deal]), queued: () => [], mark: (id, by) => { marks.push([id, by]); } },
-    market: async () => verdict && { ...verdict, pctUnder: 0, offers: 14, medianInr: 2614, lowestInr: 2249, label: 'snapshot from 30 Nov' },
+    market: async () => verdict && { ...verdict, pctUnder: 0, offers: 14, medianInr: 2614, lowestInr: 2249, label: 'sample data, not a live check', sample: true as const },
   })({ runId: 'run1', signal: new AbortController().signal, step: (title, data = {}) => { steps.push({ title, data }); },
     call: async (name): Promise<ToolOutcome> => { calls.push(name); return { ok: true, result: name.endsWith('.get_cart') ? { lines: [] } : result }; } });
   return { calls, steps, marks, saved: saved as Array<{ adjustments: Array<{ rule: string; reason: string }> }> };
 }
 
 test('a deal under the market median is staged mid-week and the session says why', async () => {
-  const r = await checkin({ stage: true, reason: 'Checked 14 shops online: 12% under the usual price' });
+  const r = await checkin({ stage: true, reason: 'Compared with 14 sample shop prices: 12% under the usual price' });
   assert.deepEqual(r.marks, [['sig1', 'midweek']]);
-  assert.ok(r.saved[0].adjustments.some((a) => a.rule === 'deal_vs_market' && a.reason.includes('12% under the usual price (snapshot from 30 Nov)')));
+  assert.ok(r.saved[0].adjustments.some((a) => a.rule === 'deal_vs_market' && a.reason === 'Compared with 14 sample shop prices: 12% under the usual price (sample data, not a live check)'));
 });
 
 test('a deal over the market median is queued for Sunday with the reason, and no store is touched', async () => {

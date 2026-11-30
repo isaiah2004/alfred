@@ -9,6 +9,7 @@ import type { GatewayClient } from '../proc/gatewayclient.ts';
 
 const Reply = z.object({
   source: z.enum(['live', 'snapshot', 'none']), costUsd: z.number().nonnegative(),
+  costClamped: z.literal(true).optional(), sample: z.literal(true).optional(),
   recordedAt: z.string().optional(), label: z.string().optional(), fallback: z.string().optional(), body: z.unknown().optional(),
 });
 const Checked = Reply.omit({ body: true }).extend({ market: z.object({ offers: z.number(), medianInr: z.number(), lowestInr: z.number() }).optional() });
@@ -26,7 +27,7 @@ export function tregTools(gw: Pick<GatewayClient, 'call'>): ToolSpec[] {
 }
 
 type Call = (name: string, args: unknown, why: string) => Promise<ToolOutcome>;
-export type MarketCheck = MarketVerdict & Market & { label?: string };
+export type MarketCheck = MarketVerdict & Market & { label?: string; sample?: true };
 
 /**
  * Rule `deal_vs_market` for a deal signal. Undefined when there is nothing to judge (not a deal, no
@@ -42,8 +43,9 @@ export async function marketCheck(rt: { step: (title: string, data: Record<strin
     rt.step('market_unchecked', { signalId: signal.id, rule: 'deal_vs_market', reason: 'no market check', ...(r.ok ? { source: checked?.source } : { code: r.error.code }) });
     return undefined;
   }
+  // A snapshot always says so ("snapshot from <date>"), and hand-written prices say they are sample data.
   const label = checked.source === 'snapshot' ? checked.label : undefined;
-  const verdict = { ...dealVsMarket(deal.price, market), ...market, ...(label && { label }) };
-  rt.step('deal_vs_market', { signalId: signal.id, rule: 'deal_vs_market', price: deal.price, ...verdict, source: checked.source, costUsd: checked.costUsd });
+  const verdict = { ...dealVsMarket(deal.price, market, checked.sample), ...market, ...(label && { label }), ...(checked.sample && { sample: true as const }) };
+  rt.step('deal_vs_market', { signalId: signal.id, rule: 'deal_vs_market', price: deal.price, ...verdict, source: checked.source, costUsd: checked.costUsd, costClamped: checked.costClamped });
   return verdict;
 }

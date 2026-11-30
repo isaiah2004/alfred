@@ -20,9 +20,9 @@ export interface MarketVerdict {
 
 const rupees = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 
-/** An INR price ("₹2,299.00", "Rs. 2,299", "INR 2299"); undefined for any other currency, a range or junk. */
+/** An INR price ("₹2,299.00", "Rs. 2,29,999", "INR 2299"); undefined for another currency, a range, bad grouping or junk. */
 export function parseInr(text: string): number | undefined {
-  const m = /^\s*(?:₹|rs\.?|inr)\s*(\d[\d,]*(?:\.\d{1,2})?)\s*$/i.exec(text);
+  const m = /^\s*(?:₹|rs\.?|inr)\s*((?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d{1,2})?)\s*$/i.exec(text);
   const n = m ? Number(m[1].replaceAll(',', '')) : NaN;
   return Number.isFinite(n) && n > 0 ? n : undefined;
 }
@@ -34,7 +34,7 @@ export function marketPrices(body: unknown, query: string): Market | undefined {
     const offer = Offer.safeParse(row).data;
     const title = offer?.title.toLowerCase() ?? '';
     const price = offer && parseInr(offer.price);
-    return price !== undefined && words.length > 0 && words.every((w) => title.includes(w)) ? [price] : [];
+    return price !== undefined && words.length > 0 && words.every((w) => new RegExp(`\\b${w}\\b`).test(title)) ? [price] : [];
   }).sort((a, b) => a - b);
   if (!prices.length) return undefined;
   const mid = prices.length >> 1;
@@ -42,11 +42,15 @@ export function marketPrices(body: unknown, query: string): Market | undefined {
   return { offers: prices.length, medianInr: round2(median), lowestInr: prices[0] };
 }
 
-/** Rule `deal_vs_market`: a mid-week order only for a deal at or under the usual online price. */
-export function dealVsMarket(price: number, market: Market): MarketVerdict {
+/**
+ * Rule `deal_vs_market`: a mid-week order only for a deal at or under the usual online price. `sample`
+ * prices were written by hand, so the reason never claims a check of real shops.
+ */
+export function dealVsMarket(price: number, market: Market, sample = false): MarketVerdict {
   const pctUnder = Math.round(((market.medianInr - price) / market.medianInr) * 100);
   const stage = price <= market.medianInr;
-  const shops = `Checked ${market.offers} shops online`;
-  if (!stage) return { stage, pctUnder, reason: `${rupees(price)} vs ${rupees(market.medianInr)} usual online` };
+  const s = market.offers === 1 ? '' : 's';
+  const shops = sample ? `Compared with ${market.offers} sample shop price${s}` : `Checked ${market.offers} shop${s} online`;
+  if (!stage) return { stage, pctUnder, reason: `${rupees(price)} vs ${rupees(market.medianInr)} usual ${sample ? 'in sample prices' : 'online'}` };
   return { stage, pctUnder, reason: `${shops}: ${pctUnder > 0 ? `${pctUnder}% under` : 'at'} the usual price` };
 }
