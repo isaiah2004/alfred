@@ -10,7 +10,6 @@ const until = (iso) => new Date(iso).toLocaleString('en-GB', { weekday: 'short',
 const BY = { user: 'you', demo_standin: 'the demo stand-in (demo_standin)', kill_switch: 'the kill switch' };
 /** What the default mandate covers, in words; the server's own terms once one is signed. */
 const terms = (r) => `${list(r.categories)}. Your usual brands only, at most ${Math.round(r.maxDrift * 100)}% over the price you usually pay, up to ${money(r.perOrder)} an order.`;
-const DEFAULT = { categories: ['dairy', 'eggs', 'bread', 'oats', 'fruit'], maxDrift: 0.1, perOrder: 600, budget: 1500 };
 
 export function mandateCard(ctx) {
   const view = ctx.data?.mandate;
@@ -33,7 +32,8 @@ export function mandateCard(ctx) {
       revoke)];
   }
   const head = !m ? 'Auto-buy your staples this week?' : m.status === 'revoked' ? `Mandate revoked by ${BY[m.revokedBy] ?? m.revokedBy}` : 'Your mandate has ended';
-  const said = !m ? `Sign once and I buy ${terms(DEFAULT)} Up to ${money(DEFAULT.budget)} over 7 days. Anything else still asks you.`
+  // Before signing, the server's terms: the defaults narrowed to the caps.
+  const said = !m ? `Sign once and I buy ${terms(view.terms)} Up to ${money(view.terms.budget)} over ${view.terms.days} days. Anything else still asks you.`
     : 'Nothing is bought on my own until you sign again. Turning Alfred back on does not restore it.';
   return [div('card mandate',
     div('between', el('strong', {}, head), chip(m ? 'warn' : '', m ? 'Sign again' : 'Not signed')),
