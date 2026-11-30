@@ -28,8 +28,6 @@ cd alfred && npm run demo -- --port 4317
 
 The forwarded port 4317 opens in your browser at the `https://…-4317.app.github.dev` URL the demo prints. That port is private to you.
 
-**Hosted:** _link coming soon._
-
 Alfred does the legwork and finds the options. Rules (spend caps, diet and allergens on the grocery list, unit price, wishlist targets, away dates) it settles itself. Taste (which brand, which gift) is yours. Every session shows how many choices were decided for you. A model is optional. All stores here are mocks, so no real money moves.
 
 ## Quick start
