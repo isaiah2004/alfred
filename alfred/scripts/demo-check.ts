@@ -54,8 +54,8 @@ try {
   assert.deepEqual([r.occasion?.source, r.occasion?.plans], ['keyless', 1]);
   // The front page: built by rules on the first Sunday, before the Monday approval gate, with a calendar clash dropped.
   const front = (title: string) => all.filter((t) => t.type === 'step' && t.data.title === title);
-  const built = front('front_page_built');
-  assert.ok(Number(built[0]?.data.shown) >= 1 && String(built[0]?.data.at) < '2026-11-29T18:30:00.000Z', 'no front page card was shown on the first Sunday');
+  const [built] = front('front_page_built'); // Monday 00:00 IST is 18:30 UTC on Sunday
+  assert.ok(Number(built?.data.shown) >= 1 && String(built?.data.at) < '2026-11-29T18:30:00.000Z', 'no front page card was shown on the first Sunday');
   assert.ok(front('card_dropped').some((t) => t.data.reason === 'clash'), 'no front page card was dropped for a calendar clash');
   assert.equal(r.traces.broken, 0);
   assert.ok(r.traces.total > 300);

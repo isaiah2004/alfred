@@ -20,26 +20,17 @@ const place = (c) => [c.when && when(c.when), c.where].filter(Boolean).join(' ·
 
 /** Per kind: its label, and the detail line under the why. */
 const TEMPLATES = {
-  event: (c) => ['Event', place(c)],
-  release: (c) => ['Release', place(c)],
-  club: (c) => ['Club', place(c)],
-  plan: (c) => ['Plan', place(c)],
-  deal: (c) => ['Deal', c.where ?? ''],
-  video: () => ['Video', ''],
+  event: (c) => ['Event', place(c)], release: (c) => ['Release', place(c)],
+  club: (c) => ['Club', place(c)], plan: (c) => ['Plan', place(c)],
+  deal: (c) => ['Deal', c.where ?? ''], video: () => ['Video', ''],
 };
 
 function cardNode(c) {
   const [label, detail] = (TEMPLATES[c.kind] ?? TEMPLATES.event)(c);
-  const link = h('a', 'font-size:13px', 'Open link');
-  link.href = /^https?:\/\//i.test(c.url) ? c.url : '#';
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
+  const link = Object.assign(h('a', 'font-size:13px', 'Open link'), { href: /^https?:\/\//i.test(c.url) ? c.url : '#', target: '_blank', rel: 'noopener noreferrer' });
   const button = (act, text, cls, disabled) => {
-    const b = h('button', 'min-height:40px', text);
-    b.className = `btn ${cls}`;
-    b.dataset.act = act;
-    b.dataset.key = c.key;
-    b.disabled = disabled;
+    const b = Object.assign(h('button', 'min-height:40px', text), { className: `btn ${cls}`, disabled });
+    Object.assign(b.dataset, { act, key: c.key });
     return b;
   };
   const reminded = c.status === 'reminded';
@@ -50,17 +41,13 @@ function cardNode(c) {
     detail && h('div', MUTED, detail),
     link,
     h('div', 'display:flex;gap:8px;margin-top:8px', button('remind', reminded ? 'Reminder set' : 'Remind me', 'btn-primary', reminded), button('skip', 'Not for me', 'btn-secondary', false)));
-  node.className = 'fp-card';
-  node.dataset.kind = c.kind;
+  Object.assign(node, { className: 'fp-card' }).dataset.kind = c.kind;
   return node;
 }
 
-const section = document.createElement('section');
-section.id = 'frontpage';
+const section = Object.assign(h('section', 'margin:12px 16px;padding:16px;border-radius:var(--r-card,18px);background:var(--card,#fff);color:var(--ink,#101828);'
+  + 'border:1px solid var(--line,#ECE8F2);box-shadow:var(--shadow-card,none);font-family:var(--f-body,system-ui)'), { id: 'frontpage', hidden: true });
 section.setAttribute('aria-live', 'polite');
-section.style.cssText = 'margin:12px 16px;padding:16px;border-radius:var(--r-card,18px);background:var(--card,#fff);color:var(--ink,#101828);'
-  + 'border:1px solid var(--line,#ECE8F2);box-shadow:var(--shadow-card,none);font-family:var(--f-body,system-ui)';
-section.hidden = true;
 const app = document.getElementById('app');
 app?.parentElement?.insertBefore(section, app);
 

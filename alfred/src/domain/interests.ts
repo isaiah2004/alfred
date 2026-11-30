@@ -10,7 +10,6 @@ const WEEK_MS = 7 * 86_400_000;
 const link = z.string().max(2048).regex(/^https?:\/\/\S+$/i);
 
 export const Interests = z.object({ city: z.string().min(1).max(80), interests: z.array(z.string().min(1).max(80)).max(20) });
-export type Interests = z.infer<typeof Interests>;
 
 /** One front page card. Anything that doesn't fit is dropped before it is read. */
 export const Card = z.object({
@@ -28,10 +27,11 @@ export type Card = z.infer<typeof Card>;
 export const Result = Card.extend({ links: z.array(link).max(20) }).strict();
 export type Result = z.infer<typeof Result>;
 
-export const Shown = Card.extend({ key: z.string(), status: z.enum(['new', 'reminded', 'hidden']) });
-export type Shown = z.infer<typeof Shown>;
-export const FrontPageState = z.object({ day: z.string().optional(), seen: z.array(z.string()), cards: z.array(Shown) });
-export type FrontPageState = z.infer<typeof FrontPageState>;
+/** Stored under FRONT_PAGE_KEY: the IST day last built, every card key decided so far, and the cards shown. */
+const FrontPageState = z.object({ day: z.string().optional(), seen: z.array(z.string()), cards: z.array(Card.extend({ key: z.string(), status: z.enum(['new', 'reminded', 'hidden']) })) });
+export function readFrontPage(raw: string | undefined): z.infer<typeof FrontPageState> {
+  try { return FrontPageState.parse(JSON.parse(raw ?? '')); } catch { return { seen: [], cards: [] }; }
+}
 
 export type DropReason = 'clash' | 'flagged' | 'duplicate' | 'link_not_in_results' | 'past';
 export type Outcome =
@@ -62,11 +62,7 @@ export function clashWith(card: Card, calendar: CalendarEvent[]): CalendarEvent 
 
 /** The first text field that hides an instruction. */
 export function flaggedField(card: Card): string | undefined {
-  for (const field of ['title', 'why', 'where', 'url', 'sourceUrl', 'interest'] as const) {
-    const text = card[field];
-    if (text && detectInstruction(text)) return field;
-  }
-  return undefined;
+  return (['title', 'why', 'where', 'url', 'sourceUrl', 'interest'] as const).find((f) => card[f] !== undefined && detectInstruction(card[f]) !== undefined);
 }
 
 /**

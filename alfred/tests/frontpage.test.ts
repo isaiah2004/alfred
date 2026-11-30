@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { frontPageBuild } from '../src/agent/jobs/interests.ts';
+import { frontPageBuild } from '../src/agent/jobs/sync.ts';
 import { ROOT } from '../src/config.ts';
 import { FRONT_PAGE_KEY, matchInterest, triage, type Result } from '../src/domain/interests.ts';
 import type { CalendarEvent } from '../src/domain/schemas.ts';
