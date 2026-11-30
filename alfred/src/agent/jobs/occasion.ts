@@ -78,8 +78,7 @@ async function cart(rt: AgentRuntime, env: JobEnv, s: State, index: number, toda
     if (!lines || lines.length > 0) { rt.step('store_cart_busy', { storeId: c.storeId, rule: 'store_cart_busy' }); continue; }
     if ((await rt.call(`${c.storeId}.update_cart`, cartArgs(c, skus), `stage the ${s.kind} cart`)).ok) staged.push(c);
   }
-  if (!staged.length) {
-    // Back to the plans, so the user can choose again once a busy store cart (an unapproved session) clears.
+  if (!staged.length) { // back to the plans, to choose again once a busy store cart (an unapproved session) clears
     save(env, { ...s, status: 'planned' });
     rt.step('occasion_cart_empty', { occasionId: s.id, reason: planned.carts.length ? 'the store carts are busy with another session; approve it, then choose again' : 'nothing arrives a day early within the budget' });
     return { state: 'completed', reason: 'no occasion cart' };

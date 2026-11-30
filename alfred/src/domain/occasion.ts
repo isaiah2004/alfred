@@ -47,7 +47,6 @@ export const OccasionState = z.object({
   source: z.enum(['model', 'keyless']).optional(), plans: z.array(Plan).optional(), chosen: z.number().int().optional(), sessionId: z.string().optional(),
 });
 export type OccasionState = z.infer<typeof OccasionState>;
-
 export const daysUntil = (date: string, today: string) => Math.round((Date.parse(date) - Date.parse(today)) / DAY_MS);
 
 /** The first partner occasion 1 to 14 days after `today`, with the partner it is for. */
@@ -71,7 +70,6 @@ export function partnerProfile(raw: unknown, name: string): { profile?: Profile;
   const hit = [...p.likes, ...p.dislikes, p.diet, p.notes].map((t) => detectInstruction(t)).find(Boolean);
   return hit ? { flagged: `profile_instruction:${hit.hiding}` } : { profile: p };
 }
-
 /** Keyless: the existing gift shortlist for the partner's first interest, nothing more. */
 export function keylessPlan(person: Person, budget: number): Plan {
   const term = (person.interests[0] ?? 'gift').toLowerCase().replace(/[^a-z ]/g, '').slice(0, 30) || 'gift';
