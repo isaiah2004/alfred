@@ -23,6 +23,8 @@ export const CalendarEvent = z.object({
   guests: z.number().int().nonnegative().optional(),
   /** Occasion: who it is for (Person.id). */
   personId: z.string().optional(),
+  /** A recipe link (the ICS URL property, http or https only). Only this link is read, never the event's description. */
+  url: z.string().max(2048).optional(),
 });
 export type CalendarEvent = z.infer<typeof CalendarEvent>;
 

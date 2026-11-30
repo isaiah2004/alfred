@@ -19,7 +19,7 @@ export const ModelAsk = z.object({
 export type ModelAsk = z.infer<typeof ModelAsk>;
 export const ModelAnswer = z.object({ choice: z.string(), costUsd: z.number().nonnegative() });
 
-/** A worker's only way to a store or model: loopback HTTP to the gateway with this run's capability. No credentials. */
+/** A worker's only way to a store, model or web page: loopback HTTP to the gateway with this run's capability. No credentials. */
 export class GatewayClient {
   private url: string;
   private headers: Record<string, string>;
@@ -37,6 +37,11 @@ export class GatewayClient {
   /** Asks the gateway's model; throws the gateway's ToolError on refusal. */
   async choose(ask: ModelAsk, signal: AbortSignal): Promise<z.infer<typeof ModelAnswer>> {
     return ModelAnswer.parse(await this.post('/model', ask, signal));
+  }
+
+  /** Asks the gateway to read a recipe page; only its extraction (ids and numbers) comes back. */
+  recipe(args: { url: string; guests: number }, signal: AbortSignal): Promise<unknown> {
+    return this.post('/recipe', args, signal);
   }
 
   private async post(path: string, body: unknown, signal: AbortSignal): Promise<unknown> {

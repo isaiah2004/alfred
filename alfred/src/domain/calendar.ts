@@ -61,6 +61,7 @@ export function parseIcs(text: string): { events: CalendarEvent[]; skipped: stri
         id: get('UID'), title: get('SUMMARY') === undefined ? undefined : unescapeText(get('SUMMARY')!),
         start, end, kind, personId: get('X-ALFRED-PERSON'),
         guests: get('X-ALFRED-GUESTS') === undefined ? undefined : Number(get('X-ALFRED-GUESTS')),
+        url: /^https?:\/\/\S{1,2040}$/i.test(get('URL') ?? '') ? get('URL') : undefined,
       });
       if (!result.success) throw new Error('Invalid event fields');
       // Broken data in the entry is set aside, never repaired or guessed at; the reason goes to `skipped`.

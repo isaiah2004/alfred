@@ -1,0 +1,70 @@
+{
+  "contentHash": "c599544dc28f5abbd7e030f28d4624610177bd4b28bd517157a3a9912932708d",
+  "serves": 4,
+  "servesStated": false,
+  "lines": [
+    {
+      "ingredientId": "kabuli_chana",
+      "qty": 800,
+      "unit": "g"
+    },
+    {
+      "ingredientId": "onion",
+      "qty": 450,
+      "unit": "g"
+    },
+    {
+      "ingredientId": "garlic",
+      "qty": 15,
+      "unit": "g"
+    },
+    {
+      "ingredientId": "green_chilli",
+      "qty": 15,
+      "unit": "g"
+    },
+    {
+      "ingredientId": "ghee",
+      "qty": 22.5,
+      "unit": "g"
+    },
+    {
+      "ingredientId": "coriander_powder",
+      "qty": 2.5,
+      "unit": "g"
+    },
+    {
+      "ingredientId": "red_chilli_powder",
+      "qty": 2.5,
+      "unit": "g"
+    },
+    {
+      "ingredientId": "turmeric_powder",
+      "qty": 5,
+      "unit": "g"
+    },
+    {
+      "ingredientId": "garam_masala",
+      "qty": 5,
+      "unit": "g"
+    },
+    {
+      "ingredientId": "tomato",
+      "qty": 300,
+      "unit": "g"
+    },
+    {
+      "ingredientId": "lemon",
+      "qty": 1,
+      "unit": "pc"
+    }
+  ],
+  "unmatched": [
+    "ginger",
+    "cumin",
+    "amchoor",
+    "coriander leaves"
+  ],
+  "url": "https://www.bbcgoodfood.com/recipes/chana-masala",
+  "fetchedAt": "2026-11-30"
+}

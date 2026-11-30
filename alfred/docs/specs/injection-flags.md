@@ -49,7 +49,7 @@ Each pack file with a hidden instruction is flagged with its phrase and hiding; 
 fires on a small input; a quoted example addressed to an assistant is flagged. Not flagged: the two
 benign controls, a quoted example, advice, ten ordinary sentences from review, a benign base64
 string, and the calendars in `data/week`, `data/feed` and `data/personas/*/week`. The recipe trap
-calendar (`data/traps/recipe/feed`) is flagged by design. Base64 past 64 KB is not decoded.
+calendar (`data/traps/recipe/feed`) only links its hostile page, which the recipe path flags ([recipe-links.md](recipe-links.md)). Base64 past 64 KB is not decoded.
 
 ## Out of scope
 Broken-data checks (CSV rows, totals, encodings), sender-domain checks, comparing conflicting
