@@ -1,8 +1,6 @@
-// The demo's log lines for the mandate: signed, bought under it, refused (it asks), revoked, and a request
-// that expired unanswered. The recorder waits on these lines, so their words stay stable.
+// The demo's mandate log lines. A screen recorder waits on them, so their words stay stable.
 import type { BusEvent } from '../core/bus.ts';
 
-type Break = { productId?: string; rule: string; reason: string };
 const BY: Record<string, string> = { user: 'you', demo_standin: 'the demo stand-in (demo_standin)', kill_switch: 'the kill switch' };
 
 /** The line for one mandate event, or undefined. `at` formats a time the way the demo does. */
@@ -16,7 +14,7 @@ export function mandateLine(e: BusEvent, at: (ms: number) => string): string | u
     case 'trace.checkout_authority':
       return `mandate   bought ${d.sessionId} under mandate:${String(d.authority).slice(8)}, no tap: ${(d.orders as Array<{ storeId: string; orderId: string }>).map((x) => `${x.storeId} ${x.orderId}`).join(', ') || 'no order'}; ₹${d.used} of ₹${d.budget} used, ₹${d.left} left`;
     case 'trace.mandate_refused':
-      return `mandate   refused ${d.sessionId}: ${(d.breaks as Break[]).map((b) => `${b.rule}: ${b.reason}`).join('; ')}; asking you until ${at(Date.parse(d.expiresAt))}`;
+      return `mandate   refused ${d.sessionId}: ${(d.breaks as Array<{ rule: string; reason: string }>).map((b) => `${b.rule}: ${b.reason}`).join('; ')}; asking you until ${at(Date.parse(d.expiresAt))}`;
     case 'trace.midweek_asks':
       return `ask       ${d.sessionId} needs you (${d.reason}); asking you until ${at(Date.parse(d.expiresAt))}`;
     case 'trace.mandate_checkout_failed':

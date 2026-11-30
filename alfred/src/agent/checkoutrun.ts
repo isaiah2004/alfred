@@ -43,8 +43,8 @@ export interface CheckoutDeps {
 
 /** The Session page's actions, plus a checkout under a signed mandate (agent/mandaterun.ts decides when). */
 export interface CheckoutActions extends SessionActions {
-  /** Approves with `authority` (`mandate:<id>`), hands the minted token ids to `link`, then checks out. */
-  underMandate(sessionId: string, authority: string, link: (tokenIds: string[]) => void): Promise<Session>;
+  /** In the queue: `authorize` names the authority for the session as it stands (or none: it asks); then approve, `link` the tokens, check out. */
+  underMandate(sessionId: string, authorize: (s: Session) => string | undefined, link: (tokenIds: string[]) => void): Promise<Session>;
 }
 
 interface Run { id: string; action: string; trace: TraceWriter; orders: number; runner?: ToolRunner; signal?: AbortSignal }
@@ -171,7 +171,10 @@ export function createCheckout({ supervisor, db, cfg, followUp }: CheckoutDeps):
       }
     },
 
-    underMandate: (sessionId, authority, link) => online('mandate', sessionId, async (run) => {
+    underMandate: (sessionId, authorize, link) => online('mandate', sessionId, async (run) => {
+      const now = Session.parse(db.getSession(sessionId));
+      const authority = authorize(now);
+      if (!authority) return now;
       const approved = actions.approveAll(sessionId, authority);
       link(approved.results.flatMap((r) => (r.status === 'pending' && r.tokenId ? [r.tokenId] : [])));
       return submitted(run, sessionId);

@@ -38,8 +38,7 @@ try {
   const all = traces();
   const step = (type: string, sessionId?: string) => all.filter((t) => t.type === type && (sessionId === undefined || t.data.sessionId === sessionId));
   const [signed, ...more] = step('mandate_signed');
-  assert.ok(signed && !more.length, 'the mandate was signed once');
-  assert.equal(signed.data.signedBy, 'demo_standin');
+  assert.ok(signed?.data.signedBy === 'demo_standin' && !more.length, 'the stand-in signed the mandate once');
   const mandate = `mandate:${String(signed.data.mandateId)}`;
   assert.ok(step('mandate_refused', whey[0]!.sessionId)[0]?.data.breaks, 'the whey deal was not refused by the mandate');
   assert.equal(step('midweek_expired', whey[0]!.sessionId).length, 1, 'the unanswered whey request did not expire');
@@ -61,10 +60,8 @@ try {
   assert.match(next.adjustments.find((a) => a.rule === 'workload_spike_protein')?.reason ?? '', /^Added greek yogurt because your week looks heavy/);
   assert.deepEqual(next.adjustments.filter((a) => a.rule === 'bought_midweek').map((a) => a.reason), ['Skipped rolled oats, bought on Mon.']);
   // The oats top-up checked out under the mandate, with no tap: its approval and its authority name the mandate.
-  const oats = r.midweek.find((m) => m.ordered && m.productIds.length === 1);
-  assert.ok(oats, 'no mid-week top-up was ordered');
-  assert.equal(step('approval', oats.sessionId)[0]?.data.authority, mandate);
-  assert.equal(step('checkout_authority', oats.sessionId)[0]?.data.authority, mandate);
+  const oats = r.midweek.find((m) => m.ordered && m.productIds.length === 1)!;
+  assert.deepEqual([step('approval', oats?.sessionId)[0]?.data.authority, step('checkout_authority', oats?.sessionId)[0]?.data.authority], [mandate, mandate]);
   assert.equal(revoked?.data.by, 'kill_switch', 'the kill switch did not revoke the mandate');
   assert.equal(restored, false, 'switching back on restored the mandate');
   console.log('demo:check: the simulated week told the whole story');
