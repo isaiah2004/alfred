@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { createSessionActions } from '../src/agent/checkout.ts';
 import { tasteMemory } from '../src/agent/jobs.ts';
+import { summaryLines } from '../src/commands/demoweek.ts';
 import { Db } from '../src/core/db.ts';
 import { ApprovalTokens } from '../src/core/tokens.ts';
 import { comboHash, storeCart } from '../src/domain/cart.ts';
@@ -67,4 +68,12 @@ test('A remembered row that no longer parses is left out, so that need is asked 
   db.rememberPick('toned_milk', { storeId: 'instamart', productId: 'milk', unitPrice: 60, pickedOn: 'yesterday' });
   db.rememberPick('rice', { storeId: 'instamart', productId: 'rice', unitPrice: 90, pickedOn: '2026-11-29' });
   assert.deepEqual(Object.keys(tasteMemory(db)), ['rice']);
+});
+
+test('The demo summary says how many choices were left to the user, against last week.', () => {
+  const report = { url: '', runs: {}, nothingNew: 0, modelCalls: 0, orders: { sunday: {}, midweek: {} }, midweek: [], queued: {}, folded: 0,
+    traces: { total: 1, broken: 0 }, ms: 0, problems: [], explained: [] };
+  assert.ok(summaryLines({ ...report, choices: { yours: 1, total: 16, lastWeek: 13 } }).includes('  choices     you decide 1 of 16, last week 13'));
+  assert.ok(summaryLines({ ...report, choices: { yours: 13, total: 16 } }).includes('  choices     you decide 13 of 16'));
+  assert.ok(!summaryLines(report).some((l) => l.includes('you decide')));
 });

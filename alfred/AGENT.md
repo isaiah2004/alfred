@@ -89,7 +89,7 @@ Each searched need gets one decision (`src/domain/decide.ts`), with its rule and
 | `gift_needs_you` | **taste** | Up to 3 gifts within budget, none preselected: you must pick. Gifts and wishlist items never use memory |
 | `no_option_found` | rule | At approval, an open question with no options is closed |
 
-On the sample data, a run on 28 November 2026 produced 16 needs: 13 for the user, 3 settled by rule.
+On the sample data, a run on 28 November 2026 produced 16 needs: 13 for the user, 3 settled by rule. In the demo week, the next Sunday remembers the first Sunday's picks and leaves 1 of 16 to the user; each session carries the count as `choices` ("you decide 1 of 16, last week 13").
 
 ## Failures
 

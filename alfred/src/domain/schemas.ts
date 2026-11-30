@@ -198,6 +198,8 @@ export const Session = z.object({
   minutesSaved: z.number().nonnegative(),
   /** Store product id -> the store's own sku id, needed to write a cart back after a pick. */
   skus: z.record(z.string(), z.string()).optional(),
+  /** Choices left to the user (taste decisions) of all decisions, and last Sunday's count if known. */
+  choices: z.object({ yours: z.number().int().nonnegative(), total: z.number().int().nonnegative(), lastWeek: z.number().int().nonnegative().optional() }).optional(),
 });
 export type Session = z.infer<typeof Session>;
 

@@ -18,6 +18,8 @@ try {
   assert.deepEqual(r.orders.sunday, { instamart: 1, dealsmart: 1 });
   assert.equal(r.queued.calendar_changed, 1);
   assert.ok(r.folded >= 1);
+  // Taste memory: the second Sunday asks far fewer choices than the first.
+  assert.ok(r.choices?.lastWeek !== undefined && r.choices.lastWeek - r.choices.yours >= 10, `choices: ${JSON.stringify(r.choices)}`);
   assert.equal(r.traces.broken, 0);
   assert.ok(r.traces.total > 300);
   console.log('demo:check: the simulated week told the whole story');

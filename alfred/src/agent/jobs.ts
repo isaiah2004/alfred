@@ -92,8 +92,12 @@ async function weekly(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
     const { choice, costUsd } = await ask('recovery', view, RecoveryAction.options);
     return { action: choice, costUsd };
   } });
-  const result = await weeklyJob(rt, { weekStart: weekStartAfter(runNow(rt)), loadInputs: (ws) => loadWeekInputs(env.dataDir, ws, WEEK_PARSERS, runNow(rt)),
-    stages: WEEK_STAGES, sink: sessions(env), caps: env.caps, memory: tasteMemory(env.db), signals, recover });
+  const weekStart = weekStartAfter(runNow(rt));
+  // Last Sunday's session, so the new one can say how many choices memory took off the user.
+  const before = Session.safeParse(env.db.latestWeekSession()).data;
+  const lastWeek = before && before.weekStart < weekStart ? before.decisions.filter((d) => d.kind === 'taste').length : undefined;
+  const result = await weeklyJob(rt, { weekStart, loadInputs: (ws) => loadWeekInputs(env.dataDir, ws, WEEK_PARSERS, runNow(rt)),
+    stages: WEEK_STAGES, sink: sessions(env), caps: env.caps, memory: tasteMemory(env.db), signals, recover, lastWeek });
   return { ...result, signalsIn, usedModel: model.used };
 }
 

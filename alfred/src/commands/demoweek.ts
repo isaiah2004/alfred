@@ -16,6 +16,8 @@ export interface DemoReport {
   problems: string[];
   /** Checks the kill switch made impossible, said plainly. They do not fail the demo. */
   explained: string[];
+  /** The newest Sunday session's choices left to the user, against last week's. */
+  choices?: Session['choices'];
 }
 
 /** What the end-of-week check reads. `kills` are the simulated times Alfred was found switched off. */
@@ -92,6 +94,7 @@ export function summaryLines(r: DemoReport): string[] {
     `  check-ins   ${r.runs.checkin ?? 0}, ${r.nothingNew} nothing_new; model calls ${r.modelCalls}`,
     `  orders      first Sunday: ${list(r.orders.sunday)}; mid-week: ${list(r.orders.midweek)} (${r.midweek.filter((m) => m.ordered).length} of ${r.midweek.length} top-ups approved)`,
     `  signals     queued ${list(r.queued)}; folded into the next Sunday ${r.folded}`,
+    ...(r.choices ? [`  choices     you decide ${r.choices.yours} of ${r.choices.total}${r.choices.lastWeek === undefined ? '' : `, last week ${r.choices.lastWeek}`}`] : []),
     `  traces      ${r.traces.total - r.traces.broken} of ${r.traces.total} intact`,
     `  time        ${(r.ms / 1000).toFixed(1)} s`,
     ...r.explained.map((p) => `  kill switch ${p}`),

@@ -47,6 +47,8 @@ export interface WeeklyDeps<I> {
   recover?: Recover;
   /** Signals the check-in queued for Sunday; folded into the inputs and needs, marked once the session is saved. */
   signals?: SignalStore;
+  /** How many choices last Sunday's session left to the user, if there was one. */
+  lastWeek?: number;
 }
 
 type Loaded<I> = { inputs: WeekInputs; ingredients: I[]; skipped?: string[]; flagged?: Array<{ id: string; title: string; phrase: string }> };
@@ -178,10 +180,11 @@ export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<J
     adjustments: [...built.adjustments, ...plan.adjustments], carts, decisions,
     comboHash: comboHash(carts), results: [], skus,
     minutesSaved: counts.auto * AUTO_DECISION_MINUTES + counts.taste * TASTE_DECISION_MINUTES,
+    choices: { yours: counts.taste, total: counts.total, ...(deps.lastWeek !== undefined && { lastWeek: deps.lastWeek }) },
   };
   deps.sink.save(session);
   for (const s of queued) deps.signals?.mark(s.id, 'weekly');
   rt.step('session_ready', { sessionId: session.id, needs: needs.length, auto: counts.auto, taste: counts.taste,
-    carts: carts.map((c) => ({ storeId: c.storeId, total: c.total })), comboHash: session.comboHash, minutesSaved: session.minutesSaved });
+    carts: carts.map((c) => ({ storeId: c.storeId, total: c.total })), comboHash: session.comboHash, minutesSaved: session.minutesSaved, choices: session.choices });
   return { state: 'awaiting_approval', reason: `session ready: ${needs.length} needs, ${counts.taste} for you to decide`, sessionId: session.id };
 }
