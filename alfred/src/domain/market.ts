@@ -42,15 +42,18 @@ export function marketPrices(body: unknown, query: string): Market | undefined {
   return { offers: prices.length, medianInr: round2(median), lowestInr: prices[0] };
 }
 
+export type PriceSource = 'live' | 'snapshot' | 'sample'; // a live check, a recorded snapshot, or hand-written prices
+
 /**
- * Rule `deal_vs_market`: a mid-week order only for a deal at or under the usual online price. `sample`
- * prices were written by hand, so the reason never claims a check of real shops.
+ * Rule `deal_vs_market`: a mid-week order only for a deal at or under the usual online price. Only a
+ * live check says it checked shops online; recorded and sample prices say they were compared.
  */
-export function dealVsMarket(price: number, market: Market, sample = false): MarketVerdict {
+export function dealVsMarket(price: number, market: Market, from: PriceSource = 'live'): MarketVerdict {
   const pctUnder = Math.round(((market.medianInr - price) / market.medianInr) * 100);
   const stage = price <= market.medianInr;
   const s = market.offers === 1 ? '' : 's';
-  const shops = sample ? `Compared with ${market.offers} sample shop price${s}` : `Checked ${market.offers} shop${s} online`;
-  if (!stage) return { stage, pctUnder, reason: `${rupees(price)} vs ${rupees(market.medianInr)} usual ${sample ? 'in sample prices' : 'online'}` };
+  const shops = from === 'live' ? `Checked ${market.offers} shop${s} online` : `Compared with ${market.offers} ${from === 'sample' ? 'sample ' : ''}shop price${s}`;
+  const usual = { live: 'online', snapshot: 'in recorded prices', sample: 'in sample prices' }[from];
+  if (!stage) return { stage, pctUnder, reason: `${rupees(price)} vs ${rupees(market.medianInr)} usual ${usual}` };
   return { stage, pctUnder, reason: `${shops}: ${pctUnder > 0 ? `${pctUnder}% under` : 'at'} the usual price` };
 }

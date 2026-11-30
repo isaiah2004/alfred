@@ -102,8 +102,7 @@ export function checkinJob(deps: CheckinDeps) {
       const target = signalNeed(signal);
       if (!target) return false;
       const said = market && `${market.reason}${market.label ? ` (${market.label})` : ''}`;
-      const { storeId } = target;
-      const need = said ? { ...target.need, reason: `${target.need.reason}; ${said}` } : target.need;
+      const { storeId } = target, need = said ? { ...target.need, reason: `${target.need.reason}; ${said}` } : target.need;
       const found = await call(`${storeId}.search`, { query: planner.searchQuery(need) }, `mid-week: ${need.reason}`);
       if (!found.ok || rt.signal.aborted) return false;
       let staged;
@@ -152,6 +151,7 @@ export function checkinJob(deps: CheckinDeps) {
         rt.step(action === 'note' ? 'signal_noted' : 'signal_handled', { signalId: signal.id, kind: signal.kind, action, by: choice.by,
           rule: action === 'midweek' ? 'wait_loses_value' : wait ? 'deal_vs_market' : choice.by === 'rules' ? 'checkin_fallback' : 'model_choice', ...(wait && { reason: market.reason }) });
       } catch (e) {
+        if (rt.signal.aborted) break;
         if (!(e instanceof OverBudget)) throw e;
         rt.step('budget_exhausted', { calls, maxCalls, ms: clock() - started, deadlineMs, left: pending.length - done });
         break;

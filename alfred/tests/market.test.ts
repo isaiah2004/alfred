@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT } from '../src/config.ts';
+import { ToolError } from '../src/core/errors.ts';
 import { Bus } from '../src/core/bus.ts';
 import { Db } from '../src/core/db.ts';
 import { IntentJournal } from '../src/core/journal.ts';
@@ -23,19 +24,17 @@ const deal: Signal = { id: 'sig1', kind: 'deal_hit', at: NOW, source: 'test', ke
 
 test('the market median and lowest come only from matching offers priced in rupees', () => {
   assert.deepEqual(marketPrices(fixture, 'whey protein'), { offers: 4, medianInr: 2250.25, lowestInr: 1999 });
-  assert.equal(marketPrices(fixture, 'running shoes'), undefined);
-  assert.equal(marketPrices({ shopping: [] }, 'whey protein'), undefined);
-  assert.equal(marketPrices('junk', 'whey protein'), undefined);
+  assert.deepEqual([marketPrices(fixture, 'running shoes'), marketPrices({ shopping: [] }, 'whey protein'), marketPrices('junk', 'whey protein')], [undefined, undefined, undefined]);
   assert.deepEqual(['₹2,29,999', 'Rs 499', '$32.99', '₹2,000 - ₹3,000', '₹0', '2299', '₹1,,2', '₹1,2'].map(parseInr), [229999, 499, ...Array(6).fill(undefined)]);
-  // Whole words only: "wheyprotein" names neither word.
-  assert.equal(marketPrices({ shopping: [{ title: 'Wheyprotein bar', price: '₹99' }] }, 'whey protein'), undefined);
+  assert.equal(marketPrices({ shopping: [{ title: 'Wheyprotein bar', price: '₹99' }] }, 'whey protein'), undefined); // whole words only
 });
 
 test('deal_vs_market stages a deal at or under the median and queues one over it, with the reason', () => {
   const market = { offers: 14, medianInr: 2614, lowestInr: 2249 };
   assert.deepEqual(dealVsMarket(2299, market), { stage: true, pctUnder: 12, reason: 'Checked 14 shops online: 12% under the usual price' });
   assert.equal(dealVsMarket(2614, { ...market, offers: 1 }).reason, 'Checked 1 shop online: at the usual price');
-  assert.deepEqual(dealVsMarket(2299, market, true).reason, 'Compared with 14 sample shop prices: 12% under the usual price');
+  assert.deepEqual([dealVsMarket(2299, market, 'sample').reason, dealVsMarket(2299, market, 'snapshot').reason, dealVsMarket(2299, { ...market, medianInr: 2150 }, 'snapshot').reason],
+    ['Compared with 14 sample shop prices: 12% under the usual price', 'Compared with 14 shop prices: 12% under the usual price', '₹2,299 vs ₹2,150 usual in recorded prices']);
   assert.deepEqual(dealVsMarket(2299, { ...market, medianInr: 2150 }), { stage: false, pctUnder: -7, reason: '₹2,299 vs ₹2,150 usual online' });
 });
 
@@ -46,7 +45,7 @@ test('the committed snapshot keeps the default week: the whey deal is under the 
   assert.equal(dealVsMarket(2299, market).stage, true);
 });
 
-async function checkin(verdict: { stage: boolean; reason: string } | undefined) {
+async function checkin(verdict: { stage: boolean; reason: string } | ToolError | undefined) {
   const calls: string[] = [];
   const steps: Array<{ title: string; data: Record<string, unknown> }> = [];
   const marks: Array<[string, string]> = [];
@@ -54,7 +53,7 @@ async function checkin(verdict: { stage: boolean; reason: string } | undefined) 
   const result = { products: [{ productId: 'D2015', title: 'Whey', brand: 'MuscleVeda', price: 2299, mrp: 2799, stock: 3 }] };
   await checkinJob({ now: NOW, caps: { perStore: 5000, combo: 9000, budget: 9000 }, memory: {}, sink: { save: (s) => { saved.push(s); } },
     signals: { unhandled: () => (marks.length ? [] : [deal]), queued: () => [], mark: (id, by) => { marks.push([id, by]); } },
-    market: async () => verdict && { ...verdict, pctUnder: 0, offers: 14, medianInr: 2614, lowestInr: 2249, label: 'sample data, not a live check', sample: true as const },
+    market: async () => { if (verdict instanceof ToolError) throw verdict; return verdict && { ...verdict, pctUnder: 0, offers: 14, medianInr: 2614, lowestInr: 2249, label: 'sample data, not a live check', sample: true as const }; },
   })({ runId: 'run1', signal: new AbortController().signal, step: (title, data = {}) => { steps.push({ title, data }); },
     call: async (name): Promise<ToolOutcome> => { calls.push(name); return { ok: true, result: name.endsWith('.get_cart') ? { lines: [] } : result }; } });
   return { calls, steps, marks, saved: saved as Array<{ adjustments: Array<{ rule: string; reason: string }> }> };
@@ -95,5 +94,11 @@ test('the market check costs land in the trace, and a refused check is "no marke
   assert.deepEqual([result.costUsd, result.market, result.body], [0.002, { offers: 4, medianInr: 2250.25, lowestInr: 1999 }, undefined]);
   assert.equal(verifyTrace(trace.path).ok, true);
   const refused = await marketCheck(rt, async () => ({ ok: false, error: { code: 'CAP_EXCEEDED' as const, message: 'treg_cap_run', retryable: false, details: {} } }), deal);
-  assert.deepEqual([refused, steps], [undefined, ['deal_vs_market', 'market_unchecked']]);
+  const noQuery = await marketCheck(rt, async () => assert.fail('no call expected'), { ...deal, data: { ...deal.data, query: undefined } });
+  assert.deepEqual([refused, noQuery, steps], [undefined, undefined, ['deal_vs_market', 'market_unchecked', 'market_unchecked']]);
+  // An abort, a lost lease or a kill stops the run: it is never "no market check", so no order follows.
+  for (const [code, details] of [['ABORTED', {}], ['NO_LEASE', {}], ['POLICY_DENIED', { rule: 'kill_switch' }], ['POLICY_DENIED', {}]] as const) await assert.rejects(marketCheck(rt, async () => ({ ok: false, error: { code, message: 'stopped', retryable: false, details } }), deal), { code });
+  assert.equal(steps.length, 3);
+  // In the check-in, that ends the run before the deal is staged or queued.
+  await assert.rejects(checkin(new ToolError('POLICY_DENIED', 'kill_all is on', { rule: 'kill_switch' })), { code: 'POLICY_DENIED' });
 });

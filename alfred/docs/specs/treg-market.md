@@ -15,8 +15,9 @@ the check uses a committed snapshot, and a failing Treg never blocks the week.
   process; workers have a scrubbed environment), `ALFRED_TREG_CAP_RUN_USD` (default 0.02, hard
   ceiling 0.05), `ALFRED_TREG_CAP_WEEK_USD` (default 0.20, hard ceiling 0.50).
 - **Snapshot**: `data/treg/shopping.json`: `{ label, recordedAt, handWritten, replies: { <q>: <Treg body> } }`.
-  `npm run treg:snapshot` re-records it from the real API once a token exists (PR b), into the
-  real store database's weekly cap, with tracking query strings stripped from merchant links.
+  `npm run treg:snapshot` re-records it from the real API once a token exists (PR b), on the
+  real store database as one `treg_snapshot` run per query (so the run cap applies per query and
+  the week's cap to the total), with tracking query strings stripped from merchant links.
 - **Worker** (PR b): tool `treg.shopping` (`read`), `domain/market.ts` (pure): `marketPrices(body, query)`
   → `{ offers, medianInr, lowestInr }`, `dealVsMarket(price, market)`.
 
@@ -42,8 +43,11 @@ the check uses a committed snapshot, and a failing Treg never blocks the week.
   An abort is a kill, never a fallback.
 - `deal_vs_market` (PR b): a mid-week order is staged only if the deal price is at or under the
   market median of matching INR offers. Over it, the deal is queued for Sunday with the reason
-  ("₹2,299 vs ₹2,150 usual online"). No market data: the deal is handled as before, marked
-  "no market check".
+  ("₹2,299 vs ₹2,150 usual online"). No market data or no query: the deal is handled as before,
+  marked "no market check". An abort, a lost lease or a kill/pause refusal is not "no market
+  check": it stops the run, so the deal is neither staged nor queued. Only a live check says
+  "Checked N shops online"; a recorded snapshot says "Compared with N shop prices (snapshot from …)"
+  and the sample "Compared with N sample shop prices (sample data, not a live check)".
 
 ## Owned files
 This spec, `src/proc/treg.ts`, `data/treg/shopping.json`, `tests/treg.test.ts`; one line each in
