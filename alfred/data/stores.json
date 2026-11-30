@@ -13,7 +13,7 @@
         "update_cart": { "tool": "update_cart", "kind": "write" },
         "clear_cart": { "tool": "clear_cart", "kind": "write" },
         "checkout": { "tool": "checkout", "kind": "irreversible", "args": { "addressId": "addr_home_01", "paymentMethod": "SwiggyPay" } },
-        "order_status": { "tool": "track_order", "kind": "read", "args": { "lat": 12.9352, "lng": 77.6245 } }
+        "order_status": { "tool": "track_order", "kind": "read", "args": { "lat": 12.9716, "lng": 77.5946 } }
       }
     },
     {
