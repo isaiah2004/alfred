@@ -15,6 +15,7 @@ export function standing(s) {
   const all = (status) => filled.every((c) => resultFor(s, c.storeId)?.status === status);
   let title = 'Nothing to order this week';
   if (s.status === 'killed') title = 'Stopped by the kill switch';
+  else if (s.status === 'expired') title = 'Expired unanswered: nothing was bought';
   else if (s.status === 'draft') title = 'I’m still preparing your week';
   else if (finished) title = all('submitted') ? 'All orders are placed' : all('handed_off') ? 'Your carts are ready to pay' : 'Check a store before paying again';
   else if (open && s.results.some((r) => r.status === 'failed' || r.status === 'needs_reapproval')) title = 'Some orders need another look';

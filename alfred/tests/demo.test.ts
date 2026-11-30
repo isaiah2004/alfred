@@ -169,7 +169,11 @@ test('a kill does not hide a failure it cannot explain', () => {
 
 test('a missed deal top-up fails unless Alfred was switched off while the deal was on', () => {
   const missed = { midweek: [], orders: { sunday: { instamart: 1, dealsmart: 1 }, midweek: {} } };
-  assert.deepEqual(checkWeek(week({ ...missed, kills: [FINAL_SUNDAY] })).problems, ['expected one ordered mid-week session for D2015, got 0 staged, 0 ordered']);
+  assert.deepEqual(checkWeek(week({ ...missed, kills: [FINAL_SUNDAY] })).problems, ['expected one mid-week request for D2015 that asks, got 0 staged, 0 ordered']);
+  // The stand-in never approves mid-week: in auto mode an ordered deal is a problem, not a pass.
+  const bought = { midweek: [{ sessionId: 'mid_1', productIds: ['D2015'], ordered: true }] };
+  assert.deepEqual(checkWeek(week({ ...bought, auto: true })).problems, ['expected one mid-week request for D2015 that asks and stays unbought, got 1 staged, 1 ordered']);
+  assert.deepEqual(checkWeek(week(bought)).problems, [], 'with --no-auto the user may buy it');
   const r = checkWeek(week({ ...missed, kills: [Date.parse('2026-12-01T06:00:00.000Z')] }));
   assert.deepEqual(r, { problems: [], explained: ['Alfred was switched off while the D2015 deal was on. That top-up was stopped, as designed.'] });
 });

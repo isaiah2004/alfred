@@ -5,6 +5,7 @@ import { dateTile, div, hero, icon, pill, raised, ring, section, settle, span, s
 import { featureGrid, weekGlance } from './mobile-home.js';
 import { sum } from './mobile-kit.js';
 import { standing } from './mobile-model.js';
+import { mandateCard } from './mandate.js';
 import { midweekCards } from './mobile-midweek.js';
 
 const go = (hash) => () => { location.hash = hash; };
@@ -103,5 +104,5 @@ export function todayView(ctx) {
       el('h1', {}, hour < 12 ? 'Morning' : hour < 17 ? 'Afternoon' : 'Evening')), you);
   // The grid sits right under the hero so all of it shows without scrolling; Coming up peeks below it.
   // Fresh finds moved to the Deals tile: its badge counts them and Radar lists them. The desktop's sidebar is its grid.
-  return [top, settle(weekHero(ctx), 'hero', phase(ctx)), ctx.wide ? weekGlance(ctx) : featureGrid(ctx), ...midweekCards(ctx), ...comingUp(ctx.upcoming?.events)];
+  return [top, settle(weekHero(ctx), 'hero', phase(ctx)), ctx.wide ? weekGlance(ctx) : featureGrid(ctx), ...mandateCard(ctx), ...midweekCards(ctx), ...comingUp(ctx.upcoming?.events)];
 }

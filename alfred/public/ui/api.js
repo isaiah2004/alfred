@@ -32,6 +32,10 @@ export const api = {
   household: () => getJson('/api/household'),
   pick: (sessionId, decisionId, optionId) => post(`/api/session/${encodeURIComponent(sessionId)}/pick`, { decisionId, optionId }),
   approve: (sessionId, comboHash) => post(`/api/session/${encodeURIComponent(sessionId)}/approve`, { comboHash }),
+  /** { mandate, active } : the newest mandate (or null) with its budget used and left. */
+  mandate: () => getJson('/api/mandate'),
+  signMandate: () => post('/api/mandate/sign'),
+  revokeMandate: () => post('/api/mandate/revoke'),
   kill: () => post('/api/kill'),
   resume: () => post('/api/kill/clear'),
 };

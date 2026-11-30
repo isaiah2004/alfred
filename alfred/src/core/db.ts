@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { killLatch } from './mandatedb.ts';
 
 export type RunState =
   | 'running'
@@ -171,10 +172,13 @@ export class Db {
 
   // ---- control flags (kill / pause / scheduler) --------------------------
   setControl(key: string, value: string): void {
-    this.run(
+    const write = () => this.run(
       'INSERT INTO control(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at',
       key, value, new Date().toISOString(),
     );
+    // The kill switch revokes every mandate in its own write, from any path; the latch lands even if that fails.
+    if (key === 'kill_all' && value === 'on') killLatch(this, write);
+    else write();
   }
   getControl(key: string): string | undefined {
     return this.get<{ value: string }>('SELECT value FROM control WHERE key=?', key)?.value;
@@ -242,7 +246,7 @@ export class Db {
   /** Mid-week sessions still waiting for the user, newest first; callers parse each one. */
   pendingMidweekSessions(): unknown[] {
     return this.all<{ json: string }>(
-      "SELECT json FROM week_sessions WHERE id LIKE 'mid~_%' ESCAPE '~' AND status NOT IN ('submitted','killed') ORDER BY updated_at DESC, rowid DESC",
+      "SELECT json FROM week_sessions WHERE id LIKE 'mid~_%' ESCAPE '~' AND status NOT IN ('submitted','killed','expired') ORDER BY updated_at DESC, rowid DESC",
     ).map((r) => JSON.parse(r.json));
   }
 

@@ -35,6 +35,8 @@ export interface WeekFacts extends Pick<DemoReport, 'orders' | 'midweek' | 'queu
   sundayBy?: number;
   /** The next Sunday's weekly run ended `killed`, so by design it saved no session. */
   finalKilled: boolean;
+  /** The demo stand-in signed Sunday; it never approves mid-week, so the deal must ask and stay unbought. */
+  auto?: boolean;
 }
 
 export const bump = (m: Record<string, number>, k: string, by = 1) => { m[k] = (m[k] ?? 0) + by; };
@@ -68,9 +70,10 @@ export function checkWeek(f: WeekFacts): Pick<DemoReport, 'problems' | 'explaine
   if (excused) explained.push(`Alfred was switched off during the first Sunday's run. No order went to ${none.join(' or ')}, as designed.`);
   for (const id of f.sundayStores) if (f.orders.sunday[id] !== 1 && !(excused && none.includes(id))) problems.push(`expected 1 first-Sunday order at ${id}, got ${f.orders.sunday[id] ?? 0}`);
   const bought = f.deal?.midweek ? f.midweek.filter((m) => m.productIds.includes(f.deal!.productId)) : [];
-  if (f.deal?.midweek && (bought.length !== 1 || !bought[0]!.ordered)) {
+  // The deal is outside the mandate, so it asks. Only the user can buy it: the stand-in never approves mid-week.
+  if (f.deal?.midweek && (bought.length !== 1 || (f.auto === true && bought[0]!.ordered))) {
     if (offIn(f.kills, f.deal.from, f.deal.to)) explained.push(`Alfred was switched off while the ${f.deal.productId} deal was on. That top-up was stopped, as designed.`);
-    else problems.push(`expected one ordered mid-week session for ${f.deal.productId}, got ${bought.length} staged, ${bought.filter((m) => m.ordered).length} ordered`);
+    else problems.push(`expected one mid-week request for ${f.deal.productId} that asks${f.auto ? ' and stays unbought' : ''}, got ${bought.length} staged, ${bought.filter((m) => m.ordered).length} ordered`);
   }
   if (!f.queued.calendar_changed) problems.push('the calendar change was never queued');
   // A killed final weekly run saves no session, so it cannot fold; the finalKilled line below says so.
@@ -95,7 +98,7 @@ export function summaryLines(r: DemoReport): string[] {
   return ['', 'Summary',
     `  runs        ${list(r.runs)}`,
     `  check-ins   ${r.runs.checkin ?? 0}, ${r.nothingNew} nothing_new; model calls ${r.modelCalls}`,
-    `  orders      first Sunday: ${list(r.orders.sunday)}; mid-week: ${list(r.orders.midweek)} (${r.midweek.filter((m) => m.ordered).length} of ${r.midweek.length} top-ups approved)`,
+    `  orders      first Sunday: ${list(r.orders.sunday)}; mid-week: ${list(r.orders.midweek)} (${r.midweek.filter((m) => m.ordered).length} of ${r.midweek.length} top-ups ordered)`,
     `  signals     queued ${list(r.queued)}; folded into the next Sunday ${r.folded}`,
     ...(r.choices ? [`  choices     you decide ${r.choices.yours} of ${r.choices.total}${r.choices.lastWeek === undefined ? '' : `, last week ${r.choices.lastWeek}`}`] : []),
     `  traces      ${r.traces.total - r.traces.broken} of ${r.traces.total} intact`,

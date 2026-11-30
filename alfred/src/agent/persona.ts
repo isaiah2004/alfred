@@ -15,7 +15,7 @@ export const Persona = z.object({
   deal: z.object({
     productId: z.string(), price: z.number().positive(), dropped: z.number().positive(),
     dropAt: z.iso.datetime(), backAt: z.iso.datetime().optional(),
-    /** The drop should open a mid-week approval that ends in an order. */
+    /** The drop should open a mid-week request. It is outside the mandate, so it asks the user. */
     midweek: z.boolean(),
   }).optional(),
   /** Stores expected to take a first-Sunday order. Default: every store. */

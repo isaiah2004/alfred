@@ -18,6 +18,7 @@ import { Session } from '../domain/schemas.ts';
 import { timeSaved } from '../domain/timesaved.ts';
 import { loadCatalog } from '../stores/dealsmart/catalog.ts';
 import { DealsMartState } from '../stores/dealsmart/state.ts';
+import { mandateLine } from './demomandate.ts';
 import { bump, checkWeek, type DemoReport, exitCode, stepAllowed, summaryLines, tallyOrders, type WeekFacts } from './demoweek.ts';
 import { dashboardUrl, interruptible, parsePort, startAlfred } from './start.ts';
 
@@ -158,7 +159,7 @@ export async function runDemo(o: { port?: number; speed?: number; auto?: boolean
       const status = sunday && Session.parse(alfred.supervisor.db.getSession(sunday)).status;
       const waitUser = !auto && next >= APPROVE_BY_MS && (status === 'ready' || status === 'approved');
       if (waitUser && !told) { say(next, `waiting for you to approve the Sunday session at ${r.url}`); told = true; }
-      const busy = live.size > 0 || story > 0 || alfred.escalations.pending > 0;
+      const busy = live.size > 0 || story > 0 || alfred.escalations.pending > 0 || alfred.mandates.pending > 0;
       if (stepAllowed({ killed, waitUser, busy, heldOver: o.hold !== undefined && over })) break;
       paused ||= killed || waitUser;
       await sleep(POLL_MS, signal);
@@ -172,10 +173,12 @@ export async function runDemo(o: { port?: number; speed?: number; auto?: boolean
 
   const end = () => { over = true; if (o.hold) clock.end(); finish(); };
   const act = (what: () => Promise<void>) => { story++; void what().finally(() => { story--; }); };
-  const approveStory = (id: string, kind: 'sunday' | 'midweek', at: number) => act(async () => {
+  const approveStory = (id: string, kind: 'sunday', at: number) => act(async () => {
     const tried = clock.now();
     if (kind === 'sunday') sundayBy = tried;
     try {
+      // The stand-in signs Sunday's session and the mandate, nothing else: it never approves mid-week.
+      if (kind === 'sunday') alfred.mandates.sign('demo_standin');
       const s = await approve(alfred.actions, alfred.supervisor.db, id);
       const placed = s.results.filter((x) => x.status === 'submitted');
       const left = cfg.capPerWeek - alfred.supervisor.db.spendSince(new Date(Date.now() - SPEND_WINDOW_MS).toISOString());
@@ -197,7 +200,8 @@ export async function runDemo(o: { port?: number; speed?: number; auto?: boolean
     if (e.type === 'trace.step' && d.title === 'session_ready' && !sunday) sunday = String(d.sessionId);
     const at = Date.parse(String(d.startedAt));
     if (e.type === 'trace.step' && d.title === 'midweek_ready') midweekIds.push(String(d.sessionId));
-    if (e.type === 'trace.step' && d.title === 'midweek_ready' && auto) approveStory(String(d.sessionId), 'midweek', clock.now());
+    const said = mandateLine(e, ist);
+    if (said) say(clock.now(), said);
     if (e.type !== 'run_finished') return;
     if (e.runId) live.delete(e.runId);
     const job = String(d.job);
@@ -246,7 +250,7 @@ export async function runDemo(o: { port?: number; speed?: number; auto?: boolean
     r.traces = { total: traces.length, broken: traces.filter((t) => !verifyTrace(t).ok).length };
     r.timeSaved = timeSaved(traces.flatMap(readTrace));
     r.ms = Date.now() - started;
-    const checked = checkWeek({ ...r, sundayStores, deal: dealWindow, queuedLeft, failedApprovals, kills, finalKilled, sundayBy });
+    const checked = checkWeek({ ...r, sundayStores, deal: dealWindow, queuedLeft, failedApprovals, kills, finalKilled, sundayBy, auto });
     r.problems.push(...checked.problems);
     r.explained = checked.explained;
   };
