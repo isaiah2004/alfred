@@ -4,11 +4,15 @@ import { cpSync, globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { AgentRuntime } from '../src/agent/runtime.ts';
 import { ROOT } from '../src/config.ts';
 import { Db } from '../src/core/db.ts';
 import { ToolError } from '../src/core/errors.ts';
+import { readTrace, verifyTrace } from '../src/core/trace.ts';
+import { parseIcs } from '../src/domain/calendar.ts';
 import { parseNutrition } from '../src/domain/nutrition.ts';
 import { SavedCopy, extractRecipe, isTopic } from '../src/domain/recipe.ts';
+import { parseStores } from '../src/domain/stores.ts';
 import { Gateway } from '../src/proc/gateway.ts';
 import { RecipePort } from '../src/proc/recipeport.ts';
 import { start, writeStores } from './helpers/fakestore.ts';
@@ -129,4 +133,33 @@ test('the gateway reads a recipe only for a leased, running run, and offline it 
   assert.equal(db.getRun('run1')!.cost_usd, 0);
   db.setRunState('run1', 'killed', 'test');
   assert.equal((await post()).error.code, 'POLICY_DENIED');
+});
+
+test('a run reads a recipe through policy and the gateway, and the trace holds the reading with its source and zero cost', async (t) => {
+  const { dir, db, gw, storesPath } = await gateway(t);
+  gw.grant('run1', 'cap');
+  const rt = new AgentRuntime({ type: 'start', runId: 'run1', job: 'weekly', trigger: 'test', gatewayUrl: `http://127.0.0.1:${gw.port}`, capability: 'cap',
+    leaseExpiresAt: Date.now() + 60_000, params: {}, stores: parseStores(JSON.parse(readFileSync(storesPath, 'utf8'))),
+    cfg: { dbPath: join(dir, 'alfred.db'), dataDir: dir, tracesDir: dir, live: false, capPerOrder: 5000, capPerWeek: 12000, costBudgetUsd: 0.5 } });
+  const outcomes: boolean[] = [];
+  await rt.execute(async (run) => {
+    outcomes.push((await run.call('recipe.fetch', { url: SAVED_URL, guests: 6 }, 'read the recipe linked from event dinner')).ok);
+    outcomes.push((await run.call('recipe.fetch', { url: 'javascript:alert(1)', guests: 6 }, 'a link that is not a web page')).ok);
+    return { state: 'completed', reason: 'read' };
+  }, { db, dataDir: dir, caps: { perStore: 5000, combo: 12000, budget: 12000 } });
+  assert.deepEqual(outcomes, [true, false]);
+  const path = join(dir, 'run1.jsonl');
+  const records = readTrace(path).filter((r) => r.data.tool === 'recipe.fetch');
+  assert.deepEqual(records.filter((r) => r.type === 'policy').map((r) => r.data.rule), ['read_ok', 'schema']);
+  const result = records.find((r) => r.type === 'tool_result' && r.data.ok)!.data.result as Record<string, unknown>;
+  assert.deepEqual([result.source, result.tier, result.costUsd, result.fetchedAt, result.contentHash], ['saved_copy', 'offline', 0, '2026-11-30',
+    SavedCopy.parse(JSON.parse(readFileSync(join(DATA, 'recipes', 'bbcgoodfoodrecipeschanamasala.json'), 'utf8'))).contentHash]);
+  assert.equal(verifyTrace(path).ok, true);
+});
+
+test('a calendar event keeps its URL only when it is a web link, and its description is never taken as one', () => {
+  const ics = (props: string[]) => ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:e1', 'DTSTART;VALUE=DATE:20261205', 'SUMMARY:Dinner', ...props, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  assert.equal(parseIcs(ics(['URL:https://example.com/dal'])).events[0]!.url, 'https://example.com/dal');
+  assert.equal(parseIcs(ics(['URL:javascript:alert(1)'])).events[0]!.url, undefined);
+  assert.equal(parseIcs(ics(['DESCRIPTION:recipe at https://example.com/dal'])).events[0]!.url, undefined);
 });

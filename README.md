@@ -176,6 +176,10 @@ CI runs typecheck, tests, the secret scan and the Trap Pack on Ubuntu, Windows a
 
 [alfred/evidence/](alfred/evidence/README.md) holds real execution traces, committed: one default demo week, the recipe trap week, a kill-switch stop and the full Trap Pack, all offline with no key. Its README links the exact trace lines for the first Sunday session and approval, the mid-week deal, the kill, an order follow-up reaching delivered and the refused injection. Every file is a hash-chained trace that `npm test` verifies. `npm run evidence` (a few minutes) wipes and regenerates the folder.
 
+## Partner tools
+
+**Keenable** reads a recipe linked from a calendar event (the ICS `URL` property, never its description), such as the host persona's Saturday dinner for six. The gateway fetches the page (keyless `POST /v1/fetch/public`, or `/v1/fetch` when `KEENABLE_API_KEY` is set) with a deadline, retries, a trace entry and a cost (0 keyless). The page text stays in the gateway: an injection scan, then a rule-based extractor that turns ingredient lines into catalogue ids and quantities scaled to the guests. A line it cannot match becomes a question for you. Offline, and in tests, it uses a committed "saved copy" that holds no page text (`node scripts/saverecipe.ts <url>` records one); `--live` fetches the page. The recipe trap's hostile page takes the same path and is refused. Try `npm run demo -- --persona host --trap recipe`.
+
 ## Limitations
 
 - The dashboard refuses cross-site and rebinding requests but has no user authentication ([known gaps](alfred/SAFETY.md#known-gaps)).

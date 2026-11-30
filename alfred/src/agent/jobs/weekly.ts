@@ -13,6 +13,7 @@ import { emptyCounts, estimateMinutes, UNIT_PRICE_RULES } from '../../domain/tim
 import type { Adjustment, Candidate, Decision, Need, Session, StoreCart, TasteMemory, WeekInputs } from '../../domain/schemas.ts';
 import type { Hiding } from '../../domain/injection.ts';
 import { cartArgs, toCandidates } from '../normalise.ts';
+import { readRecipes } from '../recipes.ts';
 import { offlineRecover, type RecoveryAction, type RecoveryView } from '../planner.ts';
 
 /** What the worker hands a job; `call` goes through ToolRunner (policy, journal, trace). */
@@ -126,11 +127,14 @@ export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<J
 
   const built = buildNeeds(inputs, ingredients, deps.stages);
   built.needs.push(...folded.needs.filter((n) => !built.needs.some((b) => b.id === n.id)));
+  // Recipe pages are read and quarantined by the gateway: only ids and numbers come back.
+  const recipes = await readRecipes(rt, inputs, deps.stages.isPerishable(ingredients));
+  built.needs.push(...recipes.needs);
   for (const a of built.adjustments) rt.step('adjustment', a);
   rt.step('needs_built', { count: built.needs.length, needs: built.needs.map((n) => ({ id: n.id, source: n.source, qty: n.qty, unit: n.unit, reason: n.reason })) });
 
   const needs: Need[] = [];
-  const asked: Decision[] = [];
+  const asked: Decision[] = [...recipes.questions];
   const candidates: Record<string, Candidate[]> = {};
   const skus: Record<string, string> = {};
   let searches = 0;
