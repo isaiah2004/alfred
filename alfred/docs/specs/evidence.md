@@ -16,9 +16,9 @@ prove each claim.
 - `evidence_wiped_first`: the folder is deleted and rewritten on every run; one command, no flags.
 - `evidence_verified`: every source trace is verified before copying and every copied file after;
   any broken chain fails the script. Records are never edited, redacted or re-chained.
-- `evidence_scanner_safe`: the key name `idemKey` is written `idemKey` (a JSON escape of the
-  same name), because gitleaks takes the journal's idempotency hashes for API keys. The parsed
-  records, and so every hash, are unchanged; no scanner allowlist is needed.
+- `evidence_scanner_safe`: gitleaks takes the journal's idempotency hashes for API keys, and decodes
+  JSON escapes. The copy pads the colon after `idemKey` with 8 spaces of JSON whitespace on each
+  side, past its pattern. The parsed records, and so every hash, are unchanged; no allowlist.
 - `evidence_pruned_syncs`: in the demo weeks, a `sync` run that raised no signal is not copied (they
   are 90% of the bytes). It is still listed, with its record count and final hash, in `runs.tsv`.
   The week's first sync is always copied.

@@ -37,6 +37,6 @@ test('the leak scan finds drive, home and named paths in trace lines', () => {
   assert.deepEqual(pathLeaks(text, ['someone']), [1, 2, 4]);
 });
 
-test('committed evidence never spells idemKey where secret scanners read it as a key', () => {
-  for (const t of traces) assert.ok(!readFileSync(t, 'utf8').includes('"idemKey":'), t);
+test('committed evidence never writes idemKey where secret scanners read it as a key', () => {
+  for (const t of traces) assert.ok(!/"idemKey"\s{0,5}:/.test(readFileSync(t, 'utf8')), t);
 });

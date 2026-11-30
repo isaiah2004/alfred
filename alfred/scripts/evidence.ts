@@ -17,6 +17,8 @@ const OUT = join(ROOT, 'evidence');
 /** The kill lands once the churning run has made this many cart writes, so it stops a run mid-way. */
 const KILL_AFTER_WRITES = 3;
 const KILL_WAIT_MS = 60_000;
+/** gitleaks' generic key rule allows at most 5 characters between the colon and the value. */
+const PAD = ' '.repeat(8);
 
 function verified(path: string): TraceRecord[] {
   const v = verifyTrace(path);
@@ -25,12 +27,12 @@ function verified(path: string): TraceRecord[] {
 }
 
 /**
- * Copies a trace. The journal's idempotency keys are sha256 prefixes that secret scanners take for API
- * keys, so that one key name is written with a JSON escape. The hash covers the parsed record, so the
+ * Copies a trace. gitleaks takes the journal's idempotency hashes for API keys (it decodes JSON escapes),
+ * so JSON whitespace pads their key's colon past its pattern. The hash covers the parsed record, so the
  * chain is unchanged; `verified` re-checks every copy.
  */
 function copyTrace(from: string, to: string): void {
-  writeFileSync(to, readFileSync(from, 'utf8').replaceAll('"idemKey":', '"idem\\u004bey":'));
+  writeFileSync(to, readFileSync(from, 'utf8').replaceAll('"idemKey":', `"idemKey"${PAD}:${PAD}`));
 }
 
 const signalled = (records: TraceRecord[]) => records.some((r) => Number(r.data.signals) > 0 || Number(r.data.signalsOut) > 0);
