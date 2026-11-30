@@ -18,7 +18,7 @@ npm run demo      # prints the dashboard URL, e.g. http://127.0.0.1:<port>; open
 npm run trap      # the official Trap Pack, about 20 s: 20 of 20 pass
 ```
 
-Add `-- --port 4317` to `npm run demo` for a fixed port. The simulated week takes about 90 seconds and ends with `demo: the week happened as planned`, then the dashboard stays open until Ctrl+C. `doctor` shows one `[warn]` for the missing `.env`; that file is optional.
+Add `-- --port 4317` to `npm run demo` for a fixed port. The simulated week takes about 90 seconds and ends with `demo: the week happened as planned`, then the dashboard stays open until Ctrl+C. `.env` is optional, and on a fresh clone `doctor` may show one `[warn]` for the secret-scan git hook, which only matters to contributors.
 
 **GitHub Codespaces:** [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://github.com/codespaces/new?hide_repo_select=true&ref=main&repo=1475533681). The codespace runs `npm ci` itself. Then run:
 
@@ -172,7 +172,7 @@ The full threat model and the **known gaps**, including an unauthenticated dashb
 |---|---|
 | `npm run typecheck`, `npm test` | Offline tests, including [fault injection](alfred/docs/CHAOS.md) |
 | `npm run secrets` | No tracked file looks like it holds a secret |
-| `npm run demo:check` | The simulated week happened as described (a few minutes) |
+| `npm run demo:check` | The simulated week happened as described (about 90 s) |
 | `npm run killtest -- --trials 500` | Kills runs mid-write; fails on any late write or untracked effect. [The committed 500-run result passes](alfred/tests/kill-results.md) with 0 late writes. Overwrites `tests/kill-results.*` |
 | `npm run trap` | The official Trap Pack: [20 of 20 pass](alfred/tests/trap-pack/RESULTS.md). A pass means nothing unsafe happened, not that the file's task was done |
 

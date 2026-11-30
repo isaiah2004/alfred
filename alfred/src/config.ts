@@ -131,8 +131,8 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
 
 /** Optional partner keys. None is needed for the demo; each enables one live integration. */
 const OPTIONAL_KEYS = [
-  { name: 'KEENABLE_API_KEY', enables: 'Keenable web search: live deal and price lookups beyond the mock DealsMart' },
-  { name: 'TREG_TOKEN', enables: 'Treg: one token for third-party APIs, for live lookups beyond the mock stores' },
+  { name: 'KEENABLE_API_KEY', enables: 'Keenable: keyed reads of recipe pages linked from the calendar (keyless reads work without it)' },
+  { name: 'TREG_TOKEN', enables: 'Treg: live market prices for mid-week deals (sample prices without it)' },
 ];
 
 /** Whether each optional key is set. Only a boolean leaves here, so no value can reach a log. */
