@@ -12,9 +12,10 @@ import type { Clock } from '../core/clock.ts';
 import type { Db } from '../core/db.ts';
 import { asToolError } from '../core/errors.ts';
 import { SPEND_WINDOW_MS } from '../core/policy.ts';
-import { listTraces, verifyTrace } from '../core/trace.ts';
+import { listTraces, readTrace, verifyTrace } from '../core/trace.ts';
 import { sleep } from '../core/util.ts';
 import { Session } from '../domain/schemas.ts';
+import { timeSaved } from '../domain/timesaved.ts';
 import { loadCatalog } from '../stores/dealsmart/catalog.ts';
 import { DealsMartState } from '../stores/dealsmart/state.ts';
 import { bump, checkWeek, type DemoReport, exitCode, stepAllowed, summaryLines, tallyOrders, type WeekFacts } from './demoweek.ts';
@@ -243,6 +244,7 @@ export async function runDemo(o: { port?: number; speed?: number; auto?: boolean
   const check = () => {
     const traces = listTraces(cfg.tracesDir);
     r.traces = { total: traces.length, broken: traces.filter((t) => !verifyTrace(t).ok).length };
+    r.timeSaved = timeSaved(traces.flatMap(readTrace));
     r.ms = Date.now() - started;
     const checked = checkWeek({ ...r, sundayStores, deal: dealWindow, queuedLeft, failedApprovals, kills, finalKilled, sundayBy });
     r.problems.push(...checked.problems);

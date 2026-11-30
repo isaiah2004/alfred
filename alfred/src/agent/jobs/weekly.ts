@@ -9,6 +9,7 @@ import { comboHash } from '../../domain/cart.ts';
 import * as cartplan from '../../domain/cartplan.ts';
 import { buildNeeds, type Stages } from '../../domain/week.ts';
 import { foldSignals, type SignalStore } from '../../domain/checkin.ts';
+import { emptyCounts, estimateMinutes, UNIT_PRICE_RULES } from '../../domain/timesaved.ts';
 import type { Adjustment, Candidate, Decision, Need, Session, StoreCart, TasteMemory, WeekInputs } from '../../domain/schemas.ts';
 import type { Hiding } from '../../domain/injection.ts';
 import { cartArgs, toCandidates } from '../normalise.ts';
@@ -56,9 +57,6 @@ type Loaded<I> = { inputs: WeekInputs; ingredients: I[]; skipped?: string[]; fla
 
 export interface JobResult { state: RunState; reason: string; sessionId?: string }
 
-/** Rough estimate of hand-shopping time saved: a settled choice saves more than a question asked. */
-const AUTO_DECISION_MINUTES = 3;
-const TASTE_DECISION_MINUTES = 1;
 /** Bounds retries even if a model keeps choosing `retry`. */
 const MAX_RECOVERY_RETRIES = 2;
 /** How a flagged instruction was hidden, in words, for the trace reason. */
@@ -135,12 +133,14 @@ export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<J
   const asked: Decision[] = [];
   const candidates: Record<string, Candidate[]> = {};
   const skus: Record<string, string> = {};
+  let searches = 0;
   for (const need of built.needs) {
     if (rt.signal.aborted) return stopped(rt, 'ABORTED', 'run aborted');
     const store = storeFor(need);
     const ctx = { needId: need.id, needSource: need.source, perishable: need.perishable, budgetLeft: deps.caps.budget };
     const r = await attempt(rt, recover, store, 'search', { query: planner.searchQuery(need) }, `find ${need.item}: ${need.reason}`, ctx);
     if (!r.ok && r.action === 'stop_run') return stopped(rt, r.code, r.message);
+    if (r.ok) searches++;
     const skip = (why: string) => rt.step('need_skipped', { needId: need.id, store, reason: `search failed, skipped: ${why}` });
     if (!r.ok) {
       skip(`${r.code}: ${r.message} (${r.action})`);
@@ -190,7 +190,9 @@ export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<J
     id: newId('ses'), runId: rt.runId, weekStart: deps.weekStart, status: 'ready', needs,
     adjustments: [...built.adjustments, ...plan.adjustments], carts, decisions,
     comboHash: comboHash(carts), results: [], skus,
-    minutesSaved: counts.auto * AUTO_DECISION_MINUTES + counts.taste * TASTE_DECISION_MINUTES,
+    // The estimate from domain/timesaved.ts over this run's own traced steps, so it matches a count of its trace.
+    minutesSaved: estimateMinutes({ ...emptyCounts(), searches, cartWrites: carts.length, decisionsLeft: counts.taste,
+      unitPriceComparisons: decisions.filter((d) => UNIT_PRICE_RULES.has(String(d.rule))).length }),
     choices: { yours: choicesLeft(decisions), total: counts.total, ...(deps.lastWeek !== undefined && { lastWeek: deps.lastWeek }) },
   };
   deps.sink.save(session);

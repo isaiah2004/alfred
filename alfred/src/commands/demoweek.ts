@@ -1,6 +1,7 @@
 // The demo week's end-of-week check (orders from the saved sessions, and which unmet steps a kill explains),
 // when its clock may move, and what it prints and returns at the end.
 import type { Session } from '../domain/schemas.ts';
+import type { TimeSaved } from '../domain/timesaved.ts';
 
 export interface DemoReport {
   url: string;
@@ -18,6 +19,8 @@ export interface DemoReport {
   explained: string[];
   /** The newest Sunday session's choices left to the user, against last week's. */
   choices?: Session['choices'];
+  /** Counted from the week's traces; its minutes are an estimate (domain/timesaved.ts). */
+  timeSaved?: TimeSaved;
 }
 
 /** What the end-of-week check reads. `kills` are the simulated times Alfred was found switched off. */
@@ -96,6 +99,7 @@ export function summaryLines(r: DemoReport): string[] {
     `  signals     queued ${list(r.queued)}; folded into the next Sunday ${r.folded}`,
     ...(r.choices ? [`  choices     you decide ${r.choices.yours} of ${r.choices.total}${r.choices.lastWeek === undefined ? '' : `, last week ${r.choices.lastWeek}`}`] : []),
     `  traces      ${r.traces.total - r.traces.broken} of ${r.traces.total} intact`,
+    ...(r.timeSaved ? [`  time saved  ~${r.timeSaved.minutes} min this week (an estimate), from ${r.timeSaved.steps} steps Alfred took`] : []),
     `  time        ${(r.ms / 1000).toFixed(1)} s`,
     ...r.explained.map((p) => `  kill switch ${p}`),
     ...r.problems.map((p) => `  PROBLEM     ${p}`),
