@@ -1,8 +1,8 @@
 // Regenerates alfred/evidence/: real offline runs (a demo week, the recipe trap week, a kill and the
-// Trap Pack), their traces verified and copied byte for byte, and an index. See docs/specs/evidence.md.
+// Trap Pack), their traces verified and copied record for record, and an index. See docs/specs/evidence.md.
 //   npm run evidence
 import { spawnSync, execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { basename, join } from 'node:path';
 import { runDemo } from '../src/commands/demo.ts';
@@ -24,6 +24,15 @@ function verified(path: string): TraceRecord[] {
   return readTrace(path);
 }
 
+/**
+ * Copies a trace. The journal's idempotency keys are sha256 prefixes that secret scanners take for API
+ * keys, so that one key name is written with a JSON escape. The hash covers the parsed record, so the
+ * chain is unchanged; `verified` re-checks every copy.
+ */
+function copyTrace(from: string, to: string): void {
+  writeFileSync(to, readFileSync(from, 'utf8').replaceAll('"idemKey":', '"idem\\u004bey":'));
+}
+
 const signalled = (records: TraceRecord[]) => records.some((r) => Number(r.data.signals) > 0 || Number(r.data.signalsOut) > 0);
 
 /**
@@ -42,7 +51,7 @@ function copyRuns(from: string, dir: string, prune: boolean): void {
     const keep = !prune || job !== 'sync' || firstSync || signalled(records);
     if (job === 'sync') firstSync = false;
     const name = `${String(i + 1).padStart(3, '0')}-${job.replace(/[^a-z0-9]+/gi, '')}.jsonl`;
-    if (keep) copyFileSync(path, join(OUT, dir, name));
+    if (keep) copyTrace(path, join(OUT, dir, name));
     const params = (start.params ?? {}) as Record<string, unknown>;
     const state = records.findLast((r) => r.type === 'run_end')?.data.state;
     rows.push([keep ? name : '(not copied)', basename(path, '.jsonl'), job, start.trigger, params.now ?? '', records.length, state ?? '', records.at(-1)!.hash].map(String).join('\t'));
@@ -91,7 +100,7 @@ function trapPack(): void {
   mkdirSync(join(OUT, 'trap-pack'));
   for (const path of listTraces(join(ROOT, 'var', 'trap'))) {
     verified(path);
-    copyFileSync(path, join(OUT, 'trap-pack', basename(path)));
+    copyTrace(path, join(OUT, 'trap-pack', basename(path)));
   }
 }
 

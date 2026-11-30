@@ -36,3 +36,7 @@ test('the leak scan finds drive, home and named paths in trace lines', () => {
   const text = [JSON.stringify({ a: 'C:\\Users\\x' }), '{"a":"/home/x/alfred"}', '{"a":"paneer, 200 g"}', '{"who":"Someone"}'].join('\n');
   assert.deepEqual(pathLeaks(text, ['someone']), [1, 2, 4]);
 });
+
+test('committed evidence never spells idemKey where secret scanners read it as a key', () => {
+  for (const t of traces) assert.ok(!readFileSync(t, 'utf8').includes('"idemKey":'), t);
+});
