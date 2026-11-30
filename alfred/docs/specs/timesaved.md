@@ -5,7 +5,7 @@ Show how much hand work Alfred took off the user each week. The figure is counte
 
 ## Interfaces
 - `src/domain/timesaved.ts` (pure):
-  - `countSteps(records) → StepCounts`, `estimateMinutes(counts)`, `stepsTaken(counts)`, `timeSaved(records) → { counts, steps, minutes }`;
+  - `countSteps(records) → StepCounts`, `countPart(records) → StepPart` and `mergeParts(parts)` (per-file memo), `fromCounts(counts)`, `estimateMinutes(counts)`, `stepsTaken(counts)`, `timeSaved(records) → { counts, steps, minutes }`;
   - `STEP_MINUTES` and `UNIT_PRICE_RULES`.
   - `records` are `TraceRecord`s, or anything with `runId`, `ts`, `type` and `data`.
 - `Session.minutesSaved` is `estimateMinutes` over the weekly run's own searches, unit-price comparisons, cart writes and taste decisions. It is the same counting and the same constants, so there is one estimate, at two scopes: one run and the whole week.
@@ -16,7 +16,8 @@ Show how much hand work Alfred took off the user each week. The figure is counte
 - `count_from_trace_only`: each count maps to one trace record type (table in AGENT.md). A failed call, a failed script or a replayed write counts for nothing.
 - `deal_check_is_not_a_search`: in a run that checks deals, each search is that deal check.
 - `deal_check_daily_credit`: deal checks earn minutes once per wishlist item per day. A run's day is its simulated `params.now` when it has one, else its record time.
-- `taste_not_credited`: a decision left to the user is counted, earns 0 minutes and is not one of Alfred's steps.
+- `taste_not_credited`: a decision left to the user is counted, earns 0 minutes and is not one of Alfred's steps. It earns no unit-price credit either.
+- `malformed_counts_nothing`: a record that is not an object, or has no data, is skipped and never throws.
 - `estimate_labelled`: every place that shows the minutes says "estimate", "about" or "≈".
 
 ## Owned files

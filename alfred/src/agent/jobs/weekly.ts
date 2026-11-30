@@ -192,7 +192,7 @@ export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<J
     comboHash: comboHash(carts), results: [], skus,
     // The estimate from domain/timesaved.ts over this run's own traced steps, so it matches a count of its trace.
     minutesSaved: estimateMinutes({ ...emptyCounts(), searches, cartWrites: carts.length, decisionsLeft: counts.taste,
-      unitPriceComparisons: decisions.filter((d) => UNIT_PRICE_RULES.has(String(d.rule))).length }),
+      unitPriceComparisons: decisions.filter((d) => d.kind !== 'taste' && UNIT_PRICE_RULES.has(String(d.rule))).length }),
     choices: { yours: choicesLeft(decisions), total: counts.total, ...(deps.lastWeek !== undefined && { lastWeek: deps.lastWeek }) },
   };
   deps.sink.save(session);
