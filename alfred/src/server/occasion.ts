@@ -13,7 +13,9 @@ export type StartOccasionRun = (params: { mode: 'plan' | 'cart'; plan?: number }
 function read(db: Db) {
   let s; try { s = OccasionState.parse(JSON.parse(db.getControl(OCCASION_KEY) ?? 'null')); } catch { return undefined; }
   const cart = s.status === 'cart_ready' && s.sessionId ? Session.safeParse(db.getSession(s.sessionId)).data : undefined;
-  if (cart && (cart.status === 'failed' || cart.results.some((r) => r.status === 'failed' || r.status === 'needs_reapproval'))) db.setControl(OCCASION_KEY, JSON.stringify(s = { ...s, status: 'planned' }));
+  // Never once any store took an order: choosing again would be a second purchase.
+  const stuck = cart && !cart.results.some((r) => r.status === 'submitted') && (cart.status === 'failed' || cart.results.some((r) => r.status === 'failed' || r.status === 'needs_reapproval'));
+  if (stuck) db.setControl(OCCASION_KEY, JSON.stringify(s = { ...s, status: 'planned' }));
   return s;
 }
 
@@ -30,7 +32,14 @@ export async function handleOccasion(req: IncomingMessage, res: ServerResponse, 
   const send = (status: number, value: unknown) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(value)); return true; };
   const action = req.method === 'POST' ? /^\/api\/occasion\/(plan|dismiss|choose)$/.exec(url.pathname)?.[1] : undefined;
   if (!(req.method === 'GET' && url.pathname === '/api/occasion') && !action) return false;
-  if (!action) { const s = read(o.db); return send(200, { occasion: s && s.status !== 'dismissed' ? { ...s, nudge: nudgeText(s) } : null }); }
+  if (!action) {
+    const s = read(o.db);
+    // What the occasion cart actually ordered, store by store, so the card can say so instead of "waiting for your approval".
+    const cart = s?.status === 'cart_ready' && s.sessionId ? Session.safeParse(o.db.getSession(s.sessionId)).data : undefined;
+    const ordered = (cart?.results ?? []).filter((r) => r.status === 'submitted').map((r) => ({ storeId: r.storeId, total: cart!.carts.find((c) => c.storeId === r.storeId)?.total ?? 0 }));
+    const missed = ordered.length ? cart!.carts.filter((c) => !ordered.some((x) => x.storeId === c.storeId)).map((c) => c.storeId) : [];
+    return send(200, { occasion: s && s.status !== 'dismissed' ? { ...s, nudge: nudgeText(s), ...(ordered.length && { ordered, missed }) } : null });
+  }
   if (['cross-site', 'same-site'].includes(String(req.headers['sec-fetch-site']))) return send(403, { error: 'cross-site request refused' });
   const parsed = action === 'choose' ? ChooseBody.safeParse(await body(req)) : undefined;
   if (parsed && !parsed.success) return send(400, { error: 'invalid body' });

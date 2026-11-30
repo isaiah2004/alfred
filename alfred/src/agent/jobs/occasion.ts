@@ -89,10 +89,11 @@ async function cart(rt: AgentRuntime, env: JobEnv, s: State, index: number, toda
   }
   if (!staged.length) { // back to the plans, to choose again once a busy store cart (an unapproved session) clears
     if (!save(env, { ...s, status: 'planned' })) return DISMISSED;
-    rt.step('occasion_cart_empty', { occasionId: s.id, reason: weekOpen ? "your week's carts are still open; approve your week, then choose again" : planned.carts.length ? 'the store carts are busy with another session; approve it, then choose again' : 'nothing arrives a day early within the budget' });
+    rt.step('occasion_cart_empty', { occasionId: s.id, reason: weekOpen ? "your week's carts are still open; settle your week, then choose again" : planned.carts.length ? 'the store carts are busy with another session; approve it, then choose again' : 'nothing arrives a day early within the budget' });
     return { state: 'completed', reason: 'no occasion cart' };
   }
-  const session: Session = { id: `mid_occ_${s.date}`, runId: rt.runId, weekStart: today, status: 'ready', needs, adjustments: planned.adjustments,
+  // One session per cart run, so a choose-again never overwrites a row that may hold a placed order.
+  const session: Session = { id: `mid_occ_${s.date}_${rt.runId}`, runId: rt.runId, weekStart: today, status: 'ready', needs, adjustments: planned.adjustments,
     carts: staged, decisions: planned.decisions, comboHash: comboHash(staged), results: [], skus, minutesSaved: 0 };
   env.db.saveSession(session);
   // A dismissed occasion still keeps its staged cart as a top-up, so the store cart is never left orphaned.

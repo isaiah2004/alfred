@@ -35,6 +35,14 @@ function render(o) {
   last = key;
   card.hidden = !o;
   if (!o) return;
+  if (o.ordered?.length) {
+    // Ordered: one compact line. Every item was chosen to arrive at least a day before the date.
+    const day = (offset) => new Date(Date.parse(`${o.date}T00:00:00Z`) + offset * 86_400_000).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
+    const store = (id) => ({ dealsmart: 'DealsMart', instamart: 'Instamart' })[id] ?? id;
+    const missed = o.missed?.length ? ` · ${o.missed.map(store).join(' and ')} did not go through` : '';
+    card.innerHTML = `<div style="font:600 15px/1.4 var(--f-body,system-ui)">Ordered for ${esc(day(0))} · ${o.ordered.map((x) => `${inr(x.total)} at ${esc(store(x.storeId))}`).join(' + ')}, arrives by ${esc(day(-1))}${esc(missed)}</div>`;
+    return;
+  }
   const who = `<div style="color:var(--muted,#667085);font-size:13px;margin-bottom:6px">For ${esc(o.name)} · budget ${inr(o.budget)} · outside the mandate, so I'll ask before buying</div>`;
   const body = {
     noticed: `<div class="occasion-actions" style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-primary" data-act="plan">Plan it</button><button class="btn btn-secondary" data-act="dismiss">Not this time</button></div>`,
