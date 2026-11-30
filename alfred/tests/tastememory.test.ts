@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { createSessionActions } from '../src/agent/checkout.ts';
 import { tasteMemory } from '../src/agent/jobs.ts';
+import { choicesLeft, lastWeekChoices } from '../src/agent/jobs/weekly.ts';
 import { summaryLines } from '../src/commands/demoweek.ts';
 import { Db } from '../src/core/db.ts';
 import { rememberPick } from '../src/core/tastedb.ts';
@@ -105,4 +106,15 @@ test('The demo summary says how many choices were left to the user, against last
   assert.ok(summaryLines({ ...report, choices: { yours: 1, total: 16, lastWeek: 13 } }).includes('  choices     you decide 1 of 16, last week 13'));
   assert.ok(summaryLines({ ...report, choices: { yours: 13, total: 16 } }).includes('  choices     you decide 13 of 16'));
   assert.ok(!summaryLines(report).some((l) => l.includes('you decide')));
+});
+
+test('Choices left count only taste decisions with options, and last week only means exactly seven days earlier.', () => {
+  const s = session();
+  const empty = { ...s.decisions[1]!, id: 'd_empty', options: [], chosenId: undefined };
+  const rule = { ...s.decisions[0]!, id: 'd_rule', kind: 'rule' as const };
+  assert.equal(choicesLeft([...s.decisions, empty, rule]), 2);
+  assert.equal(lastWeekChoices({ ...s, weekStart: '2026-11-30' }, '2026-12-07'), 2);
+  assert.equal(lastWeekChoices({ ...s, weekStart: '2026-11-23' }, '2026-12-07'), undefined);
+  assert.equal(lastWeekChoices({ ...s, weekStart: '2026-12-07' }, '2026-12-07'), undefined);
+  assert.equal(lastWeekChoices(undefined, '2026-12-07'), undefined);
 });

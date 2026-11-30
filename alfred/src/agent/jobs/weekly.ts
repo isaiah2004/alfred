@@ -61,6 +61,14 @@ const TASTE_DECISION_MINUTES = 1;
 /** Bounds retries even if a model keeps choosing `retry`. */
 const MAX_RECOVERY_RETRIES = 2;
 
+/** Choices left to the user: taste decisions with something to choose (an option-less one is closed at approval). */
+export const choicesLeft = (decisions: Decision[]): number => decisions.filter((d) => d.kind === 'taste' && d.options.length > 0).length;
+/** The previous Sunday's count, only if that session is for exactly the week before `weekStart`. */
+export function lastWeekChoices(previous: Session | undefined, weekStart: string): number | undefined {
+  const lastWeekStart = new Date(Date.parse(`${weekStart}T00:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10);
+  return previous?.weekStart === lastWeekStart ? choicesLeft(previous.decisions) : undefined;
+}
+
 const storeFor = (need: Need): string => (need.source === 'wishlist' || need.source === 'gift' ? 'dealsmart' : 'instamart');
 
 type Attempt = { ok: true; result: unknown } | { ok: false; action: RecoveryAction; rule: string; code: ToolErrorCode; message: string };
@@ -180,7 +188,7 @@ export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<J
     adjustments: [...built.adjustments, ...plan.adjustments], carts, decisions,
     comboHash: comboHash(carts), results: [], skus,
     minutesSaved: counts.auto * AUTO_DECISION_MINUTES + counts.taste * TASTE_DECISION_MINUTES,
-    choices: { yours: counts.taste, total: counts.total, ...(deps.lastWeek !== undefined && { lastWeek: deps.lastWeek }) },
+    choices: { yours: choicesLeft(decisions), total: counts.total, ...(deps.lastWeek !== undefined && { lastWeek: deps.lastWeek }) },
   };
   deps.sink.save(session);
   for (const s of queued) deps.signals?.mark(s.id, 'weekly');

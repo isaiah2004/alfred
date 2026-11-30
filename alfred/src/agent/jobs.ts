@@ -20,7 +20,7 @@ import { dealWatch } from './jobs/dealwatch.ts';
 import { followUp } from './jobs/followup.ts';
 import { pantryTick } from './jobs/pantrytick.ts';
 import { readRows, runNow, sync, type ScriptDeps } from './jobs/sync.ts';
-import { weeklyJob } from './jobs/weekly.ts';
+import { lastWeekChoices, weeklyJob } from './jobs/weekly.ts';
 import type { AgentRuntime, Job, JobEnv, JobResult } from './runtime.ts';
 
 /** Per order, at most. With the stores' ETAs a delivery takes two or three; more orders share the run's call budget. */
@@ -94,9 +94,8 @@ async function weekly(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
     return { action: choice, costUsd };
   } });
   const weekStart = weekStartAfter(runNow(rt));
-  // Last Sunday's session, so the new one can say how many choices memory took off the user.
-  const before = Session.safeParse(env.db.latestWeekSession()).data;
-  const lastWeek = before && before.weekStart < weekStart ? before.decisions.filter((d) => d.kind === 'taste').length : undefined;
+  // Last Sunday's count, so the new session can say how many choices memory took off the user.
+  const lastWeek = lastWeekChoices(Session.safeParse(env.db.latestWeekSession()).data, weekStart);
   const result = await weeklyJob(rt, { weekStart, loadInputs: (ws) => loadWeekInputs(env.dataDir, ws, WEEK_PARSERS, runNow(rt)),
     stages: WEEK_STAGES, sink: sessions(env), caps: env.caps, memory: tasteMemory(env.db), signals, recover, lastWeek });
   return { ...result, signalsIn, usedModel: model.used };
