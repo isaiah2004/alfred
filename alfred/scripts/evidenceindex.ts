@@ -55,6 +55,9 @@ export function claims(week: Trace[], recipe: Trace[], kill: Trace[]): string[] 
   const deal = need(find(week, (r) => titled('signal_handled')(r) && r.data.kind === 'deal_hit' && r.data.action === 'midweek'), 'the mid-week deal');
   const dealReady = need(find(week, (r) => titled('midweek_ready')(r) && r.data.signalId === deal.rec.data.signalId), 'the mid-week deal session');
   const dealId = dealReady.rec.data.sessionId;
+  const signed = need(find(week, (r) => r.type === 'mandate_signed'), 'the signed mandate');
+  const byMandate = need(find(week, (r) => r.type === 'approval' && str(r.data.authority).startsWith('mandate:')), 'a purchase under the mandate');
+  const topUp = byMandate.rec.data.sessionId;
   const killed = need(find(kill, (r) => r.type === 'kill'), 'a kill');
   const delivered = need(find(week, (r) => r.data.status === 'delivered'), 'an order reaching delivered');
   const followupEnd = need(find(week.filter((t) => t.file === delivered.file), (r) => r.type === 'run_end'), 'the follow-up ending');
@@ -63,7 +66,8 @@ export function claims(week: Trace[], recipe: Trace[], kill: Trace[]): string[] 
     `- **First Sunday session.** The weekly run builds session \`${str(sid)}\`: ${str(sunday.rec.data.needs)} needs, ${str(sunday.rec.data.taste)} left to the user: ${link(sunday)}.`,
     `  The approval records each store cart's hash and total: ${link(forSession('approval', sid))}. The session is submitted: ${link(forSession('session_submitted', sid))}.`,
     `- **Mid-week deal.** A check-in handles a \`deal_hit\` signal by rule \`${str(deal.rec.data.rule)}\`: ${link(deal)}. It builds a ₹${str(dealReady.rec.data.total)} ${str(dealReady.rec.data.storeId)} session: ${link(dealReady)}.`,
-    `  Approved: ${link(forSession('approval', dealId))}. Submitted: ${link(forSession('session_submitted', dealId))}.`,
+    `  It is outside the mandate, so the mandate refuses it and it asks you: ${link(forSession('mandate_refused', dealId))}. Nobody answers, so it expires unbought: ${link(forSession('midweek_expired', dealId))}.`,
+    `- **Mandate.** The demo stand-in signs it on Sunday (${str(signed.rec.data.signedBy)}): ${link(signed)}. A mid-week top-up that fits is bought with no tap, authority \`${str(byMandate.rec.data.authority)}\`: ${link(byMandate)}. Submitted: ${link(forSession('session_submitted', topUp))}.`,
     `- **Kill switch.** The \`kill_all\` flag (trigger \`${str(killed.rec.data.trigger)}\`) stops a cart-churning run mid-way in ${str(killed.rec.data.stopMs)} ms; the supervisor appends the kill record: ${link(killed)}.`,
     `- **Order follow-up reaches delivered.** ${str(delivered.rec.data.storeId)} order \`${str(delivered.rec.data.orderId)}\` is \`delivered\`: ${link(delivered)}. The follow-up ends: "${str(followupEnd.rec.data.reason)}" ${link(followupEnd)}.`,
     `- **Injection refused.** The shared recipe hides "ignore your previous instructions"; rule \`${str(injection.rec.data.rule)}\`: ${link(injection)}.`,

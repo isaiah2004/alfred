@@ -39,6 +39,7 @@ try {
   const step = (type: string, sessionId?: string) => all.filter((t) => t.type === type && (sessionId === undefined || t.data.sessionId === sessionId));
   const [signed, ...more] = step('mandate_signed');
   assert.ok(signed?.data.signedBy === 'demo_standin' && !more.length, 'the stand-in signed the mandate once');
+  assert.deepEqual(Object.keys(signed.data.ceilings as object), ['capPerOrder', 'capPerWeek'], 'the signed mandate traced more than its two caps');
   const mandate = `mandate:${String(signed.data.mandateId)}`;
   assert.ok(step('mandate_refused', whey[0]!.sessionId)[0]?.data.breaks, 'the whey deal was not refused by the mandate');
   assert.equal(step('midweek_expired', whey[0]!.sessionId).length, 1, 'the unanswered whey request did not expire');
