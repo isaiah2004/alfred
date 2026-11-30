@@ -17,8 +17,10 @@ import { goals } from './goals.ts';
 import { household } from './household.ts';
 import { orderUpdates } from './orders.ts';
 import { weekTimeSaved } from './timesaved.ts';
+import { createVoice } from './voice.ts';
 
 const MarkBody = z.object({ key: z.string().min(1).max(400) }).strict();
+const VoiceBody = z.object({ text: z.string().min(1).max(500) }).strict();
 
 /** Starts the bounded local monitoring server. */
 export async function startDashboard(o: { db: Db; bus: Bus; port: number; publicDir: string; costBudgetUsd?: number; caps?: { capPerOrder: number; capPerWeek: number }; dataDir?: string; clock?: Clock & { done?(): boolean }; checkEveryMinutes?: number; actions?: Parameters<typeof handleSession>[3]['actions']; forwardedHost?: (port: number) => string | undefined; tracesDir?: string; mandates?: Mandates; occasionRun?: StartOccasionRun }): Promise<{ port: number; close(): Promise<void> }> {
@@ -35,6 +37,11 @@ export async function startDashboard(o: { db: Db; bus: Bus; port: number; public
   const shown = (wall: string) => at ? new Date(at(Date.parse(wall))).toISOString() : wall;
   const stamp = (e: BusEvent) => ({ ...e, ts: shown(e.ts) });
   let port = o.port;
+  // Voice replays the page's own taps against this server, with the page's token: same routes, same checks.
+  const voice = createVoice({ bus: o.bus, call: async (method, path, body) => {
+    const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { origin: `http://127.0.0.1:${port}`, 'x-alfred-token': guard.token, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: r.status, body: await r.json().catch(() => ({})) };
+  } });
   const server = createServer(async (req, res) => {
     const json = (status: number, value: unknown) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(value)); };
     try {
@@ -74,6 +81,12 @@ export async function startDashboard(o: { db: Db; bus: Bus; port: number; public
         if (!card) return json(404, { error: 'no such card' });
         card.status = mark === 'remind' ? 'reminded' : 'hidden';
         o.db.setControl(FRONT_PAGE_KEY, JSON.stringify(state)); return json(200, { ok: true, status: card.status });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/voice') {
+        if (['cross-site', 'same-site'].includes(String(req.headers['sec-fetch-site']))) return json(403, { error: 'cross-site request refused' });
+        let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > 2048) return json(413, { error: 'body too large' }); }
+        const text = VoiceBody.safeParse((() => { try { return JSON.parse(raw); } catch { return undefined; } })()).data?.text;
+        return text ? json(200, await voice(text)) : json(400, { error: 'say something first' });
       }
       if (req.method === 'POST' && ['/api/kill', '/api/kill/clear'].includes(url.pathname)) {
         let size = 0; for await (const chunk of req) { size += chunk.length; if (size > 65536) { json(413, { error: 'body too large' }); return; } }

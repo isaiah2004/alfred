@@ -126,6 +126,17 @@ npm start                        # judge portal at http://127.0.0.1:4317, Ctrl-C
 - Cost: with OpenRouter's default `google/gemini-2.5-flash-lite`, one full demo week took 6 model calls and cost $0.000082 in our run, priced at OpenRouter's $0.10/$0.40 per million tokens as of 2026-11-28. Traces and the dashboard show cost at that price. A model Alfred has no price for is costed at a deliberately high $3/$15 unless you set `ALFRED_PRICE_IN_PER_MTOK` and `ALFRED_PRICE_OUT_PER_MTOK`.
 - No paid key? A free OpenRouter key works with `ALFRED_PROVIDER=openrouter` and `ALFRED_MODEL=particle-ai/particle-1:free`, which costs $0. In our test it returned a valid choice 5 times out of 5, within Alfred's 256-token output cap. Free models are rate-limited, can be slow at busy times, and come and go on OpenRouter. If this one is unavailable or has been removed, each model call fails, the rules decide on their own, and the run still finishes.
 
+**Voice:** tap Talk to Alfred and say what you'd tap. Every voice command goes through the same approvals and mandate checks. The server replays the tap against the dashboard's own routes with the page's token, so voice can do nothing a tap can't. Speech uses the browser's Web Speech API (listening isn't covered by our headless tests); typing to Alfred works everywhere. These commands work:
+
+- "review my week" (reads the open choices one at a time), "pick option 2", "approve all"
+- "approve the deal" (a pending mid-week deal); "skip the deal" only explains that an unapproved deal expires, because there is no skip button
+- "plan the anniversary", "choose plan 1"
+- "remind me about card 1", "not for me, card 2" (a front-page card by number or by a word of its title)
+- "switch Alfred off", "switch Alfred on"
+- "what did you do this week"
+
+Approving, approving a deal, planning (a paid model call) and switching off answer "Say yes to confirm" first, and "yes" within a minute does it. Any other line cancels the question. The keyless parser understands these fixed phrasings only. Anything else gets this list back.
+
 ## What the demo shows
 
 A week from Sunday 29 November 09:00 IST to the next Sunday, through the real supervisor, gateway, scheduler, mock stores and checkout. A demo stand-in (`demo_standin` in the trace) approves Sunday's session for you, answering each open gift choice with its first option, and signs the 7-day mandate. It never approves a mid-week request: a mid-week top-up that fits the signed mandate is bought under the mandate, with no tap, and anything else waits for you.
