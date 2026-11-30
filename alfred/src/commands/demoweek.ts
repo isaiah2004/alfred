@@ -118,7 +118,8 @@ export function occasionBeat(d: Record<string, unknown>, r: DemoReport, say: (te
     const n = Array.isArray(d.plans) ? d.plans.length : 0;
     r.occasion = { ...r.occasion, source: String(d.source), plans: n };
     say(`occasion  ${n} ${String(d.source)} plan${n === 1 ? '' : 's'} proposed (model ${String(d.model)}, $${Number(d.costUsd).toFixed(4)})`);
-  } else if (d.title === 'occasion_cart_ready') say(`occasion  cart ${String(d.sessionId)} ready: ₹${String(d.total)} at ${String(d.stores)}; waiting for your approval in Top-ups`);
+  } else if (d.title === 'occasion_cart_empty') say(`occasion  no cart yet: ${String(d.reason)}`);
+  else if (d.title === 'occasion_cart_ready') say(`occasion  cart ${String(d.sessionId)} ready: ₹${String(d.total)} at ${String(d.stores)}; waiting for your approval in Top-ups`);
 }
 
 /** 130 only for a week cut short by Ctrl-C. A finished week, even one held open and then stopped, exits with its result. */
