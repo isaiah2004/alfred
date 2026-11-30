@@ -21,6 +21,8 @@ export interface DemoReport {
   choices?: Session['choices'];
   /** Counted from the week's traces; its minutes are an estimate (domain/timesaved.ts). */
   timeSaved?: TimeSaved;
+  /** The occasion nudge's text, and the plans proposed for it. */
+  occasion?: { nudge?: string; source?: string; plans?: number };
 }
 
 /** What the end-of-week check reads. `kills` are the simulated times Alfred was found switched off. */
@@ -104,6 +106,19 @@ export function summaryLines(r: DemoReport): string[] {
     ...r.explained.map((p) => `  kill switch ${p}`),
     ...r.problems.map((p) => `  PROBLEM     ${p}`),
     '', r.problems.length ? 'demo: the story did not happen' : r.explained.length ? 'demo: the week happened as planned, up to where Alfred was switched off' : 'demo: the week happened as planned'];
+}
+
+/** One log line per occasion beat, for the recorder; `plan` presses "Plan it" once the nudge is raised. */
+export function occasionBeat(d: Record<string, unknown>, r: DemoReport, say: (text: string) => void, plan?: () => void): void {
+  if (d.title === 'occasion_noticed') {
+    r.occasion = { nudge: String(d.nudge) };
+    say(`occasion  nudge for ${String(d.partner)}: ${String(d.nudge)}`);
+    plan?.();
+  } else if (d.title === 'plan_proposed') {
+    const n = Array.isArray(d.plans) ? d.plans.length : 0;
+    r.occasion = { ...r.occasion, source: String(d.source), plans: n };
+    say(`occasion  ${n} ${String(d.source)} plan${n === 1 ? '' : 's'} proposed (model ${String(d.model)}, $${Number(d.costUsd).toFixed(4)})`);
+  } else if (d.title === 'occasion_cart_ready') say(`occasion  cart ${String(d.sessionId)} ready: ₹${String(d.total)} at ${String(d.stores)}; waiting for your approval in Top-ups`);
 }
 
 /** 130 only for a week cut short by Ctrl-C. A finished week, even one held open and then stopped, exits with its result. */

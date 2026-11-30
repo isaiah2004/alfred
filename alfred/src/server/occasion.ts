@@ -1,0 +1,44 @@
+// The occasion nudge routes. Thin: the `occasion` job notices, plans and stages; these only read its state and start it.
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { z } from 'zod';
+import type { Db } from '../core/db.ts';
+import { OCCASION_KEY, OccasionState, nudgeText } from '../domain/occasion.ts';
+
+const MAX_BODY_BYTES = 4096;
+const ChooseBody = z.object({ plan: z.number().int().min(0).max(2) }).strict();
+export type StartOccasionRun = (params: { mode: 'plan' | 'cart'; plan?: number }) => Promise<unknown>;
+
+const read = (db: Db) => { try { return OccasionState.parse(JSON.parse(db.getControl(OCCASION_KEY) ?? 'null')); } catch { return undefined; } };
+
+async function body(req: IncomingMessage): Promise<unknown> {
+  let size = 0;
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) { size += chunk.length; if (size <= MAX_BODY_BYTES) chunks.push(chunk); }
+  if (size > MAX_BODY_BYTES) return undefined;
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { return undefined; }
+}
+
+/** GET /api/occasion, POST /api/occasion/{plan,dismiss,choose}; false for any other request. */
+export async function handleOccasion(req: IncomingMessage, res: ServerResponse, url: URL, o: { db: Db; start?: StartOccasionRun }): Promise<boolean> {
+  const send = (status: number, value: unknown) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(value)); return true; };
+  const action = req.method === 'POST' ? /^\/api\/occasion\/(plan|dismiss|choose)$/.exec(url.pathname)?.[1] : undefined;
+  if (!(req.method === 'GET' && url.pathname === '/api/occasion') && !action) return false;
+  const s = read(o.db);
+  if (!action) return send(200, { occasion: s && s.status !== 'dismissed' ? { ...s, nudge: nudgeText(s) } : null });
+  if (['cross-site', 'same-site'].includes(String(req.headers['sec-fetch-site']))) return send(403, { error: 'cross-site request refused' });
+  const parsed = action === 'choose' ? ChooseBody.safeParse(await body(req)) : undefined;
+  if (parsed && !parsed.success) return send(400, { error: 'invalid body' });
+  if (!s) return send(404, { error: 'no occasion is coming up' });
+  const allowed = action === 'choose' ? s.status === 'planned' && parsed!.data!.plan < (s.plans?.length ?? 0) : s.status === 'noticed' || s.status === 'planned';
+  if (!allowed) return send(409, { error: `the occasion is ${s.status}` });
+  if (action === 'dismiss') { o.db.setControl(OCCASION_KEY, JSON.stringify({ ...s, status: 'dismissed' })); return send(200, { ok: true }); }
+  if (!o.start) return send(503, { error: 'planning is not wired yet' });
+  o.db.setControl(OCCASION_KEY, JSON.stringify({ ...s, status: action === 'plan' ? 'planning' : 'chosen' }));
+  try {
+    await o.start(action === 'plan' ? { mode: 'plan' } : { mode: 'cart', plan: parsed!.data!.plan });
+  } catch {
+    o.db.setControl(OCCASION_KEY, JSON.stringify(s));
+    return send(409, { error: 'Alfred is switched off, so nothing can start' });
+  }
+  return send(202, { ok: true });
+}
