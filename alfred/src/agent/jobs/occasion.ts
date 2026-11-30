@@ -20,7 +20,14 @@ const DealRow = z.object({ productId: z.string(), price: z.number(), deliveryDay
 
 const peopleRows = (dataDir: string): unknown[] => z.array(z.unknown()).parse(JSON.parse(readFileSync(join(dataDir, 'week', 'people.json'), 'utf8')));
 const readState = (env: JobEnv): State | undefined => { try { return OccasionState.parse(JSON.parse(env.db.getControl(OCCASION_KEY) ?? 'null')); } catch { return undefined; } };
-const save = (env: JobEnv, s: State) => env.db.setControl(OCCASION_KEY, JSON.stringify(s));
+/** Writes `s` unless the stored occasion was dismissed or replaced while this run worked (`fresh` for a new nudge); false if not written. */
+const save = (env: JobEnv, s: State, fresh = false) => {
+  const now = readState(env);
+  if (!fresh && (!now || now.status === 'dismissed' || now.id !== s.id)) return false;
+  env.db.setControl(OCCASION_KEY, JSON.stringify(s));
+  return true;
+};
+const DISMISSED: JobResult = { state: 'completed', reason: 'dismissed' };
 
 function notice(rt: AgentRuntime, env: JobEnv, today: string): JobResult {
   const cal = loadCalendar(env.dataDir, parseIcs, runNow(rt));
@@ -29,7 +36,7 @@ function notice(rt: AgentRuntime, env: JobEnv, today: string): JobResult {
   const next = nextOccasion(cal.events.filter((e) => !flagged.has(e.id)), people, today);
   if (!next || readState(env)?.id === next.event.id) return { state: 'completed', reason: 'no new occasion within 14 days', outcome: 'nothing_new' };
   const s: State = { id: next.event.id, kind: next.kind, date: next.event.start, name: next.person.name, budget: next.person.giftBudget, status: 'noticed' };
-  save(env, s);
+  save(env, s, true);
   rt.step('occasion_noticed', { occasionId: s.id, kind: s.kind, date: s.date, daysUntil: daysUntil(s.date, today), partner: s.name, budget: s.budget, nudge: nudgeText(s) });
   return { state: 'completed', reason: `noticed ${s.kind} on ${s.date}` };
 }
@@ -43,16 +50,16 @@ async function plan(rt: AgentRuntime, env: JobEnv, s: State, today: string): Pro
   const modelPlans = reply?.source === 'model' ? reply.plans?.flatMap((p) => Plan.safeParse(p).data ?? []) : undefined;
   const source = modelPlans && modelPlans.length >= 2 ? 'model' : 'keyless';
   const plans = source === 'model' ? modelPlans! : [keylessPlan(person, s.budget)];
-  save(env, { ...s, status: 'planned', source, plans });
+  const kept = save(env, { ...s, status: 'planned', source, plans });
   rt.step('plan_proposed', { occasionId: s.id, source, model: reply?.model ?? 'none', costUsd: reply?.costUsd ?? 0, ...(source === 'keyless' && { why: reply?.why ?? (r.ok ? 'unreadable_reply' : 'gateway_refused') }),
     plans: plans.map((p) => ({ theme: p.theme, items: p.items.map((i) => `${i.category}:${i.term}`), split: p.split })) });
-  return { state: 'completed', reason: `${plans.length} ${source} plan${plans.length === 1 ? '' : 's'}`, usedModel: source === 'model' };
+  return kept ? { state: 'completed', reason: `${plans.length} ${source} plan${plans.length === 1 ? '' : 's'}`, usedModel: source === 'model' } : { ...DISMISSED, usedModel: source === 'model' };
 }
 
 async function cart(rt: AgentRuntime, env: JobEnv, s: State, index: number, today: string): Promise<JobResult> {
   const chosen = s.plans?.[index];
   if (!chosen) throw new ToolError('INVALID_ARGS', 'params.plan names no proposed plan');
-  save(env, { ...s, status: 'chosen', chosen: index });
+  if (!save(env, { ...s, status: 'chosen', chosen: index })) return DISMISSED;
   rt.step('plan_chosen', { occasionId: s.id, plan: index, theme: chosen.theme });
   const [needs, candidates, skus]: [Need[], Record<string, Candidate[]>, Record<string, string>] = [[], {}, {}];
   for (const [n, item] of chosen.items.entries()) {
@@ -81,14 +88,15 @@ async function cart(rt: AgentRuntime, env: JobEnv, s: State, index: number, toda
     if ((await rt.call(`${c.storeId}.update_cart`, cartArgs(c, skus), `stage the ${s.kind} cart`)).ok) staged.push(c);
   }
   if (!staged.length) { // back to the plans, to choose again once a busy store cart (an unapproved session) clears
-    save(env, { ...s, status: 'planned' });
+    if (!save(env, { ...s, status: 'planned' })) return DISMISSED;
     rt.step('occasion_cart_empty', { occasionId: s.id, reason: weekOpen ? "your week's carts are still open; approve your week, then choose again" : planned.carts.length ? 'the store carts are busy with another session; approve it, then choose again' : 'nothing arrives a day early within the budget' });
     return { state: 'completed', reason: 'no occasion cart' };
   }
   const session: Session = { id: `mid_occ_${s.date}`, runId: rt.runId, weekStart: today, status: 'ready', needs, adjustments: planned.adjustments,
     carts: staged, decisions: planned.decisions, comboHash: comboHash(staged), results: [], skus, minutesSaved: 0 };
   env.db.saveSession(session);
-  save(env, { ...s, status: 'cart_ready', chosen: index, sessionId: session.id });
+  // A dismissed occasion still keeps its staged cart as a top-up, so the store cart is never left orphaned.
+  if (!save(env, { ...s, status: 'cart_ready', chosen: index, sessionId: session.id })) return DISMISSED;
   rt.step('occasion_cart_ready', { occasionId: s.id, sessionId: session.id, total: staged.reduce((a, c) => a + c.total, 0), stores: staged.map((c) => c.storeId), mandate: 'outside' });
   return { state: 'completed', reason: `occasion cart ${session.id} waits for approval` };
 }
