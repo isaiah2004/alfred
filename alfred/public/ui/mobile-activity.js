@@ -1,6 +1,8 @@
 // What Alfred did: the trace as a checklist in plain words, newest last. Rules is everything code settled this week.
 import { api, el } from './api.js';
 import { activitySteps, openPicks } from './activity-words.js';
+import { usd } from './format.js';
+import { liveRun } from './liverun.js';
 import { div, icon, span } from './kit.js';
 import { decided } from './mobile-kit.js';
 
@@ -64,15 +66,31 @@ function checklist(ctx, title, rows) {
   return card;
 }
 
+const fact = (label, ...value) => div('live-line', span('sub', label), span('', ...value));
+
+/** The run being watched: its current step, tool calls, decisions and cost so far, redrawn with every event. */
+function monitor(ctx) {
+  const run = liveRun([...ctx.events.values()], ctx.data.runs ?? [], [...(ctx.pinned?.values() ?? [])]);
+  if (!run) return null;
+  return div('card live',
+    div('', span('eyebrow', run.running ? 'Running now' : 'Latest run'), span(`chip ${run.running ? 'pick' : 'ok'}`, run.running ? 'live' : 'finished')),
+    fact('Step', run.step),
+    fact('Tool calls', `${run.toolCalls}`, run.lastCall && ` · last: ${run.lastCall}`),
+    fact('Decisions', `${run.rule} settled by rule, ${run.forYou} for you`),
+    fact('Cost so far', el('b', { className: 'num' }, usd(run.costUsd)), ` this run${run.paidUsd > 0 ? ` (Treg and Keenable ${usd(run.paidUsd)})` : ''} · ${usd(run.totalUsd)} across recent runs`),
+    run.paid && fact('Paid data', run.paid.text));
+}
+
 export function activityView(ctx) {
   loadRuns();
   const working = ctx.data.running.length > 0;
-  const rows = activitySteps([...ctx.events.values()], { runs, asks: openPicks(ctx.data.week), running: ctx.data.running });
+  const rows = activitySteps([...ctx.events.values()], { runs, asks: openPicks(ctx.data.week), running: ctx.data.running, pinned: [...(ctx.pinned?.values() ?? [])] });
   const title = working ? 'Alfred is working' : `What I did · ${rows.length} ${rows.length === 1 ? 'step' : 'steps'}`;
   const line = ctx.killed ? 'I’m off right now, so I’m not doing anything until you turn me back on.' : 'Everything I did for you, in plain words. The newest is at the bottom.';
   return [el('header', { className: 'page' }, span('sub', 'Your week so far'), el('h1', {}, 'What Alfred did'), el('p', { className: 'lede' }, line)),
+    monitor(ctx),
     rows.length ? checklist(ctx, title, rows) : div('card empty', 'Nothing yet. I’ll list each thing I do here.'),
-    el('p', { className: 'nerds' }, el('a', { href: '/classic' }, 'Details for nerds'))];
+    el('p', { className: 'nerds' }, el('a', { href: '/classic' }, 'Details for nerds'))].filter(Boolean);
 }
 
 export function rulesView(ctx) {
