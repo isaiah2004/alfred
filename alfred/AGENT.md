@@ -12,7 +12,7 @@ The scheduler (`src/proc/scheduler.ts`) starts due jobs once a minute: one live 
 | `pantry.tick` | script | daily 06:00 | 10 s / 0 / 0 | Signals items that run out before Sunday |
 | `checkin` | agent | 08:00, 20:00, escalations | 120 s / 30 / 4000 | Settles unhandled signals |
 | `weekly` | weekly | Sunday 09:00 | 300 s / 120 / 8000 | Builds the Sunday session |
-| `followup` | event | after a placed order | not applied | Polls order status |
+| `followup` | event | after a placed order | not applied | Polls order status; a delivered order restocks the pantry once |
 
 - Budgets apply to scheduled and escalated runs. `alfred run <job>` and `followup` get none, so a run started by hand cannot call the model.
 - Every run is also limited to 120 tool calls, 3 identical writes and 9 identical reads.
@@ -63,7 +63,7 @@ With no unhandled signal it records `nothing_new` and stops. Otherwise rules lis
 
 ## Weekly planner
 
-`src/agent/jobs/weekly.ts`: load inputs and queued signals, build needs, search the stores, decide, trim to the caps, write carts, save the session, end `awaiting_approval`. A queued calendar change drops removed events; a queued deal adds its need.
+`src/agent/jobs/weekly.ts`: load inputs and queued signals, build needs, search the stores, decide, trim to the caps, write carts, save the session, end `awaiting_approval`. A queued calendar change drops removed events; a queued deal adds its need. Delivered orders restock the pantry (`delivery_restocks`). A queued training spike adds a fresh protein food (`workload_spike_protein`), and an item a mid-week order delivered is skipped (`bought_midweek`).
 
 | Stage | Adjustment rules |
 |---|---|
