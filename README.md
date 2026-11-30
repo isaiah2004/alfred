@@ -4,6 +4,30 @@
 
 **Track:** Life Admin · **Hackathon:** Agentware 2026 · **License:** MIT
 
+## Judge in 5 minutes
+
+No API key and no `.env` file are needed. All stores are mocks, so no real money moves.
+
+**Local** (Node 24 or newer; `node -v` to check):
+
+```sh
+cd alfred
+npm ci
+npm run demo      # prints the dashboard URL, e.g. http://127.0.0.1:<port>; open it
+```
+
+Add `-- --port 4317` to `npm run demo` for a fixed port. The simulated week takes about two minutes, then the dashboard stays open until Ctrl+C. `npm run doctor` checks the setup and lists which optional keys are set, never their values.
+
+**GitHub Codespaces:** [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://github.com/codespaces/new?hide_repo_select=true&ref=main&repo=1475533681). The codespace runs `npm ci` itself. Then run:
+
+```sh
+cd alfred && npm run demo -- --port 4317
+```
+
+The forwarded port 4317 opens in your browser at the `https://…-4317.app.github.dev` URL the demo prints. That port is private to you.
+
+**Hosted:** _link coming soon._
+
 Alfred does the legwork and finds the options. Rules (spend caps, diet and allergens on the grocery list, unit price, wishlist targets, away dates) it settles itself. Taste (which brand, which gift) is yours. Every session shows how many choices were decided for you. A model is optional. All stores here are mocks, so no real money moves.
 
 ## Quick start

@@ -1,0 +1,18 @@
+{
+  // Alfred in GitHub Codespaces. The repo asks for Node 24 or newer (package.json engines, CI runs 24),
+  // and the devcontainers images publish only even Node lines, so this is the Node 24 LTS image.
+  "name": "Alfred",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24-bookworm",
+  "postCreateCommand": "cd alfred && npm ci",
+  // The dashboard listens on 127.0.0.1 only; Codespaces forwards it privately to the codespace owner.
+  // Run `npm run demo -- --port 4317` or `npm start` (ALFRED_PORT defaults to 4317).
+  "forwardPorts": [4317],
+  "portsAttributes": {
+    "4317": { "label": "Alfred dashboard", "onAutoForward": "openBrowser" }
+  },
+  // The gateway and mock stores use other loopback ports; they need no forwarding.
+  "otherPortsAttributes": { "onAutoForward": "silent" },
+  "customizations": {
+    "codespaces": { "openFiles": ["README.md"] }
+  }
+}
