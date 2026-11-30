@@ -24,8 +24,13 @@ function waiting(s, now) {
   return `I’ve lined up ${plural(now.filled.flatMap((c) => c.lines).length, 'item')} for your week. Check my picks, then approve. Nothing is ordered until you do.`;
 }
 
+/** "≈ 111 min saved this week · from 1,062 steps Alfred took": the whole week, counted from the trace; the minutes are an estimate. */
+const weekSaved = (t) => (Number.isFinite(t?.minutes) && t.steps > 0
+  ? el('p', {}, `≈\u00a0${Math.round(t.minutes)}\u00a0min saved this week · from ${t.steps.toLocaleString('en-IN')} steps Alfred took`) : null);
+
 function weekHero(ctx) {
   const s = ctx.data.week;
+  const week = weekSaved(ctx.data.timeSaved);
   if (ctx.killed) {
     return hero(div('hero-top', div('', div('eyebrow', 'Alfred is off'), el('h2', {}, 'Alfred is resting')), ring(0, icon('power'))),
       el('p', {}, 'He won’t check prices or order anything until you turn him back on.'),
@@ -33,16 +38,18 @@ function weekHero(ctx) {
   }
   if (!s) {
     return hero(div('eyebrow', 'Alfred noticed · Sunday session'), el('h2', {}, 'Your week is on its way'),
-      el('p', {}, 'I’m putting your Sunday session together. It shows up here when it’s ready.'));
+      el('p', {}, 'I’m putting your Sunday session together. It shows up here when it’s ready.'), week);
   }
   const now = standing(s);
-  const saved = `${Math.round(s.minutesSaved)} min`;
+  // The tile and the copy are this session's estimate; the line under the tiles is the whole week's.
+  const mins = Math.round(s.minutesSaved);
+  const saved = `≈\u00a0${mins}\u00a0min`;
   if (now.finished) {
     const orders = s.results.filter((r) => r.status === 'submitted' || r.status === 'handed_off').length;
     return hero(
       div('hero-top', div('', div('eyebrow', 'Alfred finished · Sunday session'), el('h2', {}, now.title)), ring(1, icon('check'))),
-      el('p', {}, `${plural(orders, 'order')} for ${money(sum(s.carts))}. That’s about ${saved} of shopping you didn’t have to do.`),
-      stats([['bag', 'Orders', String(orders)], ['wallet', 'Spent', money(sum(s.carts))], ['clock', 'Saved', saved]]),
+      el('p', {}, `${plural(orders, 'order')} for ${money(sum(s.carts))}. That’s about ${mins}\u00a0min of shopping you didn’t have to do.`),
+      stats([['bag', 'Orders', String(orders)], ['wallet', 'Spent', money(sum(s.carts))], ['clock', 'Saved', saved]]), week,
       div('actions', raised('did', 'white', go('activity'), icon('list'), 'See what Alfred did')));
   }
   const total = s.decisions.length || 1;
@@ -50,7 +57,7 @@ function weekHero(ctx) {
   return hero(
     div('hero-top', div('', div('eyebrow', 'Alfred noticed · Sunday session'), el('h2', {}, now.title)), ring(ready, `${Math.round(ready * 100)}%`, 'READY')),
     el('p', {}, waiting(s, now)),
-    stats([['wallet', 'Total', money(sum(now.filled))], ['store', now.filled.length === 1 ? 'Store' : 'Stores', String(now.filled.length)], ['clock', 'Time saved', saved]]),
+    stats([['wallet', 'Total', money(sum(now.filled))], ['store', now.filled.length === 1 ? 'Store' : 'Stores', String(now.filled.length)], ['clock', 'Time saved', saved]]), week,
     div('actions', raised('review', 'green', go('session'), icon('list'), 'Review your week')));
 }
 

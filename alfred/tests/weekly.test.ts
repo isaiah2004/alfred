@@ -11,6 +11,7 @@ import { cartHash, comboHash, storeCart } from '../src/domain/cart.ts';
 import { Session, type Need, type WeekInputs } from '../src/domain/schemas.ts';
 import { cartArgs, toCandidates } from '../src/agent/normalise.ts';
 import { weeklyJob, type CartPlanner, type WeeklyDeps, type WeeklyRt } from '../src/agent/jobs/weekly.ts';
+import { STEP_MINUTES } from '../src/domain/timesaved.ts';
 import type { ToolOutcome } from '../src/core/runner.ts';
 import type { ToolErrorCode } from '../src/core/errors.ts';
 
@@ -223,7 +224,8 @@ test('a full weekly run saves a ready session with a hashed cart per store and n
   assert.deepEqual(s.carts.map((c) => [c.storeId, c.total, c.hash]),
     [['dealsmart', 2999, cartHash('dealsmart', s.carts[0]!.lines, 2999)], ['instamart', 120, cartHash('instamart', s.carts[1]!.lines, 120)]]);
   assert.equal(s.comboHash, comboHash(s.carts));
-  assert.equal(s.minutesSaved, 2 * 3 + 1);
+  // Three searches and two cart writes; the fake planner's `cheapest` rule is not a unit-price comparison.
+  assert.equal(s.minutesSaved, 3 * STEP_MINUTES.search + 2 * STEP_MINUTES.cartWrite);
   assert.deepEqual(f.calls.map((c) => c.name), ['instamart.search', 'instamart.search', 'dealsmart.search', 'dealsmart.update_cart', 'instamart.update_cart']);
 });
 

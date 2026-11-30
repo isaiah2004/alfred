@@ -91,6 +91,22 @@ Each searched need gets one decision (`src/domain/decide.ts`), with its rule and
 
 On the sample data, a run on 28 November 2026 produced 16 needs: 13 for the user, 3 settled by rule. In the demo week, the next Sunday remembers the first Sunday's picks and leaves 1 of 16 to the user; each session carries the count as `choices` ("you decide 1 of 16, last week 13").
 
+## Time saved (an estimate)
+
+`src/domain/timesaved.ts` counts Alfred's steps from trace records only, then multiplies each count by the minutes a person would spend doing that step by hand. The result is always labelled an estimate. A session's `minutesSaved` is this estimate for its weekly run. The week figure is the same estimate over every trace of the week.
+
+| Step | Counted from the trace | Minutes | Rationale |
+|---|---|---|---|
+| Search | a successful `<store>.search` result, outside deal-check runs | 1 | Open the store app, type the item, scan the results |
+| Unit-price comparison | a rule `decision` step with `clear_unit_price_winner` | 2 | Work out the price per kg or litre across 2 or 3 pack sizes. A `taste_brand_choice` is left to you, so it earns only the 0 below |
+| Deal check | a `deal_checked` step | 2, once per item per day | Look up the price against your target, MRP and recent prices. By hand you would check at most daily, so a check every 30 minutes earns no extra minutes |
+| Pantry check | a `script` step for `pantry.tick` without an error | 2 | Look through the cupboard and fridge for what runs out before Sunday |
+| Cart write | a successful `<store>.update_cart` result that was not replayed | 2 | Add a store's lines to its cart one by one, with quantities |
+| Follow-up poll | an `order_status` step | 1 | Open the store's orders page and check where the order is |
+| Decision left to you | a `decision` step of kind `taste` | 0 | You still make this choice, so it is counted but earns no minutes |
+
+On the default demo week (30 November 2026): 32 searches, no rule-settled unit-price comparisons, 1011 deal checks (24 item-days), 7 pantry checks, 5 cart writes and 7 polls. That is about 111 minutes from 1062 steps, with 15 taste decisions left to the user across the week's two Sunday runs. The poll count can vary by one between runs. A record that is not an object, or has no data, counts for nothing.
+
 ## Failures
 
 The runner gives each call 8 s, retries reads and idempotent writes twice with backoff, and opens a circuit breaker after 4 failures. Then the weekly job applies `offlineRecover`:

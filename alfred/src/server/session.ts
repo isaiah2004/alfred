@@ -5,6 +5,7 @@ import type { SessionActions } from '../agent/checkout.ts';
 import type { Db } from '../core/db.ts';
 import { ToolError } from '../core/errors.ts';
 import { Session } from '../domain/schemas.ts';
+import type { TimeSaved } from '../domain/timesaved.ts';
 
 const MAX_BODY_BYTES = 16 * 1024;
 const PickBody = z.object({ decisionId: z.string().min(1), optionId: z.string().min(1) });
@@ -80,7 +81,7 @@ export async function handleSession(
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,
-  deps: { db: Db; actions?: SessionActions },
+  deps: { db: Db; actions?: SessionActions; timeSaved?: () => TimeSaved },
 ): Promise<boolean> {
   const latest = req.method === 'GET' && url.pathname === '/api/session';
   const route = req.method === 'POST' ? /^\/api\/session\/([^/]+)\/(pick|approve)$/.exec(url.pathname) : null;
@@ -98,6 +99,8 @@ export async function handleSession(
         session: stored ? Session.parse(stored) : null, midweek: parsed(deps.db.pendingMidweekSessions()),
         // The redesigned pages show the Sunday session and the mid-week top-ups side by side.
         week: week ? Session.safeParse(week).data ?? null : null, recentMidweek: parsed(deps.db.recentMidweekSessions(5)),
+        // Read-only: the week's steps counted from its traces, and the estimated minutes they saved.
+        ...(deps.timeSaved && { timeSaved: deps.timeSaved() }),
       };
     }
   } catch (e) {
