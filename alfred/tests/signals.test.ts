@@ -141,9 +141,9 @@ test('over the demo week sync signals the Monday deal, the Tuesday spike and the
     assert.deepEqual(calls, ['dealsmart.search', 'dealsmart.search', 'dealsmart.search']);
     added.push(steps.map((s) => s.signals));
   }
-  // Per run: fitness.sync, calendar.sync, deals.watch.
+  // Per run: fitness.sync, calendar.sync, deals.watch, frontpage.build.
   // Sunday already has two wishlist items at target with no end date; only the Monday deal is urgent.
-  assert.deepEqual(added, [[0, 0, 2], [0, 0, 1], [1, 0, 0], [0, 0, 0], [0, 1, 0], [0, 0, 0]]);
+  assert.deepEqual(added, [[0, 0, 2, 0], [0, 0, 1, 0], [1, 0, 0, 0], [0, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 0]]);
   const found = sink.unhandledSignals().map((row) => Signal.parse(row));
   assert.deepEqual(found.filter((s) => s.urgent || s.kind !== 'deal_hit').map((s) => [s.source, s.urgent, s.data]), [
     ['deals.watch', true, { productId: 'D2015', storeId: 'dealsmart', price: 2299, endsAt: '2026-12-02T23:59:00+05:30', wishId: 'whey', query: 'whey protein' }],
@@ -169,7 +169,7 @@ test('a failing script is recorded on its step and the others still run', async 
   const { rt, steps } = fakeRt(MONDAY);
   assert.deepEqual(await sync(rt, { sink, dataDir }), { state: 'failed_safe', reason: '1 new signals; failed: fitness.sync, calendar.sync' });
   assert.deepEqual(steps.map((s) => [s.name, s.signals, (s.error as { code: string } | undefined)?.code]), [
-    ['fitness.sync', 0, 'INVALID_ARGS'], ['calendar.sync', 0, 'INVALID_ARGS'], ['deals.watch', 1, undefined],
+    ['fitness.sync', 0, 'INVALID_ARGS'], ['calendar.sync', 0, 'INVALID_ARGS'], ['deals.watch', 1, undefined], ['frontpage.build', 0, undefined],
   ]);
   assert.equal(sink.getControl('calendar_snapshot'), undefined);
 });

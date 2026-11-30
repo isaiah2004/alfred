@@ -8,6 +8,7 @@ import { handleSession } from './session.ts';
 import { handleMandate } from './mandate.ts';
 import type { Mandates } from '../agent/mandaterun.ts';
 import { handleOccasion, type StartOccasionRun } from './occasion.ts';
+import { handleFrontPage } from './interests.ts';
 import { timelineRuns } from './timeline.ts';
 import { createGuard } from './guard.ts';
 import { upcoming } from './upcoming.ts';
@@ -73,6 +74,7 @@ export async function startDashboard(o: { db: Db; bus: Bus; port: number; public
         res.end(content); return;
       }
       if (await handleOccasion(req, res, url, { db: o.db, start: o.occasionRun })) return;
+      if (await handleFrontPage(req, res, url, o.db)) return;
       if (await handleSession(req, res, url, { ...o, timeSaved })) return;
       if (o.mandates && await handleMandate(req, res, url, o.mandates)) return;
       json(404, { error: 'not found' });

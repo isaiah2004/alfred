@@ -1,4 +1,4 @@
-// The frequent script job: reads the fitness feed, the calendar and the wishlist deals, and writes
+// The frequent script job: reads the fitness feed, the calendar, the wishlist deals and the front page results, and writes
 // signals. No model, and no store write. Each script is its own trace step and fails on its own.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,6 +11,7 @@ import { FitnessDay, WishItem } from '../../domain/schemas.ts';
 import { calendarChanges, dealHit, istDate, workloadSpikes, type Finding } from '../../domain/signals.ts';
 import { loadCalendar } from '../inputs.ts';
 import { dealWatch, type Rt } from './dealwatch.ts';
+import { frontPageBuild } from './interests.ts';
 
 const Snapshot = z.object({
   rev: z.number().int(),
@@ -137,5 +138,7 @@ export async function sync(rt: ScriptRt, deps: ScriptDeps): Promise<{ state: Run
     ['fitness.sync', () => fitnessSync(deps, now)],
     ['calendar.sync', () => calendarSync(rt, deps, now)],
     ['deals.watch', () => dealsWatch(rt, deps, now)],
+    // The front page notifies only: it adds no signal, so its step counts none.
+    ['frontpage.build', async () => { await frontPageBuild(rt, deps, now); return 0; }],
   ]);
 }

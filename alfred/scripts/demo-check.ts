@@ -52,6 +52,11 @@ try {
   // Occasions: the anniversary nudge, then (keyless) the gift-shortlist plan.
   assert.equal(r.occasion?.nudge, 'Your anniversary is Sat 12 Dec. Want me to plan something?');
   assert.deepEqual([r.occasion?.source, r.occasion?.plans], ['keyless', 1]);
+  // The front page: built by rules on the first Sunday, before the Monday approval gate, with a calendar clash dropped.
+  const front = (title: string) => all.filter((t) => t.type === 'step' && t.data.title === title);
+  const built = front('front_page_built');
+  assert.ok(Number(built[0]?.data.shown) >= 1 && String(built[0]?.data.at) < '2026-11-29T18:30:00.000Z', 'no front page card was shown on the first Sunday');
+  assert.ok(front('card_dropped').some((t) => t.data.reason === 'clash'), 'no front page card was dropped for a calendar clash');
   assert.equal(r.traces.broken, 0);
   assert.ok(r.traces.total > 300);
   // The loop closes: both grocery orders restocked the pantry once, and the next Sunday shows the queued spike and the mid-week oats.

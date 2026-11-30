@@ -123,6 +123,9 @@ export function occasionBeat(d: Record<string, unknown>, r: DemoReport, say: (te
     say(`occasion  ${n} ${String(d.source)} plan${n === 1 ? '' : 's'} proposed (model ${String(d.model)}, $${Number(d.costUsd).toFixed(4)})`);
   } else if (d.title === 'occasion_cart_empty') say(`occasion  no cart yet: ${String(d.reason)}`);
   else if (d.title === 'occasion_cart_ready') say(`occasion  cart ${String(d.sessionId)} ready: ₹${String(d.total)} at ${String(d.stores)}; waiting for your approval in Top-ups`);
+  // The front page shares this hook: one line per card dropped, then one per card shown.
+  else if (d.title === 'card_dropped') say(`front page  dropped ${String(d.card)}: ${String(d.why)}`);
+  else if (d.title === 'front_page_built' && Array.isArray(d.cards)) for (const c of d.cards as Array<Record<string, unknown>>) say(`front page  shown ${String(c.title)} (${String(c.kind)}, ${String(c.interest)})`);
 }
 
 /** 130 only for a week cut short by Ctrl-C. A finished week, even one held open and then stopped, exits with its result. */
