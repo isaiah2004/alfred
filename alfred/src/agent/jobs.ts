@@ -4,16 +4,15 @@ import { z } from 'zod';
 import { CLOCK_MARK, followClock } from '../core/clock.ts';
 import type { Db } from '../core/db.ts';
 import { ToolError } from '../core/errors.ts';
-import { parseIcs } from '../domain/calendar.ts';
 import { DELIVERIES_KEY, carryStages, deliveredItems, parseDeliveries, restock, type Delivery } from '../domain/carryover.ts';
-import { awayOn, type SignalStore } from '../domain/checkin.ts';
+import type { SignalStore } from '../domain/checkin.ts';
 import { weekStartAfter } from '../domain/schedule.ts';
 import { parseMemory } from '../domain/memory.ts';
 import { Session, WishItem, type TasteMemory } from '../domain/schemas.ts';
 import { rememberedPicks } from '../core/tastedb.ts';
-import { Signal, istDate } from '../domain/signals.ts';
+import { Signal } from '../domain/signals.ts';
 import { WEEK_STAGES } from '../domain/week.ts';
-import { WEEK_PARSERS, loadCalendar, loadWeekInputs } from './inputs.ts';
+import { WEEK_PARSERS, loadWeekInputs, midweekCalendar } from './inputs.ts';
 import { RecoveryAction, makeRecover } from './planner.ts';
 import { cartchurn } from './jobs/cartchurn.ts';
 import { checkinJob } from './jobs/checkin.ts';
@@ -82,13 +81,9 @@ async function checkin(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
   const model = modelOf(rt);
   const ask = model.ask;
   const now = runNow(rt);
-  let away: string | undefined;
-  let calendarUnreadable = false;
-  try {
-    away = awayOn(loadCalendar(env.dataDir, parseIcs, now).events, istDate(now))?.title;
-  } catch {
-    calendarUnreadable = true; // fails closed: an unknown week never allows a mid-week order
-  }
+  // Fails closed: an unreadable file or any set-aside entry never allows a mid-week order.
+  const { away, unreadable: calendarUnreadable, skipped } = midweekCalendar(env.dataDir, now);
+  if (skipped.length) rt.step('calendar_skipped', { events: skipped });
   // The job's own budget stops it cleanly, with a trace step, before the runtime's hard stop.
   const result = await checkinJob({ now, away, calendarUnreadable, signals, sink: sessions(env), caps: env.caps, memory: tasteMemory(env.db),
     choose: ask && (async (v) => (await ask('checkin', v, v.allowed)).choice),

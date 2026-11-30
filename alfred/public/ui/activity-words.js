@@ -55,9 +55,11 @@ function step(d, ts) {
     case 'fake_discount_guard': return [done(`${thing(d.needId)} looks like a sale but costs more than usual, so I passed.`)];
     case 'script': return d.error ? [bad('I couldn’t read part of your week. I’ll try again soon.')] : d.signals > 0 && from(SCRIPTS, d.name) ? [done(SCRIPTS[d.name](d.signals))] : [];
     case 'calendar_skipped': {
-      // One entry set aside for broken data says why in its own words; parser errors stay a count.
-      const why = d.events?.length === 1 ? /: set aside, not used: (.+)$/.exec(String(d.events[0]))?.[1] : undefined;
-      return [bad(why ? `I set aside a calendar entry and didn’t use it: ${why}.` : `I couldn’t read ${plural(d.events?.length ?? 1, 'calendar event')}.`)];
+      const aside = Array.isArray(d.events) && d.events.length > 0 && d.events.every((e) => /: set aside, not used: /.test(String(e)));
+      const why = aside && d.events.length === 1 ? /: set aside, not used: (.+)$/.exec(String(d.events[0]))?.[1] : undefined;
+      if (why) return [bad(`I set aside a calendar entry and didn’t use it: ${why}.`)];
+      if (aside) return [bad(`I set aside ${d.events.length} calendar entries with broken data and didn’t use them.`)];
+      return [bad(`I couldn’t read ${plural(d.events?.length ?? 1, 'calendar event')}.`)];
     }
     case 'needs_built': return (Array.isArray(d.needs) ? d.needs : []).flatMap((n) => {
       const out = /runs out in ([\d.]+) days/.exec(n?.reason ?? '');

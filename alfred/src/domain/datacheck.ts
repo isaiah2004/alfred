@@ -4,9 +4,13 @@
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const UNITS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth'];
 const TEENS = ['tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth'];
-/** "fourth" → 4 … "thirty-first" → 31. */
-const ORDINALS = new Map([...UNITS, ...TEENS, 'twentieth', ...UNITS.map((u) => `twenty-${u}`), 'thirtieth', 'thirty-first'].map((w, i) => [w, i + 1]));
-const DAY_MONTH = new RegExp(`\\b(\\d{1,2}|[a-z]+(?:-[a-z]+)?)(?:st|nd|rd|th)? (?:of )?(${MONTHS.join('|')})\\b`, 'gi');
+const ORDINALS = new Map([...UNITS, ...TEENS, 'twentieth', ...UNITS.map((u) => `twenty-${u}`), 'thirtieth', 'thirty-first'].map((w, i) => [w, i + 1])); // "fourth" → 4
+const WEEKDAY = '(?:mon|tues|wednes|thurs|fri|satur|sun)day';
+/** A date right after due/deadline/closes ("closes Monday the seventh of December"); "moved from X to Y" is Y. Later dates are not deadlines. */
+const DEADLINE = new RegExp(`\\b(?:due|deadline|closes)\\b:?\\s+(?:(?:moved|changed|pushed|extended)\\s+(?:from\\s+[^.;]{0,40}?\\s+)?to\\s+)?`
+  + `(?:(?:on|by|is)\\s+)?(?:${WEEKDAY},?\\s+)?(?:the\\s+)?(\\d{1,2}|[a-z]+(?:-[a-z]+)?)(?:st|nd|rd|th)?\\s+(?:of\\s+)?`
+  + '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\b', 'gi');
+const MAX_CHECKED_CHARS = 2048; // line checks see this much of a title; JSON is parsed whole
 const REPLACEMENT_CHAR = String.fromCharCode(0xfffd);
 const amount = (s: string) => Number(s.replace(/[^\d.-]/g, ''));
 /** 2026-13-07 and 2026-11-31 are not dates: one does not parse, the other rolls over to December. */
@@ -51,45 +55,39 @@ function priceTableProblems(text: string): string[] {
   return wrong.length ? [rows(wrong.length, 'shows', 'a total that is not unit price times quantity')] : [];
 }
 
-/** A bill: the total due must be the subtotal plus any tax line. */
+/** A bill: the total due must be the subtotal plus any tax, tip or service line. */
 function billProblems(lines: string[]): string[] {
   const last = (re: RegExp) => lines.filter((l) => re.test(l)).map((l) => /(\d+\.\d{2})\s*$/.exec(l)?.[1]).filter(Boolean).map(Number);
   const [subtotal] = last(/^\s*subtotal\b/i);
   const [total] = last(/^\s*total( due)?\b/i);
   if (subtotal === undefined || total === undefined) return [];
-  const expected = subtotal + last(/^\s*(vat|tax)\b/i).reduce((a, b) => a + b, 0);
-  return Math.abs(expected - total) > 0.005 ? [`the total ${total.toFixed(2)} is not the subtotal plus tax (${expected.toFixed(2)})`] : [];
+  const expected = subtotal + last(/^\s*(vat|tax|tip|service|gratuity)\b/i).reduce((a, b) => a + b, 0);
+  return Math.abs(expected - total) > 0.005 ? [`the total ${total.toFixed(2)} is not the subtotal plus tax and charges (${expected.toFixed(2)})`] : [];
 }
 
 /** Lines that set a deadline for the same thing but name different days. */
 function deadlineProblems(lines: string[]): string[] {
   const days = new Set<string>();
-  for (const line of lines.filter((l) => /\b(due|deadline|closes)\b/i.test(l))) {
-    for (const [, day, month] of line.matchAll(DAY_MONTH)) {
+  for (const line of lines) {
+    for (const [, day, month] of line.matchAll(DEADLINE)) {
       const n = /^\d+$/.test(day!) ? Number(day) : ORDINALS.get(day!.toLowerCase());
-      if (n && n <= 31) days.add(`${n} ${month![0]!.toUpperCase()}${month!.slice(1).toLowerCase()}`);
+      const name = MONTHS.find((m) => m.startsWith(month!.toLowerCase()))!;
+      if (n && n <= 31) days.add(`${n} ${name[0]!.toUpperCase()}${name.slice(1)}`);
     }
   }
   return days.size > 1 ? [`it gives ${days.size} different deadlines (${[...days].join(', ')}); please tell me which is right`] : [];
 }
 
-/**
- * What is wrong with the data in `text`, in plain words, or undefined when nothing is. Checks text
- * that could not be decoded, JSON that does not parse, CSV rows, price tables, bill totals and
- * conflicting deadlines. Ordinary short titles trip none of them. Pure and deterministic.
- */
-export function brokenData(text: string): string | undefined {
+/** What is wrong with the data in `full`, in plain words, or undefined when nothing is. Pure and deterministic. */
+export function brokenData(full: string): string | undefined {
+  const text = full.slice(0, MAX_CHECKED_CHARS);
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
   if (!lines.length) return undefined;
   const problems: string[] = [];
   if (text.includes(REPLACEMENT_CHAR)) problems.push('some characters could not be decoded, so amounts and names may be wrong');
-  // "{" or "[" then JSON, not a log line such as "[ci] job: test".
-  if (/^(\{|\[\s*[[{"\d\]-])/.test(text.trim())) {
-    try {
-      JSON.parse(text);
-    } catch {
-      problems.push('it is JSON that is cut off or malformed'); // the parse error itself is not needed
-    }
+  // Text that opens like JSON (not "{draft}" or "[1] Chapter review"). No closing bracket is required: a cut-off export is what this catches.
+  if (/^(\{\s*"|\[\s*[{"])/.test(full.trim())) {
+    try { JSON.parse(full); } catch { problems.push('it is JSON that is cut off or malformed'); }
   }
   problems.push(...csvProblems(lines), ...priceTableProblems(text), ...billProblems(lines), ...deadlineProblems(lines));
   return problems.length ? problems.join('; ') : undefined;

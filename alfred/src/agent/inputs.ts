@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { ToolError } from '../core/errors.ts';
 import { parseIcs } from '../domain/calendar.ts';
+import { awayOn } from '../domain/checkin.ts';
 import { flaggedEvents } from '../domain/injection.ts';
 import { parseNutrition, type Ingredient } from '../domain/nutrition.ts';
 import { istDate } from '../domain/signals.ts';
@@ -62,10 +63,22 @@ export function loadCalendar(dataDir: string, parse: Parsers<unknown>['ics'], no
       flagged.push(...flaggedEvents(text));
       return parse(text);
     });
+    // A newer version that was skipped or set aside drops the older one too: never plan with a stale copy.
+    for (const s of parsed.skipped) events.delete(s.slice(0, s.indexOf(': ')));
     for (const event of parsed.events) events.set(event.id, event);
     skipped.push(...parsed.skipped);
   }
   return { events: [...events.values()], skipped, flagged };
+}
+
+/** Today's trip, if any, for check-in. Fails closed: an unreadable file or any skipped entry (it could be the trip) is unreadable. */
+export function midweekCalendar(dataDir: string, now: string): { away?: string; unreadable: boolean; skipped: string[] } {
+  try {
+    const { events, skipped } = loadCalendar(dataDir, parseIcs, now);
+    return { away: awayOn(events, istDate(now))?.title, unreadable: skipped.length > 0, skipped };
+  } catch {
+    return { unreadable: true, skipped: [] }; // the file itself could not be read: same as an unknown week
+  }
 }
 
 /** Loads data/week/*, data/nutrition.json and the calendar as of `now`. Wishlist and people are optional. */
