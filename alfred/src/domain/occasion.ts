@@ -40,6 +40,19 @@ export type Plan = z.infer<typeof Plan>;
 export const modelPlans = (budget: number) => z.object({ plans: z.array(Plan).min(2).max(3) }).strict()
   .refine((r) => r.plans.every((p) => Object.values(p.split).reduce((a, b) => a + (b ?? 0), 0) <= budget), 'a split is over the budget');
 
+/**
+ * What the model is asked for. Its split is a list of {category, amount}: OpenAI-style structured output drops a record's
+ * key constraint (`propertyNames`), so the model never saw which categories exist. `fromWire` turns it into a `Plan`'s record.
+ */
+const WireSplit = z.array(z.object({ category: ItemCategory, amount: z.number().int().nonnegative() }).strict()).min(1).max(4);
+export const wirePlans = z.object({ plans: z.array(Plan.extend({ split: WireSplit })).min(2).max(3) }).strict();
+/** The model's reply with each wire split folded into a record; anything else passes through for the strict parse to judge. */
+export function fromWire(output: unknown): unknown {
+  const wire = wirePlans.safeParse(output);
+  if (!wire.success) return output;
+  return { plans: wire.data.plans.map((p) => ({ ...p, split: p.split.reduce<Record<string, number>>((a, x) => ({ ...a, [x.category]: (a[x.category] ?? 0) + x.amount }), {}) })) };
+}
+
 /** What the job keeps between the nudge, the plans and the choice. */
 export const OccasionState = z.object({
   id: z.string(), kind: OccasionKind, date: z.string(), name: z.string(), budget: z.number(),
