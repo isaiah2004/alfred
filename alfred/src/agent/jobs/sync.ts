@@ -11,6 +11,7 @@ import { FRONT_PAGE_KEY, Interests, Result, matchInterest, readFrontPage, triage
 import { FitnessDay, WishItem } from '../../domain/schemas.ts';
 import { calendarChanges, dealHit, istDate, workloadSpikes, type Finding } from '../../domain/signals.ts';
 import { loadCalendar } from '../inputs.ts';
+import { liveResults } from '../research.ts';
 import { dealWatch, type Rt } from './dealwatch.ts';
 
 const Snapshot = z.object({
@@ -111,7 +112,7 @@ export async function frontPageBuild(rt: ScriptRt, { sink, dataDir }: ScriptDeps
   if (!existsSync(join(dataDir, 'week/interests.json'))) return 0;
   const state = readFrontPage(sink.getControl(FRONT_PAGE_KEY));
   if (state.day === istDate(now)) return 0;
-  const { interests } = Interests.parse(JSON.parse(readFileSync(join(dataDir, 'week/interests.json'), 'utf8')));
+  const { city, interests } = Interests.parse(JSON.parse(readFileSync(join(dataDir, 'week/interests.json'), 'utf8')));
   const mock = existsSync(join(dataDir, 'week/frontpage.mock.json')) ? readRows(dataDir, 'week/frontpage.mock.json', Result) : [];
   const calendar = loadCalendar(dataDir, parseIcs, now).events;
   const seen = new Set(state.seen);
@@ -119,8 +120,9 @@ export async function frontPageBuild(rt: ScriptRt, { sink, dataDir }: ScriptDeps
   let dropped = 0;
   for (const interest of interests) {
     rt.signal.throwIfAborted();
-    const results = mock.filter((r) => matchInterest(r, [interest]) !== undefined);
-    await rt.step('interest_research', { interest, source: 'mock', tools: [], results: results.length, costUsd: 0 });
+    const live = await liveResults(rt, interest, city);
+    const results = live ?? mock.filter((r) => matchInterest(r, [interest]) !== undefined);
+    if (!live) await rt.step('interest_research', { interest, source: 'mock', tools: [], results: results.length, costUsd: 0 });
     for (const o of triage(results, now, calendar, seen)) {
       const { kind, title, when, where, url } = o.card;
       // A step's own `title` names the step, so the card's title travels as `card`; a flagged one is not repeated.
