@@ -84,10 +84,11 @@ export interface LiveSummary { date: string; provider: string; model: string; co
 /** The live week's entry: what was live, what was a snapshot or saved copy, the model, its calls and the total cost. */
 export function liveBlurb(o: LiveSummary): string {
   const keenable = `Keenable recipe read with \`--live\` (${o.keenable})`, treg = `Treg market check (${o.treg})`;
-  const live = [`model \`${o.provider}\` / \`${o.model}\`: ${o.modelCalls} model calls, ${o.modelCallsFailed} failed`, ...(o.keenable.includes('keenable') ? [keenable] : []), ...(o.treg.startsWith('token set') ? [treg] : [])];
-  const saved = [...(o.keenable.includes('keenable') ? [] : [keenable]), ...(o.treg.startsWith('token set') ? [] : [treg])];
+  const tregBucket = o.treg.endsWith('no Treg call') ? 'unused' : /;.*\blive\b/.test(o.treg) ? 'live' : 'saved';
+  const live = [`model \`${o.provider}\` / \`${o.model}\`: ${o.modelCalls} model calls, ${o.modelCallsFailed} failed`, ...(o.keenable.includes('keenable') ? [keenable] : []), ...(tregBucket === 'live' ? [treg] : [])];
+  const saved = [...(o.keenable.includes('keenable') ? [] : [keenable]), ...(tregBucket === 'saved' ? [treg] : [])];
   return [`\`npm run evidence -- --live\`, recorded ${o.date}: the host persona's week (a dinner for six with a linked recipe), run once with real integrations.`,
-    `**Live:** ${live.join('; ')}. **Snapshot or saved copy:** ${saved.join('; ') || 'none'}. **Mock:** both stores (no real store is configured).`,
+    `**Live:** ${live.join('; ')}. **Snapshot or saved copy:** ${saved.join('; ') || 'none'}.${tregBucket === 'unused' ? ` **Not called this week:** ${treg}.` : ''} **Mock:** both stores (no real store is configured).`,
     `**Total cost:** $${o.costUsd.toFixed(6)}, the sum of every run's recorded cost. All runs: [runs.tsv](live-week/runs.tsv).`].join(' ');
 }
 
