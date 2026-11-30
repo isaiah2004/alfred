@@ -1,9 +1,14 @@
 import { inrExact, inrPer, round2 } from '../core/util.ts';
 import type { Candidate, Decision, Need, Option, TasteMemory } from './schemas.ts';
 
-/** A remembered pick still settles its need up to this rise in its pack price. */
+/** A remembered pick still settles its need up to this rise in its price per unit. */
 export const USUAL_PRICE_RISE = 0.1;
 const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toUTCString().slice(5, 11).replace(/^0/, '');
+/** "18%", or "10.1%" just over the line: a rise that fails the rule never reads as 10%. */
+function risePercent(rise: number): string {
+  const whole = Math.round(rise * 100);
+  return `${whole > USUAL_PRICE_RISE * 100 ? whole : Math.ceil(rise * 1000 - 1e-6) / 10}%`;
+}
 
 export function packsFor(need: Need, c: Candidate): number {
   return Math.max(1, Math.min(c.maxQty, Math.ceil(need.qty / c.packQty)));
@@ -18,7 +23,7 @@ export function decide(need: Need, candidates: Candidate[], memory: TasteMemory)
   const stock = candidates.filter((c) => c.inStock).sort((a, b) =>
     unitPrice(a) - unitPrice(b) || a.storeId.localeCompare(b.storeId) || a.productId.localeCompare(b.productId));
   const option = (c: Candidate): Option => ({ id: c.productId, productId: c.productId,
-    storeId: c.storeId, label: c.name, qty: packsFor(need, c), price: round2(packsFor(need, c) * c.price) });
+    storeId: c.storeId, label: c.name, qty: packsFor(need, c), price: round2(packsFor(need, c) * c.price), packQty: c.packQty });
   const result = (rule: string, reason: string, chosen?: Candidate, taste = false, choices = stock): Decision => ({
     id: `dec_${need.id}`, needId: need.id, topic: need.item, rule, reason,
     kind: taste ? 'taste' : 'rule', status: taste ? 'pending' : 'auto',
@@ -39,10 +44,17 @@ export function decide(need: Need, candidates: Candidate[], memory: TasteMemory)
   // A remembered brand is not asked again while it is a fair buy; when it is not, say why.
   const usual = memory[need.item];
   if (usual) {
-    const same = stock.find((c) => c.storeId === usual.storeId && c.productId === usual.productId);
-    if (same && same.price <= usual.unitPrice * (1 + USUAL_PRICE_RISE)) return result('remembered_pick', `Your usual · picked ${shortDate(usual.pickedOn)}`, same);
-    const why = same ? `Your usual is up ${Math.round((same.price / usual.unitPrice - 1) * 100)}% (${inrExact(usual.unitPrice)} to ${inrExact(same.price)} a pack).` : 'Your usual is out of stock.';
-    return result('usual_changed', why, stock[0], true, same ? [same, ...stock.filter((c) => c !== same)] : stock);
+    const listed = candidates.find((c) => c.storeId === usual.storeId && c.productId === usual.productId);
+    const same = listed?.inStock ? listed : undefined;
+    const rise = same ? unitPrice(same) / usual.unitPrice - 1 : 0;
+    const samePack = same?.packQty === usual.packQty;
+    if (same && samePack && rise <= USUAL_PRICE_RISE + 1e-9) return result('remembered_pick', `Your usual · picked ${shortDate(usual.pickedOn)}`, same);
+    const why = !listed ? 'Your usual isn’t available at that store.' : !same ? 'Your usual is out of stock.'
+      : !samePack ? 'Your usual now comes in a different pack size.'
+      : `Your usual is up ${risePercent(rise)} (${inrPer(usual.unitPrice, same.unit)} to ${inrPer(unitPrice(same), same.unit)}).`;
+    // Approve all accepts the suggestion, so a changed usual is never the silent default unless it is all there is.
+    const others = stock.filter((c) => c !== same);
+    return result('usual_changed', why, others[0] ?? same, true, same ? [same, ...others] : stock);
   }
   const first = stock[0]!;
   if (stock.length === 1) return result('single_option', `1 in-stock option costs ${inrExact(option(first).price!)}.`, first);

@@ -90,7 +90,6 @@ CREATE TABLE IF NOT EXISTS taste_rules (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS remembered_picks (item TEXT PRIMARY KEY, store_id TEXT NOT NULL, product_id TEXT NOT NULL, unit_price REAL NOT NULL, picked_on TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS control (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
@@ -252,15 +251,6 @@ export class Db {
     return this.all<{ ts: string; type: string; data: string }>(
       "SELECT ts, type, data FROM events WHERE type = 'trace.store_result' OR (type = 'trace.step' AND json_extract(data, '$.title') IN ('order_status', 'followup_poll_limit')) ORDER BY id DESC LIMIT ?", limit,
     ).reverse();
-  }
-
-  // ---- taste memory: the product last chosen per need item ----------------
-  rememberPick(item: string, p: { storeId: string; productId: string; unitPrice: number; pickedOn: string }): void {
-    this.run('INSERT OR REPLACE INTO remembered_picks(item,store_id,product_id,unit_price,picked_on) VALUES(?,?,?,?,?)', item, p.storeId, p.productId, p.unitPrice, p.pickedOn);
-  }
-  /** Callers parse each row with the RememberedPick schema. */
-  rememberedPicks(): Array<Record<string, unknown> & { item: string }> {
-    return this.all('SELECT item, store_id AS storeId, product_id AS productId, unit_price AS unitPrice, picked_on AS pickedOn FROM remembered_picks ORDER BY item');
   }
 
   // ---- spend ledger (weekly caps) --------------------------------------

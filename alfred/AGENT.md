@@ -81,8 +81,8 @@ Each searched need gets one decision (`src/domain/decide.ts`), with its rule and
 |---|---|---|
 | `no_candidates` | rule | Nothing in stock |
 | `wishlist_target` | rule | Cheapest meets the target: buy it. Otherwise buy nothing |
-| `remembered_pick` | rule | Your usual (the product picked or approved last time, kept in the `remembered_picks` table) is in stock and at most 10% dearer: buy it. Reason "Your usual · picked 29 Nov" |
-| `usual_changed` | **taste** | Your usual is out of stock or more than 10% dearer: ask, saying why ("Your usual is up 18%"). Suggests the cheapest per unit |
+| `remembered_pick` | rule | Your usual (the product you picked, or approved when it changed; table `taste_memory`) is in stock, same pack size, at most 10% dearer per unit than when first picked: buy it. Reason "Your usual · picked 29 Nov" |
+| `usual_changed` | **taste** | Your usual is unlisted, out of stock, in a new pack size or more than 10% dearer: ask, saying why ("Your usual is up 18%"). Suggests the cheapest other option |
 | `single_option` | rule | Only one option in stock |
 | `clear_unit_price_winner` | rule | Cheapest per unit is 15% or more below the next |
 | `taste_brand_choice` | **taste** | Otherwise. Suggests the cheapest per unit; **Approve all accepts the suggestion** |

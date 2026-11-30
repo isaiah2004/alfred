@@ -5,7 +5,8 @@ import type { ApprovalTokens } from '../core/tokens.ts';
 import { maybeSent, type ToolOutcome } from '../core/runner.ts';
 import { comboHash, storeCart } from '../domain/cart.ts';
 import { applyPick, checkCaps, settleUnanswerable, staleStores } from '../domain/combo.ts';
-import { picksToRemember } from '../domain/memory.ts';
+import { parseMemory, picksToRemember } from '../domain/memory.ts';
+import { rememberPick, rememberedPicks } from '../core/tastedb.ts';
 import { istDate } from '../domain/signals.ts';
 import { cartArgs } from './normalise.ts';
 import { CartLine, Session, type StoreCart, type StoreResult } from '../domain/schemas.ts';
@@ -60,9 +61,15 @@ export function createSessionActions(deps: {
     return Session.parse(raw);
   };
   const save = (s: Session): Session => { db.saveSession(s); return s; };
-  /** Taste memory: what the user settled on, so next week does not ask again. `item` limits it to one need. */
+  /**
+   * Taste memory: what the user settled on, so next week does not ask again. An explicit pick (`item`)
+   * always writes; Approve all writes only choices that differ from the remembered product.
+   */
   const remember = (s: Session, item?: string) => {
-    for (const { item: it, ...pick } of picksToRemember(s, deps.today?.() ?? istDate(new Date().toISOString()))) if (item === undefined || it === item) db.rememberPick(it, pick);
+    const memory = item === undefined ? parseMemory(rememberedPicks(db)) : {};
+    for (const { item: it, ...pick } of picksToRemember(s, deps.today?.() ?? istDate(new Date().toISOString()), memory)) {
+      if (item === undefined || it === item) rememberPick(db, it, pick);
+    }
   };
   const refuse = (s: Session, rule: string, reason: string): never => {
     step('approval_refused', { sessionId: s.id, rule, reason });
@@ -140,7 +147,8 @@ export function createSessionActions(deps: {
       const caps = checkCaps(s.carts, deps.caps);
       if (!caps.ok) refuse(s, caps.rule ?? 'spend_cap_combo', caps.reason);
       const carts = s.carts.filter((c) => c.lines.length > 0);
-      remember(s);
+      // A replayed approval of a finished session teaches nothing new.
+      if (s.status !== 'submitted' && s.status !== 'killed') remember(s);
       if (deps.approvalMode === 'handoff') {
         const results = carts.map((c): StoreResult => ({ storeId: c.storeId, status: 'handed_off', detail: `Open ${c.storeId} and pay for the ready cart (₹${c.total}).` }));
         step('approval', { sessionId, mode: 'handoff', stores: results.map((r) => r.storeId), reason: caps.reason });
