@@ -105,7 +105,7 @@ On the sample data, a run on 28 November 2026 produced 16 needs: 13 for the user
 | Follow-up poll | an `order_status` step | 1 | Open the store's orders page and check where the order is |
 | Decision left to you | a `decision` step of kind `taste` | 0 | You still make this choice, so it is counted but earns no minutes |
 
-On the default demo week: 35 searches, no rule-settled unit-price comparisons, 1011 deal checks (24 item-days), 7 pantry checks, 5 cart writes and 8 polls. That is about 115 minutes from 1066 steps, with 26 decisions left to the user. A record that is not an object, or has no data, counts for nothing.
+On the default demo week (30 November 2026): 32 searches, no rule-settled unit-price comparisons, 1011 deal checks (24 item-days), 7 pantry checks, 5 cart writes and 7 polls. That is about 111 minutes from 1062 steps, with 23 decisions left to the user. The poll count can vary by one between runs. A record that is not an object, or has no data, counts for nothing.
 
 ## Failures
 
