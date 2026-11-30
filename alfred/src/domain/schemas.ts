@@ -208,5 +208,10 @@ export const Candidate = z.object({
 });
 export type Candidate = z.infer<typeof Candidate>;
 
-export const TasteMemory = z.record(z.string(), z.string());
+/** The product last chosen for a grocery need; `unitPrice` is one pack's price, `pickedOn` an IST date. */
+export const RememberedPick = z.object({ storeId: z.string(), productId: z.string(), unitPrice: inr, pickedOn: isoDate });
+export type RememberedPick = z.infer<typeof RememberedPick>;
+
+/** Need item -> the pick remembered for it. */
+export const TasteMemory = z.record(z.string(), RememberedPick);
 export type TasteMemory = z.infer<typeof TasteMemory>;

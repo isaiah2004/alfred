@@ -81,11 +81,12 @@ Each searched need gets one decision (`src/domain/decide.ts`), with its rule and
 |---|---|---|
 | `no_candidates` | rule | Nothing in stock |
 | `wishlist_target` | rule | Cheapest meets the target: buy it. Otherwise buy nothing |
-| `remembered_pick` | rule | A past pick is in stock (unused: no memory is saved yet) |
+| `remembered_pick` | rule | Your usual (the product picked or approved last time, kept in the `remembered_picks` table) is in stock and at most 10% dearer: buy it. Reason "Your usual · picked 29 Nov" |
+| `usual_changed` | **taste** | Your usual is out of stock or more than 10% dearer: ask, saying why ("Your usual is up 18%"). Suggests the cheapest per unit |
 | `single_option` | rule | Only one option in stock |
 | `clear_unit_price_winner` | rule | Cheapest per unit is 15% or more below the next |
 | `taste_brand_choice` | **taste** | Otherwise. Suggests the cheapest per unit; **Approve all accepts the suggestion** |
-| `gift_needs_you` | **taste** | Up to 3 gifts within budget, none preselected: you must pick |
+| `gift_needs_you` | **taste** | Up to 3 gifts within budget, none preselected: you must pick. Gifts and wishlist items never use memory |
 | `no_option_found` | rule | At approval, an open question with no options is closed |
 
 On the sample data, a run on 28 November 2026 produced 16 needs: 13 for the user, 3 settled by rule.

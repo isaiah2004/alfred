@@ -1,6 +1,10 @@
 import { inrExact, inrPer, round2 } from '../core/util.ts';
 import type { Candidate, Decision, Need, Option, TasteMemory } from './schemas.ts';
 
+/** A remembered pick still settles its need up to this rise in its pack price. */
+export const USUAL_PRICE_RISE = 0.1;
+const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toUTCString().slice(5, 11).replace(/^0/, '');
+
 export function packsFor(need: Need, c: Candidate): number {
   return Math.max(1, Math.min(c.maxQty, Math.ceil(need.qty / c.packQty)));
 }
@@ -32,8 +36,14 @@ export function decide(need: Need, candidates: Candidate[], memory: TasteMemory)
       ? result('wishlist_target', `${inrExact(cheapest.price)} meets your ${inrExact(need.maxPrice!)} target.`, cheapest)
       : result('wishlist_target', `above your target ${need.maxPrice === undefined ? 'unset' : inrExact(need.maxPrice)} (now ${inrExact(cheapest.price)})`);
   }
-  const remembered = stock.find((c) => c.productId === memory[need.item]);
-  if (remembered) return result('remembered_pick', `Your previous pick costs ${inrExact(option(remembered).price!)} for ${packsFor(need, remembered)} packs.`, remembered);
+  // A remembered brand is not asked again while it is a fair buy; when it is not, say why.
+  const usual = memory[need.item];
+  if (usual) {
+    const same = stock.find((c) => c.storeId === usual.storeId && c.productId === usual.productId);
+    if (same && same.price <= usual.unitPrice * (1 + USUAL_PRICE_RISE)) return result('remembered_pick', `Your usual · picked ${shortDate(usual.pickedOn)}`, same);
+    const why = same ? `Your usual is up ${Math.round((same.price / usual.unitPrice - 1) * 100)}% (${inrExact(usual.unitPrice)} to ${inrExact(same.price)} a pack).` : 'Your usual is out of stock.';
+    return result('usual_changed', why, stock[0], true, same ? [same, ...stock.filter((c) => c !== same)] : stock);
+  }
   const first = stock[0]!;
   if (stock.length === 1) return result('single_option', `1 in-stock option costs ${inrExact(option(first).price!)}.`, first);
   const next = stock[1]!;

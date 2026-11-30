@@ -7,7 +7,7 @@ import { ToolError } from '../core/errors.ts';
 import { parseIcs } from '../domain/calendar.ts';
 import { awayOn, type SignalStore } from '../domain/checkin.ts';
 import { weekStartAfter } from '../domain/schedule.ts';
-import { Session, WishItem } from '../domain/schemas.ts';
+import { RememberedPick, Session, WishItem, type TasteMemory } from '../domain/schemas.ts';
 import { Signal, istDate } from '../domain/signals.ts';
 import { WEEK_STAGES } from '../domain/week.ts';
 import { WEEK_PARSERS, loadCalendar, loadWeekInputs } from './inputs.ts';
@@ -46,6 +46,10 @@ function script(run: (rt: AgentRuntime, deps: ScriptDeps) => Promise<JobResult>)
   };
 }
 
+/** The remembered picks, by need item. A row that no longer parses is left out, so that need is asked again. */
+export const tasteMemory = (db: Db): TasteMemory =>
+  Object.fromEntries(db.rememberedPicks().flatMap(({ item, ...row }) => { const p = RememberedPick.safeParse(row); return p.success ? [[item, p.data]] : []; }));
+
 const sessions = (env: JobEnv) => ({ save: (session: Session) => env.db.saveSession(session) });
 
 /** The run's model through the gateway, if one is configured; `used` turns true only once an answer comes back. */
@@ -73,7 +77,7 @@ async function checkin(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
     calendarUnreadable = true; // fails closed: an unknown week never allows a mid-week order
   }
   // The job's own budget stops it cleanly, with a trace step, before the runtime's hard stop.
-  const result = await checkinJob({ now, away, calendarUnreadable, signals, sink: sessions(env), caps: env.caps, memory: {},
+  const result = await checkinJob({ now, away, calendarUnreadable, signals, sink: sessions(env), caps: env.caps, memory: tasteMemory(env.db),
     choose: ask && (async (v) => (await ask('checkin', v, v.allowed)).choice),
     deadlineMs: rt.budget?.deadlineMs, maxToolCalls: rt.budget?.toolCalls })(rt);
   return { ...result, signalsIn, usedModel: model.used, ...(signalsIn ? {} : { outcome: 'nothing_new' as const }) };
@@ -89,7 +93,7 @@ async function weekly(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
     return { action: choice, costUsd };
   } });
   const result = await weeklyJob(rt, { weekStart: weekStartAfter(runNow(rt)), loadInputs: (ws) => loadWeekInputs(env.dataDir, ws, WEEK_PARSERS, runNow(rt)),
-    stages: WEEK_STAGES, sink: sessions(env), caps: env.caps, memory: {}, signals, recover });
+    stages: WEEK_STAGES, sink: sessions(env), caps: env.caps, memory: tasteMemory(env.db), signals, recover });
   return { ...result, signalsIn, usedModel: model.used };
 }
 

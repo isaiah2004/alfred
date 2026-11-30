@@ -13,6 +13,7 @@ import { TraceWriter } from '../core/trace.ts';
 import { newId } from '../core/util.ts';
 import { searchQuery } from '../domain/cartplan.ts';
 import { Session } from '../domain/schemas.ts';
+import { istDate } from '../domain/signals.ts';
 import type { StoreConfig } from '../domain/stores.ts';
 import type { GatewayClient } from '../proc/gatewayclient.ts';
 import { createSessionActions, type SessionActions } from './checkout.ts';
@@ -67,6 +68,7 @@ export function createCheckout({ supervisor, db, cfg, followUp }: CheckoutDeps):
       current!.orders++;
     },
     unknown: (key, amount) => db.addSpend(current!.id, key, amount),
+    today: () => istDate(new Date(clock.now()).toISOString()),
   });
 
   const begin = (action: string, sessionId: string): Run => {
