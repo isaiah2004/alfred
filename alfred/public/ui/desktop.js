@@ -2,8 +2,8 @@
 // the screen in the middle and What Alfred did on the right. Screens come from the phone modules unchanged.
 import { el } from './api.js';
 import { context, latest, start, state, toggle } from './app-state.js';
-import { simBadge } from './format.js';
-import { div, icon, raised, settle, span, tile } from './kit.js';
+import { capture, simBadge } from './format.js';
+import { alfredMark, div, icon, raised, settle, span } from './kit.js';
 import { FEATURES } from './mobile-home.js';
 import { VIEWS, has } from './views.js';
 
@@ -32,7 +32,7 @@ function sidebar(current) {
     if (id === (UNDER[current] ?? current)) node.setAttribute('aria-current', 'page');
     return node;
   };
-  return [el('a', { href: '#today', className: 'brand' }, tile('spark'), 'Alfred'),
+  return [el('a', { href: '#today', className: 'brand' }, span('tile alfred-tile', alfredMark()), 'Alfred'),
     ...GROUPS.map((group) => div('side-links', ...group.map(link))),
     el('a', { href: '/classic', className: 'side-nerds' }, 'Details for nerds')];
 }
@@ -40,14 +40,15 @@ function sidebar(current) {
 /** The same switch as the phone's: green when Alfred is on, calm grey when he is off. */
 function header() {
   const on = !state.killed;
-  const power = raised('power', on ? 'green' : 'off', toggle, icon('power'), on ? 'Alfred is on' : 'Alfred is off');
+  const power = raised('power', on ? 'green' : 'off', toggle, alfredMark(), on ? 'Alfred is on' : 'Alfred is off');
   settle(power, 'power-header', on);
   power.setAttribute('aria-pressed', String(on));
+  power.title = on ? 'Alfred is on' : 'Alfred is off';
   power.setAttribute('aria-label', on ? 'Alfred is on. Turn him off' : 'Alfred is off. Turn him on');
   // One line at every width: the part in `.more` drops out first when the header gets narrow.
   const line = on ? el('p', {}, span('more', 'I’m watching your week. '), 'Nothing is ordered until you approve.')
     : el('p', {}, 'Alfred is off.', span('more', ' He won’t order anything until you turn him back on.'));
-  return [div('top-line', settle(line, 'line', on), state.sim && span('chip pick', simBadge(state.sim, state.simDone))), power];
+  return [div('top-line', settle(line, 'line', on), state.sim && !capture && span('chip pick', simBadge(state.sim, state.simDone))), power];
 }
 
 function draw(focus = document.activeElement?.dataset?.key) {

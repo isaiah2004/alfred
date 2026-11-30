@@ -19,10 +19,15 @@
   --ledge-white: rgb(16 24 40 / 22%);
   --hero: var(--g-navy); --hero-edge: var(--ledge-navy); --kill: var(--g-green);
   --shadow: none;
-  --shadow-card: 0 8px 18px rgb(16 24 40 / 6%);
-  --shadow-float: 0 14px 28px rgb(16 24 40 / 14%);
+  --shadow-card: 0 12px 32px rgb(91 70 160 / 7%), 0 2px 6px rgb(16 24 40 / 3%);
+  --shadow-float: 0 16px 40px rgb(91 70 160 / 16%), 0 3px 10px rgb(16 24 40 / 6%);
+  /* Pops of colour: soft accent gradients for home tiles, stat cells and the card wash. */
+  --g-violet: linear-gradient(135deg, #A99BFA 0%, #7C6AE8 100%); --g-coral: linear-gradient(135deg, #FFB38F 0%, #F07A62 100%);
+  --g-sky: linear-gradient(135deg, #8FD0FF 0%, #4B9BEA 100%); --g-sun: linear-gradient(135deg, #FFD98A 0%, #F2A93B 100%);
+  --wash: linear-gradient(180deg, #FFFFFF 0%, #FCFAFF 100%);
+  --g-mark: linear-gradient(135deg, #3DD8B8 0%, #20C5A3 55%, #18AE8F 100%); --ledge-mark: #128C73;
   --r-sm: 10px; --r-md: 14px; --r-lg: 18px; --r-xl: 22px; --r-xxl: 28px;
-  --r-card: var(--r-xl); --r-btn: var(--r-lg); --r-tile: var(--r-md);
+  --r-card: var(--r-xxl); --r-btn: var(--r-lg); --r-tile: var(--r-md);
   --f-head: 'Inter Tight', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --f-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
@@ -35,8 +40,9 @@
     --bad: #F08A8A; --bad-soft: #3A1C1F; --info: #A9C2F6; --info-soft: #1B2742;
     --g-off: linear-gradient(135deg, #3A4356 0%, #2E3646 50%, #262D3B 100%); --ledge-off: #161B25; --on-off: #C9CFDA;
     --ledge-white: #05080F;
-    --shadow-card: 0 8px 18px rgb(0 0 0 / 30%);
-    --shadow-float: 0 14px 28px rgb(0 0 0 / 50%);
+    --shadow-card: 0 12px 32px rgb(0 0 0 / 24%), 0 1px 0 rgb(255 255 255 / 4%) inset;
+    --shadow-float: 0 16px 40px rgb(0 0 0 / 42%);
+    --wash: linear-gradient(180deg, #172036 0%, #141B2A 100%);
   }
 }
 
@@ -55,7 +61,7 @@ a { color: inherit; }
 .muted { color: var(--muted); }
 .eyebrow { font: 600 11px/14px var(--f-body); letter-spacing: 0.9px; text-transform: uppercase; color: var(--muted); }
 
-.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-card); }
+.card { background: var(--wash); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-card); }
 .chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; font: 600 11.5px/1.35 var(--f-body); background: var(--chip); color: var(--ink2); }
 .chip.ok { background: var(--ok-soft); color: var(--ok); }
 .chip.warn { background: var(--warn-soft); color: var(--warn); }

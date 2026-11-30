@@ -26,6 +26,9 @@ body { overflow: hidden; }
 .top-line .chip { flex: none; white-space: nowrap; }
 .top .raise { height: 46px; padding: 0 20px 0 16px; }
 .raise.off { background: var(--g-off); color: var(--on-off); box-shadow: 0 4px 0 var(--ledge-off); }
+.top .raise .alfred-mark { width: 22px; height: 22px; }
+.top .raise.green { background: var(--g-mark); box-shadow: 0 4px 0 var(--ledge-mark), 0 8px 20px rgb(32 197 163 / 35%); }
+.top .raise.off .alfred-mark { opacity: .55; }
 
 /* The screen: the phone's column, wider, scrolling on its own. */
 .main { grid-area: main; overflow-y: auto; }
@@ -41,6 +44,8 @@ body { overflow: hidden; }
 .glance-cell { display: flex; align-items: center; gap: 12px; min-width: 0; color: inherit; text-decoration: none; }
 .glance .tile { width: 44px; height: 44px; border-radius: 13px; }
 .glance .tile .icon { width: 20px; height: 20px; }
+.glance-cell:nth-child(3n+2) .tile:not(.green, .blue) { background: var(--g-coral); }
+.glance-cell:nth-child(3n) .tile:not(.green, .blue) { background: var(--g-sun); color: #5A3A08; }
 .glance b { display: block; margin-top: 2px; font: 700 16px/20px var(--f-head); }
 .glance b + .sub { display: block; margin-top: 2px; }
 @container (max-width: 560px) { .glance-cell { flex-direction: column; align-items: flex-start; gap: 8px; } }
