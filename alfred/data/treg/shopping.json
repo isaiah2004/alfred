@@ -1,5 +1,5 @@
 {
-  "label": "snapshot from 30 Nov",
+  "label": "sample data, not a live check",
   "recordedAt": "2026-11-30",
   "handWritten": true,
   "note": "Hand-written before a Treg token was available: plausible prices for the shape documented at https://treg.to/catalog/search?q=google+shopping (serper.google.serp.shopping). Not a real recording. Re-record with npm run treg:snapshot once TREG_TOKEN is set.",

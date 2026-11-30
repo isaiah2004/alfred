@@ -15,21 +15,31 @@ the check uses a committed snapshot, and a failing Treg never blocks the week.
   process; workers have a scrubbed environment), `ALFRED_TREG_CAP_RUN_USD` (default 0.02, hard
   ceiling 0.05), `ALFRED_TREG_CAP_WEEK_USD` (default 0.20, hard ceiling 0.50).
 - **Snapshot**: `data/treg/shopping.json`: `{ label, recordedAt, handWritten, replies: { <q>: <Treg body> } }`.
-  `npm run treg:snapshot` re-records it from the real API once a token exists (PR b).
+  `npm run treg:snapshot` re-records it from the real API once a token exists (PR b), into the
+  real store database's weekly cap, with tracking query strings stripped from merchant links.
 - **Worker** (PR b): tool `treg.shopping` (`read`), `domain/market.ts` (pure): `marketPrices(body, query)`
   → `{ offers, medianInr, lowestInr }`, `dealVsMarket(price, market)`.
 
 ## Rules
 - `treg_allowlist`: only the tool ids in `TREG_TOOLS` (read-only data tools) are ever sent.
+- `treg_job_scope`: each tool names the jobs that may call it (shopping: `checkin`), checked
+  against the run's kind in the gateway's database.
+- The run is admitted (lease, run state, `kill_all`) before any spend write or request.
 - `treg_cap_run`, `treg_cap_week`: each call reserves its tool's `maxCostUsd` before it is sent,
-  and is refused (`CAP_EXCEEDED`) if the run's or the week's Treg spend would pass its cap. The
-  reservation settles to the real cost afterwards.
+  and is refused (`CAP_EXCEEDED`) if the run's or the week's Treg spend would pass its cap. An
+  unreadable week record counts as the cap reached. The reservation settles in `finally`: to the
+  reported cost, or to `maxCostUsd` when the cost is missing or unreadable, the call timed out or
+  was aborted. A reported cost above `maxCostUsd` is clamped to it and flagged `costClamped`.
+- Requests never follow redirects, and a reply is read up to 1 MB, stopping the download past it.
 - Every request carries `X-Treg-Route-Max-Cost` (the tool's `maxCostUsd`) and an `Idempotency-Key`,
   so the one retry (timeout or 5xx) never pays twice.
 - Cost is read only from the `X-Treg-Cost-Micro` header, added to the run's `cost_usd` (the live
   cost meter and the run's cost budget) and returned in the reply, so it lands in the trace.
-- 402, 429, 5xx, a timeout or an unreadable reply falls back to the snapshot (labelled with the
-  reason), or to `source: 'none'` ("no market check"). An abort is a kill, never a fallback.
+- No token: the snapshot is used. A hand-written snapshot (`handWritten: true`) is always marked
+  `sample: true` and labelled "sample data, not a live check", everywhere it shows.
+- With a token, 402, 429, 5xx, a timeout or an unreadable reply falls back to a *recorded*
+  snapshot only, never to hand-written prices; otherwise `source: 'none'` ("no market check").
+  An abort is a kill, never a fallback.
 - `deal_vs_market` (PR b): a mid-week order is staged only if the deal price is at or under the
   market median of matching INR offers. Over it, the deal is queued for Sunday with the reason
   ("₹2,299 vs ₹2,150 usual online"). No market data: the deal is handled as before, marked

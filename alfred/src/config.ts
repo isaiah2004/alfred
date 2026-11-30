@@ -84,9 +84,7 @@ export function apiKeyFor(provider: KeyedProvider): string | undefined {
 }
 
 /** The Treg token. Read here so only config.ts touches the environment for it; only the gateway asks. */
-export function tregToken(): string | undefined {
-  return process.env.TREG_TOKEN?.trim() || undefined;
-}
+export const tregToken = (): string | undefined => process.env.TREG_TOKEN?.trim() || undefined;
 
 /**
  * USD per million input and output tokens from `ALFRED_PRICE_IN_PER_MTOK` / `ALFRED_PRICE_OUT_PER_MTOK`,

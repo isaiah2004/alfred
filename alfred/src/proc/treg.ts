@@ -1,6 +1,5 @@
-// The gateway's Treg port: the only way Alfred reaches Treg's paid data tools. It alone holds the
-// token, sends only allowlisted read-only tools, caps each call's price and each run's and week's
-// spend, and falls back to a committed snapshot, so a slow or failing Treg never holds up the week.
+// The gateway's Treg port, the only way to Treg's paid data tools: it holds the token, sends only allowlisted
+// read-only tools for their jobs, caps every price and spend, and falls back so Treg never holds up the week.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
@@ -13,128 +12,143 @@ import { canonicalJson, sha256 } from '../core/util.ts';
 
 export const TREG_URL = 'https://treg.to/call/';
 export const TREG_TIMEOUT_MS = 8000;
+/** How a hand-written snapshot is always labelled: its prices were typed in, never checked. */
+export const SAMPLE_LABEL = 'sample data, not a live check';
 const MAX_REPLY_BYTES = 1_000_000;
 const WEEK_SPEND_KEY = 'treg_week_spend';
 const DAY_MS = 86_400_000;
 
 const Shopping = z.object({ q: z.string().trim().min(1).max(120), gl: z.literal('in'), hl: z.literal('en'), num: z.literal(40) }).strict();
 
-/** Read-only data tools Alfred may call, with the most one call may cost. No other id is ever sent. */
-export const TREG_TOOLS: Record<string, { args: z.ZodType<Record<string, unknown>>; maxCostUsd: number; snapshot: string; key: string }> = {
-  'serper.google.serp.shopping': { args: Shopping, maxCostUsd: 0.01, snapshot: 'shopping.json', key: 'q' },
+/** Read-only data tools Alfred may call, the jobs allowed each, and the most one call may cost. No other id is sent. */
+export const TREG_TOOLS: Record<string, { args: z.ZodType<Record<string, unknown>>; jobs: string[]; maxCostUsd: number; snapshot: string; key: string }> = {
+  'serper.google.serp.shopping': { args: Shopping, jobs: ['checkin'], maxCostUsd: 0.01, snapshot: 'shopping.json', key: 'q' },
 };
 
 export type TregCaps = Pick<Config, 'tregCapRunUsd' | 'tregCapWeekUsd'>;
+/** `costClamped`: Treg reported over the price cap, so the cap was counted. `sample`: hand-written prices. `fallback`: why not live. */
 export interface TregReply {
-  source: 'live' | 'snapshot' | 'none';
-  toolId: string;
-  costUsd: number;
-  recordedAt?: string;
-  label?: string;
-  /** Why the live call was not used: `no_token`, `http_402`, `http_429`, `http_5xx`, `timeout`, `bad_reply`. */
-  fallback?: string;
-  callId?: string;
-  body?: unknown;
+  source: 'live' | 'snapshot' | 'none'; toolId: string; costUsd: number; costClamped?: true; sample?: true;
+  recordedAt?: string; label?: string; fallback?: string; callId?: string; body?: unknown;
 }
-/** Per call: the database for spend and cost, the run, and the lease and kill re-check before sending. */
 export interface TregCtx { db: Db; runId: string; signal: AbortSignal; admit: () => void }
-type Attempt = { ok: true; body: unknown; costUsd: number; callId?: string } | { ok: false; reason: string; costUsd: number; retry: boolean };
+type Attempt = { ok: boolean; reason: string; costUsd: number; clamped: boolean; retry: boolean; body?: unknown; callId?: string };
 
-const Snapshot = z.object({ label: z.string(), recordedAt: z.string(), replies: z.record(z.string(), z.unknown()) });
-const WeekSpend = z.object({ week: z.string(), usd: z.number() });
+const Snapshot = z.object({ label: z.string(), recordedAt: z.string(), handWritten: z.boolean().default(true), replies: z.record(z.string(), z.unknown()) });
+const WeekSpend = z.object({ week: z.string(), usd: z.number().nonnegative() });
 
-/** Monday (UTC) of the week `ms` falls in: the key the weekly Treg cap counts against. */
+// The weekly cap counts against the Monday (UTC) of the week.
 const weekOf = (ms: number) => new Date(ms - ((new Date(ms).getUTCDay() + 6) % 7) * DAY_MS).toISOString().slice(0, 10);
+
+/** Reads a reply up to MAX_REPLY_BYTES, stopping the download past it; undefined if too big or not JSON. */
+async function readCapped(res: Response): Promise<unknown> {
+  const reader = res.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  for (let part = await reader?.read(), size = 0; part && !part.done; part = await reader!.read()) {
+    if ((size += part.value.byteLength) > MAX_REPLY_BYTES) { await reader!.cancel(); return undefined; }
+    chunks.push(part.value);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return undefined; /* unreadable: the caller falls back */ }
+}
 
 /** Calls Treg for a leased run; the gateway checks the lease first. */
 export class TregPort {
   private spent = new Map<string, number>();
   private o: { token?: string; caps: TregCaps; snapshotDir: string; fetch?: typeof fetch; now?: () => number; timeoutMs?: number };
 
-  constructor(o: TregPort['o']) {
-    this.o = o;
-  }
+  constructor(o: TregPort['o']) { this.o = o; }
 
   /**
-   * Refuses any tool off the allowlist, and any call whose most possible price would pass the run's
-   * or the week's cap, reserving that price before the request. Every failure but an abort falls back.
+   * Refuses a tool off the allowlist or its jobs, and admits the run (lease, kill) before any write. A live call
+   * reserves its top price against the run's and week's caps and settles in `finally`, an unknown charge at that price.
    */
   async call(ctx: TregCtx, toolId: string, args: Record<string, unknown>): Promise<TregReply> {
     const tool = Object.hasOwn(TREG_TOOLS, toolId) ? TREG_TOOLS[toolId] : undefined;
     if (!tool) throw new ToolError('POLICY_DENIED', `treg_allowlist: ${toolId} is not an allowed Treg tool`, { rule: 'treg_allowlist' });
+    if (!tool.jobs.includes(ctx.db.getRun(ctx.runId)?.kind ?? '')) throw new ToolError('POLICY_DENIED', `treg_job_scope: ${toolId} is only for ${tool.jobs.join(', ')}`, { rule: 'treg_job_scope' });
     const parsed = tool.args.safeParse(args);
     if (!parsed.success) throw new ToolError('INVALID_ARGS', `invalid arguments for ${toolId}`);
-    const body = parsed.data;
-    const token = this.o.token;
-    if (!token) return this.snapshot(toolId, String(body[tool.key]), 'no_token');
-    const week = weekOf((this.o.now ?? followClock(() => ctx.db.getControl(CLOCK_MARK)).now)());
-    const max = tool.maxCostUsd;
-    this.reserve(ctx, week, max);
+    const [body, token, max] = [parsed.data, this.o.token, tool.maxCostUsd];
     ctx.admit();
+    if (!token) return this.snapshot(toolId, String(body[tool.key]), 'no_token', true);
+    const week = weekOf((this.o.now ?? followClock(() => ctx.db.getControl(CLOCK_MARK)).now)());
+    this.reserve(ctx, week, max);
     const idem = sha256(`${ctx.runId}:${toolId}:${canonicalJson(body)}`).slice(0, 32);
-    let result: Attempt = { ok: false, reason: 'timeout', costUsd: 0, retry: true };
-    let charged = 0;
-    for (let attempt = 0; attempt < 2 && !result.ok && result.retry; attempt++) {
-      result = await this.send(toolId, max, token, idem, body, ctx.signal);
-      charged += result.costUsd;
+    let [result, charged, clamped]: [Attempt | undefined, number, boolean] = [undefined, 0, false];
+    try {
+      for (let attempt = 0; attempt < 2 && (!result || result.retry); attempt++) {
+        result = undefined;
+        result = await this.send(toolId, max, token, idem, body, ctx.signal);
+        [charged, clamped] = [charged + result.costUsd, clamped || result.clamped];
+      }
+    } finally {
+      // The retry reuses the idempotency key, so a call costs at most `max`; one cut short by an abort counts at it.
+      charged = result ? Math.min(charged, max) : max;
+      this.settle(ctx, week, max, charged);
+      if (charged > 0) ctx.db.addCost(ctx.runId, charged);
     }
-    // A timeout may still have been charged upstream, so it keeps its reservation.
-    this.settle(ctx, week, max, result.ok || result.reason !== 'timeout' ? charged : Math.max(charged, max));
-    if (charged > 0) ctx.db.addCost(ctx.runId, charged);
-    if (result.ok) return { source: 'live', toolId, costUsd: charged, callId: result.callId, body: result.body };
-    return { ...this.snapshot(toolId, String(body[tool.key]), result.reason), costUsd: charged };
+    const done = { ...result!, costUsd: charged, ...(clamped && { costClamped: true as const }) };
+    if (done.ok) return { source: 'live', toolId, costUsd: done.costUsd, costClamped: done.costClamped, callId: done.callId, body: done.body };
+    // With a token, a failed call never falls back to hand-written prices: only to a recorded snapshot.
+    return { ...this.snapshot(toolId, String(body[tool.key]), done.reason, false), costUsd: done.costUsd, costClamped: done.costClamped };
   }
 
   private async send(toolId: string, max: number, token: string, idem: string, body: unknown, signal: AbortSignal): Promise<Attempt> {
     const headers = { 'content-type': 'application/json', 'x-treg-token': token, 'x-treg-route-max-cost': String(max), 'idempotency-key': idem };
-    let res: Response;
     try {
-      res = await withTimeout(this.o.timeoutMs ?? TREG_TIMEOUT_MS, signal, (s) => (this.o.fetch ?? fetch)(TREG_URL + toolId, { method: 'POST', headers, body: JSON.stringify(body), signal: s }));
+      return await withTimeout(this.o.timeoutMs ?? TREG_TIMEOUT_MS, signal, async (s) => {
+        // No redirects: the token header must never follow one to another host.
+        const res = await (this.o.fetch ?? fetch)(TREG_URL + toolId, { method: 'POST', headers, body: JSON.stringify(body), signal: s, redirect: 'error' });
+        const raw = res.headers.get('x-treg-cost-micro')?.trim() ?? '';
+        const reported = /^\d{1,12}$/.test(raw) ? Number(raw) / 1e6 : undefined;
+        // A missing or unreadable cost counts as the most the call could cost.
+        const cost = { costUsd: reported === undefined ? max : Math.min(reported, max), clamped: reported !== undefined && reported > max };
+        if (!res.ok) await res.body?.cancel();
+        if (!res.ok) return { ok: false, reason: res.status >= 500 ? 'http_5xx' : `http_${res.status}`, retry: res.status >= 500, ...cost };
+        const json = await readCapped(res);
+        if (json === undefined) return { ok: false, reason: 'bad_reply', retry: false, ...cost };
+        return { ok: true, reason: 'ok', retry: false, body: json, callId: res.headers.get('x-treg-call-id') ?? undefined, ...cost };
+      });
     } catch (e) {
-      // An abort is the kill switch: it stops the run, it is never papered over with a snapshot.
+      // An abort is the kill switch: it stops the run, never papered over with a snapshot.
       if (signal.aborted) throw e;
-      return { ok: false, reason: 'timeout', costUsd: 0, retry: true };
+      // The request may have reached Treg and been charged, so it counts at the cap.
+      const timeout = e instanceof ToolError && e.code === 'TIMEOUT';
+      return { ok: false, reason: timeout ? 'timeout' : 'network', retry: timeout, costUsd: max, clamped: false };
     }
-    const micro = Number(res.headers.get('x-treg-cost-micro') ?? 0);
-    const costUsd = Number.isFinite(micro) && micro > 0 ? micro / 1e6 : 0;
-    if (res.status >= 500) return { ok: false, reason: 'http_5xx', costUsd, retry: true };
-    if (!res.ok) return { ok: false, reason: `http_${res.status}`, costUsd, retry: false };
-    const text = await res.text();
-    let json: unknown;
-    try { json = text.length <= MAX_REPLY_BYTES ? JSON.parse(text) : undefined; } catch { json = undefined; /* unreadable: falls back below */ }
-    if (json === undefined) return { ok: false, reason: 'bad_reply', costUsd, retry: false };
-    return { ok: true, body: json, costUsd, callId: res.headers.get('x-treg-call-id') ?? undefined };
   }
 
-  private weekSpend(db: Db, week: string): number {
+  /** This week's Treg spend; undefined when the stored state is unreadable, which counts as the cap reached. */
+  private weekSpend(db: Db, week: string): number | undefined {
     const raw = db.getControl(WEEK_SPEND_KEY);
     let stored: z.infer<typeof WeekSpend> | undefined;
-    try { stored = raw === undefined ? undefined : WeekSpend.safeParse(JSON.parse(raw)).data; } catch { stored = undefined; /* unreadable counts as nothing spent yet */ }
-    return stored?.week === week ? stored.usd : 0;
+    try { stored = raw === undefined ? { week, usd: 0 } : WeekSpend.safeParse(JSON.parse(raw)).data; } catch { return undefined; /* fails closed */ }
+    return stored && (stored.week === week ? stored.usd : 0);
   }
 
   private reserve({ db, runId }: TregCtx, week: string, max: number): void {
-    const run = this.spent.get(runId) ?? 0;
-    const { tregCapRunUsd, tregCapWeekUsd } = this.o.caps;
+    const [run, used, { tregCapRunUsd, tregCapWeekUsd }] = [this.spent.get(runId) ?? 0, this.weekSpend(db, week), this.o.caps];
     if (run + max > tregCapRunUsd) throw new ToolError('CAP_EXCEEDED', `treg_cap_run: $${run.toFixed(4)} + $${max} would pass the run's Treg cap of $${tregCapRunUsd}`, { rule: 'treg_cap_run' });
-    const used = this.weekSpend(db, week);
-    if (used + max > tregCapWeekUsd) throw new ToolError('CAP_EXCEEDED', `treg_cap_week: $${used.toFixed(4)} + $${max} would pass the week's Treg cap of $${tregCapWeekUsd}`, { rule: 'treg_cap_week' });
+    if (used === undefined || used + max > tregCapWeekUsd) {
+      throw new ToolError('CAP_EXCEEDED', `treg_cap_week: ${used === undefined ? 'unreadable spend' : `$${used.toFixed(4)} + $${max}`} would pass the week's Treg cap of $${tregCapWeekUsd}`, { rule: 'treg_cap_week' });
+    }
     this.spent.set(runId, run + max);
     db.setControl(WEEK_SPEND_KEY, JSON.stringify({ week, usd: used + max }));
   }
 
   private settle({ db, runId }: TregCtx, week: string, max: number, actual: number): void {
     this.spent.set(runId, (this.spent.get(runId) ?? 0) - max + actual);
-    db.setControl(WEEK_SPEND_KEY, JSON.stringify({ week, usd: this.weekSpend(db, week) - max + actual }));
+    const used = this.weekSpend(db, week);
+    if (used !== undefined) db.setControl(WEEK_SPEND_KEY, JSON.stringify({ week, usd: Math.max(0, used - max + actual) }));
   }
 
-  private snapshot(toolId: string, key: string, fallback: string): TregReply {
+  private snapshot(toolId: string, key: string, fallback: string, allowSample: boolean): TregReply {
     const file = join(this.o.snapshotDir, TREG_TOOLS[toolId].snapshot);
     let snap: z.infer<typeof Snapshot> | undefined;
     try { snap = existsSync(file) ? Snapshot.safeParse(JSON.parse(readFileSync(file, 'utf8'))).data : undefined; } catch { snap = undefined; /* unreadable: no market check */ }
     const body = snap && Object.hasOwn(snap.replies, key) ? snap.replies[key] : undefined;
-    if (!snap || body === undefined) return { source: 'none', toolId, costUsd: 0, fallback };
-    return { source: 'snapshot', toolId, costUsd: 0, recordedAt: snap.recordedAt, label: snap.label, fallback, body };
+    if (!snap || body === undefined || (snap.handWritten && !allowSample)) return { source: 'none', toolId, costUsd: 0, fallback };
+    return { source: 'snapshot', toolId, costUsd: 0, recordedAt: snap.recordedAt, ...(snap.handWritten ? { sample: true, label: SAMPLE_LABEL } : { label: snap.label }), fallback, body };
   }
 }
 

@@ -220,12 +220,16 @@ test('a kill committed the instant a write is stamped is seen by its check, so n
   assert.equal(gw.writes.length, 0);
 });
 
-test('a treg tool goes through the gateway only with a lease, and reads the snapshot with no token', async (t) => {
+test('a treg tool goes through the gateway only for a leased, running check-in, and reads the sample with no token', async (t) => {
   const treg = new TregPort({ caps: { tregCapRunUsd: 0.02, tregCapWeekUsd: 0.2 }, snapshotDir: join(ROOT, 'data', 'treg') });
-  const { client, url } = await setup(t, { treg });
-  const args = { q: 'whey protein', gl: 'in', hl: 'en', num: 40 };
-  const r = await client.call('treg.serper.google.serp.shopping', args, signal) as { source: string };
-  assert.equal(r.source, 'snapshot');
-  await assert.rejects(new GatewayClient(url, 'run2', 'cap1').call('treg.serper.google.serp.shopping', args, signal), code('NO_LEASE'));
-  await assert.rejects(client.call('treg.serper.google.serp.organic', args, signal), code('POLICY_DENIED'));
+  const { client, url, gw, db } = await setup(t, { treg });
+  db.createRun({ id: 'chk', kind: 'checkin', trigger: 'test' });
+  gw.grant('chk', 'capc');
+  const [tool, args, checkin] = ['treg.serper.google.serp.shopping', { q: 'whey protein', gl: 'in', hl: 'en', num: 40 }, new GatewayClient(url, 'chk', 'capc')] as const;
+  const r = await checkin.call(tool, args, signal) as { source: string; sample: boolean };
+  assert.deepEqual([r.source, r.sample], ['snapshot', true]);
+  await assert.rejects(new GatewayClient(url, 'run2', 'cap1').call(tool, args, signal), code('NO_LEASE'));
+  await assert.rejects(client.call(tool, args, signal), code('POLICY_DENIED'));
+  db.setControl('kill_all', 'on');
+  await assert.rejects(checkin.call(tool, args, signal), code('POLICY_DENIED'));
 });
