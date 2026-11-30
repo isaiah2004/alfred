@@ -3,6 +3,7 @@
 import { api, live } from './api.js';
 import { confirmSheet } from './kit.js';
 import { standing } from './mobile-model.js';
+import { keepsPaid } from './paidcalls.js';
 
 const KEPT_EVENTS = 300;
 export const OFF_SHEET = { title: 'Turn Alfred off?', body: 'He’ll stop right away and won’t order anything until you turn him back on.', yes: 'Turn off', no: 'Keep him on' };
@@ -12,6 +13,8 @@ export const ask = { off: () => confirmSheet(OFF_SHEET) };
 export const state = { data: null, upcoming: null, budget: null, waiting: 0, killed: false, busy: false, offline: false, error: '' };
 const open = new Set(); // disclosures left open, kept across redraws
 const events = new Map(); // recent bus events by id, for What Alfred did
+const pinned = new Map(); // every Treg and Keenable call and its verdict, kept after it leaves `events`
+const KEPT_PAID = 180; // entries: a call, its result and its verdict are three
 let latestId = 0;
 let polled = 0;
 let version = 0;
@@ -26,6 +29,12 @@ function keep(e) {
   events.set(e.id, e);
   latestId = Math.max(latestId, e.id);
   if (events.size > KEPT_EVENTS) events.delete(Math.min(...events.keys()));
+  if (keepsPaid(e)) pinned.set(e.id, e);
+  // Over the cap, the oldest run's paid events go together, so a call never outlives its result.
+  if (pinned.size > KEPT_PAID) {
+    const oldest = pinned.get(Math.min(...pinned.keys())).runId;
+    for (const [id, p] of pinned) if (p.runId === oldest) pinned.delete(id);
+  }
 }
 
 // What is coming up changes slowly, so it is fetched once a minute, not on every poll.
@@ -54,7 +63,7 @@ async function load() {
       : { cap: status.capPerWeek, spent: status.weekSpend, perOrder: status.capPerOrder, left: Math.max(0, status.capPerWeek - status.weekSpend) };
     const pending = [sessions.week, ...(sessions.midweek ?? [])].filter(Boolean).map(standing).filter((n) => n.open);
     const waiting = pending.flatMap((n) => n.left).reduce((t, c) => t + c.total, 0);
-    Object.assign(state, { data: { ...sessions, running }, upcoming, killed: status.killAll, offline: false, sim, simDone: status.clock?.done === true, budget, weekLeft: budget?.left ?? null, waiting });
+    Object.assign(state, { data: { ...sessions, running, runs: status.runs }, upcoming, killed: status.killAll, offline: false, sim, simDone: status.clock?.done === true, budget, weekLeft: budget?.left ?? null, waiting });
   } catch {
     state.offline = true;
   }
@@ -126,7 +135,7 @@ const resume = () => stopOrStart('Alfred didn’t turn back on. Try again', api.
 export const toggle = () => (Date.now() < quietUntil ? undefined : state.killed ? resume() : turnOff());
 
 /** What every screen gets: the state plus the changes it may make. */
-export const context = () => ({ ...state, open, events, pick, approve, resume });
+export const context = () => ({ ...state, open, events, pinned, pick, approve, resume });
 
 export function start(onDraw) {
   draw = onDraw;

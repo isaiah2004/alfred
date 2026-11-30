@@ -40,10 +40,11 @@ function aiSpend(s) {
   const offline = runs[0]?.provider === 'offline';
   const note = !runs.length ? 'Nothing has run yet' : offline ? 'No AI model was used for the latest run' : 'Across your recent runs';
   return div('card you-card',
-    top('spark', '', 'Spent on AI so far', note),
+    top('spark', '', 'Spent on AI and web data so far', note),
     el('p', { className: 'figure num' }, total > 0 && total < 0.01 ? '< $0.01' : usd(total)),
-    offline ? span('sub', 'This run used Alfred’s built-in planner, so there was nothing to pay.')
-      : s.costBudgetUsd !== null && span('sub', `Each run stops before it spends more than ${usd(s.costBudgetUsd)} on AI.`));
+    // Treg and Keenable calls are paid on the same run, so a run with no model can still cost something.
+    offline && total === 0 ? span('sub', 'This run used Alfred’s built-in planner, so there was nothing to pay.')
+      : s.costBudgetUsd !== null && span('sub', `Each run stops before it spends more than ${usd(s.costBudgetUsd)} on AI and web data.`));
 }
 
 function tasteRules(d) {

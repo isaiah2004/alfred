@@ -1,6 +1,7 @@
 // The trace in the customer's words: bus events and run summaries become short first-person sentences.
 // Pure, no DOM. Job names, tool names, seq numbers, hashes and rule ids never reach the text.
 import { money, plural, storeName, weekday, words } from './format.js';
+import { isPaid, paidSentence } from './paidcalls.js';
 
 /** A need or wish id as a thing: need_pantry_rolled_oats → rolled oats, need_gift_p_meera_… → Meera's gift. */
 export function thing(id) {
@@ -95,9 +96,12 @@ function step(d, ts) {
 }
 
 /** The sentences for one bus event. */
-function sentences(e, searches) {
+function sentences(e, searches, asked) {
   const d = e.data ?? {};
   if (e.type === 'trace.step') return step(d, e.ts);
+  // A Treg or Keenable call is told once, by its result: what came back and what it cost.
+  if (e.type === 'trace.tool_call' && isPaid(d.tool)) { asked.set(d.tool, d); return []; }
+  if (e.type === 'trace.tool_result' && isPaid(d.tool)) return [paidSentence(d, asked.get(d.tool))];
   if (e.type === 'trace.tool_call' && /^check the price/.test(d.why ?? '')) { searches.push(d.tool); return []; }
   // A refusal or a stop is told once, by its policy line or the kill, not again as a store that didn't answer.
   if (e.type === 'trace.tool_result' && d.ok === false) return /^(POLICY_DENIED|NEEDS_APPROVAL|ABORTED)$/.test(d.error?.code ?? '') ? [] : [bad(`${shop(d.tool)} didn’t answer.`)];
@@ -120,6 +124,8 @@ function sentences(e, searches) {
 
 const WORKING = { sync: 'Checking prices, your calendar and your workouts', 'pantry.tick': 'Checking your pantry', checkin: 'Looking at what changed',
   weekly: 'Planning your week and filling the carts', followup: 'Following your orders', checkout: 'Placing your order' };
+/** What a job is doing while it runs, in words. */
+export const workingOn = (job) => from(WORKING, job) ?? 'Working on it';
 const RAN = { weekly: 'I planned your week and filled the carts.', followup: 'I followed up on your orders.', checkin: 'I went through what changed.' };
 
 /** One finished run (a timeline run or `run_finished` data) as a sentence, or null when it found nothing worth telling. */
@@ -138,21 +144,25 @@ const fresh = (rows) => rows.filter((r, i) => !rows.slice(i + 1).some((later) =>
  * The checklist, oldest first: `{ text, state }` with state 'done', 'bad', 'ask' (waiting for you) or 'wait' (in progress).
  * `runs` are timeline runs from before the oldest event; `asks` are picks still open; `running` are live run ids.
  */
-export function activitySteps(events, { runs = [], asks = [], running = [] } = {}) {
-  const sorted = (events ?? []).filter(Boolean).sort((a, b) => a.id - b.id);
-  const first = sorted[0]?.ts ?? '9999';
+export function activitySteps(events, { runs = [], asks = [], running = [], pinned = [] } = {}) {
+  const recent = (events ?? []).filter(Boolean);
+  const first = recent.reduce((min, e) => (e.ts < min ? e.ts : min), '9999');
+  // Paid calls kept past the window are told too; the older run summaries still start where the window does.
+  const ids = new Set(recent.map((e) => e.id));
+  const sorted = [...recent, ...pinned.filter((e) => e && !ids.has(e.id))].sort((a, b) => a.id - b.id);
   const rows = runs.filter((r) => r?.startedAt < first).map(runSentence).filter(Boolean);
   const byRun = new Map();
   for (const e of sorted) byRun.set(e.runId ?? e.id, [...(byRun.get(e.runId ?? e.id) ?? []), e]);
   for (const group of byRun.values()) {
     const searches = [];
-    const said = group.flatMap((e) => sentences(e, searches));
+    const asked = new Map();
+    const said = group.flatMap((e) => sentences(e, searches, asked));
     if (searches.length) rows.push(done(`I checked prices for ${plural(searches.length, 'wishlist item')} at ${stores(searches)}.`));
     // A finished run is summed up when it failed, or when nothing else it did was worth a line.
     const end = runSentence(group.find((e) => e.type === 'run_finished')?.data);
     rows.push(...said, ...(end && (end.state === 'bad' || !said.length) ? [end] : []));
   }
-  const live = sorted.filter((e) => e.type === 'run_started' && running.includes(e.runId)).map((e) => ({ text: `${from(WORKING, e.data?.job) ?? 'Working on it'}…`, state: 'wait' }));
+  const live = sorted.filter((e) => e.type === 'run_started' && running.includes(e.runId)).map((e) => ({ text: `${workingOn(e.data?.job)}…`, state: 'wait' }));
   return [...fresh(rows), ...asks.map((a) => ({ text: `I’m waiting for your pick on ${a}.`, state: 'ask' })), ...live];
 }
 
