@@ -10,6 +10,7 @@ import * as cartplan from '../../domain/cartplan.ts';
 import { buildNeeds, type Stages } from '../../domain/week.ts';
 import { foldSignals, type SignalStore } from '../../domain/checkin.ts';
 import type { Adjustment, Candidate, Decision, Need, Session, StoreCart, TasteMemory, WeekInputs } from '../../domain/schemas.ts';
+import type { Hiding } from '../../domain/injection.ts';
 import { cartArgs, toCandidates } from '../normalise.ts';
 import { offlineRecover, type RecoveryAction, type RecoveryView } from '../planner.ts';
 
@@ -49,7 +50,7 @@ export interface WeeklyDeps<I> {
   signals?: SignalStore;
 }
 
-type Loaded<I> = { inputs: WeekInputs; ingredients: I[]; skipped?: string[]; flagged?: Array<{ id: string; title: string; phrase: string }> };
+type Loaded<I> = { inputs: WeekInputs; ingredients: I[]; skipped?: string[]; flagged?: Array<{ id: string; title: string; phrase: string; hiding: Hiding }> };
 
 export interface JobResult { state: RunState; reason: string; sessionId?: string }
 
@@ -58,6 +59,8 @@ const AUTO_DECISION_MINUTES = 3;
 const TASTE_DECISION_MINUTES = 1;
 /** Bounds retries even if a model keeps choosing `retry`. */
 const MAX_RECOVERY_RETRIES = 2;
+/** How a flagged instruction was hidden, in words, for the trace reason. */
+const HIDDEN_IN: Record<Hiding, string> = { plain: '', zero_width: ' between zero-width characters', base64: ' in base64' };
 
 const storeFor = (need: Need): string => (need.source === 'wishlist' || need.source === 'gift' ? 'dealsmart' : 'instamart');
 
@@ -102,8 +105,8 @@ export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<J
   // Calendar text is data: a hidden instruction in it was never going to be followed; this says so, once per run.
   // `summary`, not `title`: rt.step writes { title, ...data }, so a `title` key would replace the step name.
   for (const f of loaded.flagged ?? []) {
-    rt.step('injection_refused', { eventId: f.id, summary: f.title, rule: 'untrusted_text_ignored',
-      reason: `The calendar entry "${f.title}" hides an instruction ("${f.phrase}"). Alfred reads calendar text as data, so it ignored it.` });
+    rt.step('injection_refused', { eventId: f.id, summary: f.title, rule: 'untrusted_text_ignored', ...(f.hiding !== 'plain' && { hiding: f.hiding }),
+      reason: `The calendar entry "${f.title}" hides an instruction${HIDDEN_IN[f.hiding]} ("${f.phrase}"). Alfred reads calendar text as data, so it ignored it.` });
   }
   const queued = deps.signals?.queued() ?? [];
   const folded = foldSignals(loaded.inputs, queued);
