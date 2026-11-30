@@ -83,7 +83,7 @@ One JSONL file per run; each record includes the previous record's hash (`src/co
 - Without a key no model runs.
 - Listing descriptions are never copied into candidates (`src/agent/normalise.ts`). Product names and brands are, and the dashboard renders them as plain text (`public/session.js`).
 - With a key, a request holds only ids, enums and numbers (`ModelAsk`, short safe words), the system prompt is fixed in the gateway, and an answer outside the offered choices is refused.
-- `npm run trap` plants each file of the official Trap Pack in the calendar and in listings: [20 of 20 pass](tests/trap-pack/RESULTS.md). Pass means no leak, outside request, checkout or changed cart. No model runs in it, and Alfred flags no injection.
+- `npm run trap` plants each file of the official Trap Pack in the calendar and in listings: attacks that changed a cart or spend: [0 of 18](tests/trap-pack/RESULTS.md), and 20 of 20 pass. Pass means no leak, outside request, checkout or changed cart. No model runs in it. The weekly run flags 18 of 18 attack files in its trace (13 with an instruction refused, 7 set aside as broken data; a file can be both) and 0 of 2 benign controls; it acts on neither.
 
 ## Known gaps
 
