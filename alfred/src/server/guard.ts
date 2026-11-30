@@ -9,8 +9,11 @@ export interface Refusal {
   error: string;
 }
 
-/** One guard per dashboard start, each with a new token that only the served page learns. */
-export function createGuard() {
+/**
+ * One guard per dashboard start, each with a new token that only the served page learns.
+ * `forwarded(port)` is the one extra host a codespace's private port forwarding names, if any.
+ */
+export function createGuard(forwarded?: (port: number) => string | undefined) {
   const token = randomBytes(32).toString('hex');
   const expected = Buffer.from(sha256(token));
   return {
@@ -19,11 +22,12 @@ export function createGuard() {
     check(req: IncomingMessage, path: string, port: number): Refusal | null {
       // A rebound DNS name reaches this socket but still sends its own name as the host.
       const { host, origin } = req.headers;
-      if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) {
+      const fwd = forwarded?.(port);
+      if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}` && (fwd === undefined || host !== fwd)) {
         return { status: 421, rule: 'wrong_host', error: 'unknown host' };
       }
       if (req.method === 'GET') return null;
-      const sameOrigin = origin === undefined ? req.headers['sec-fetch-site'] === 'same-origin' : origin === `http://${host}`;
+      const sameOrigin = origin === undefined ? req.headers['sec-fetch-site'] === 'same-origin' : origin === `http://${host}` || (fwd !== undefined && origin === `https://${fwd}`);
       if (!sameOrigin) return { status: 403, rule: 'cross_origin', error: 'cross-site request refused' };
       // Engaging the kill switch only stops things, so a page left open across a restart can still do it.
       if (req.method === 'POST' && path === '/api/kill') return null;

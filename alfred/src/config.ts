@@ -113,3 +113,23 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
   mkdirSync(cfg.tracesDir, { recursive: true });
   return cfg;
 }
+
+/** Optional partner keys. None is needed for the demo; each enables one live integration. */
+const OPTIONAL_KEYS = [
+  { name: 'KEENABLE_API_KEY', enables: 'Keenable web search: live deal and price lookups beyond the mock DealsMart' },
+  { name: 'TREG_TOKEN', enables: 'Treg: one token for third-party APIs, for live lookups beyond the mock stores' },
+];
+
+/** Whether each optional key is set. Only a boolean leaves here, so no value can reach a log. */
+export function optionalKeys(): Array<{ name: string; enables: string; set: boolean }> {
+  return OPTIONAL_KEYS.map((k) => ({ ...k, set: (process.env[k.name] ?? '').trim() !== '' }));
+}
+
+/**
+ * The host a GitHub Codespaces browser tab names for a forwarded port, or undefined outside a codespace.
+ * The dashboard guard accepts exactly this name besides the loopback ones.
+ */
+export function forwardedHost(port: number): string | undefined {
+  const name = process.env.CODESPACE_NAME?.trim().toLowerCase(), domain = process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN?.trim().toLowerCase();
+  return name && domain ? `${name}-${port}.${domain}` : undefined;
+}
