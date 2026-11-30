@@ -191,7 +191,7 @@ export const Session = z.object({
   id: z.string(),
   runId: z.string(),
   weekStart: isoDate,
-  status: z.enum(['draft', 'ready', 'approved', 'submitted', 'partial', 'failed', 'killed']),
+  status: z.enum(['draft', 'ready', 'approved', 'submitted', 'partial', 'failed', 'killed', 'expired']),
   needs: z.array(Need),
   adjustments: z.array(Adjustment),
   carts: z.array(StoreCart),

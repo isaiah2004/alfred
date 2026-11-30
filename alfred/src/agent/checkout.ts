@@ -14,7 +14,8 @@ import { CartLine, Session, type StoreCart, type StoreResult } from '../domain/s
 /** What the Session page calls. Each method saves the session and returns it. */
 export interface SessionActions {
   pick(sessionId: string, decisionId: string, optionId: string): Promise<Session>;
-  approveAll(sessionId: string): Session;
+  /** `authority` is who approved: the user's click, or `mandate:<id>` for a cart inside a signed mandate. */
+  approveAll(sessionId: string, authority?: string): Session;
   submit(sessionId: string): Promise<Session>;
 }
 
@@ -135,9 +136,10 @@ export function createSessionActions(deps: {
       }
     },
 
-    approveAll(sessionId) {
+    approveAll(sessionId, authority = 'user_click') {
       unlocked(sessionId);
       const before = load(sessionId);
+      if (before.status === 'expired') refuse(before, 'midweek_expired', 'this request expired unanswered; nothing was bought');
       const s = settleUnanswerable(before);
       for (const d of s.decisions) {
         if (before.decisions.find((b) => b.id === d.id)?.status !== d.status) step('decision_settled', { sessionId, decisionId: d.id, rule: d.rule, reason: d.reason });
@@ -163,7 +165,7 @@ export function createSessionActions(deps: {
         held.set(key(s, c.storeId), token);
         results = [...results.filter((x) => x.storeId !== c.storeId), { storeId: c.storeId, status: 'pending', tokenId: token.split('.')[0], approvedHash: c.hash }];
       }
-      step('approval', { sessionId, mode: 'token', comboHash: comboHash(s.carts), stores: carts.map((c) => ({ storeId: c.storeId, hash: c.hash, total: c.total })), reason: caps.reason });
+      step('approval', { sessionId, mode: 'token', authority, comboHash: comboHash(s.carts), stores: carts.map((c) => ({ storeId: c.storeId, hash: c.hash, total: c.total })), reason: caps.reason });
       return save({ ...s, results, comboHash: comboHash(s.carts), status: 'approved' });
     },
 

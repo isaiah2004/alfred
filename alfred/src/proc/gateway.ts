@@ -14,6 +14,7 @@ import { LEASE_MS, type Config } from '../config.ts';
 import { CLOCK_MARK, followClock } from '../core/clock.ts';
 import { Db } from '../core/db.ts';
 import { ToolError, asToolError } from '../core/errors.ts';
+import { assertMandate } from '../core/mandatedb.ts';
 import { ApprovalTokens } from '../core/tokens.ts';
 import { readJson, sha256 } from '../core/util.ts';
 import type { StoreCart } from '../domain/schemas.ts';
@@ -223,6 +224,7 @@ export class Gateway {
     this.assertRunning(runId);
     if (cart) {
       const check = this.tokens.verify(approvalToken, { cartHash: cart.hash, total: cart.total });
+      if (check.ok) assertMandate(this.db, check.id!, cart); // a token minted under a mandate needs it still active and the cart inside it
       if (!check.ok || !this.tokens.consume(check.id!)) throw new ToolError('TOKEN_INVALID', check.ok ? 'token already used' : check.reason);
     }
     const record: WriteRecord = { id: this.writes.length + 1, runId, tool, acceptedMs };

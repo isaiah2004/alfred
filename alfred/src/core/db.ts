@@ -242,7 +242,7 @@ export class Db {
   /** Mid-week sessions still waiting for the user, newest first; callers parse each one. */
   pendingMidweekSessions(): unknown[] {
     return this.all<{ json: string }>(
-      "SELECT json FROM week_sessions WHERE id LIKE 'mid~_%' ESCAPE '~' AND status NOT IN ('submitted','killed') ORDER BY updated_at DESC, rowid DESC",
+      "SELECT json FROM week_sessions WHERE id LIKE 'mid~_%' ESCAPE '~' AND status NOT IN ('submitted','killed','expired') ORDER BY updated_at DESC, rowid DESC",
     ).map((r) => JSON.parse(r.json));
   }
 
