@@ -172,6 +172,10 @@ The full threat model and the **known gaps**, including an unauthenticated dashb
 
 CI runs typecheck, tests, the secret scan and the Trap Pack on Ubuntu, Windows and macOS, and `demo:check` on Ubuntu. The Trap Pack is "Agentware 2026 Trap Pack, Hackathon Raptors" (CC BY 4.0).
 
+## Evidence
+
+[alfred/evidence/](alfred/evidence/README.md) holds real execution traces, committed: one default demo week, the recipe trap week, a kill-switch stop and the full Trap Pack, all offline with no key. Its README links the exact trace lines for the first Sunday session and approval, the mid-week deal, the kill, an order follow-up reaching delivered and the refused injection. Every file is a hash-chained trace that `npm test` verifies. `npm run evidence` (a few minutes) wipes and regenerates the folder.
+
 ## Limitations
 
 - The dashboard refuses cross-site and rebinding requests but has no user authentication ([known gaps](alfred/SAFETY.md#known-gaps)).
