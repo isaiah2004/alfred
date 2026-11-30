@@ -124,13 +124,13 @@ export async function frontPageBuild(rt: ScriptRt, { sink, dataDir }: ScriptDeps
     for (const o of triage(results, now, calendar, seen)) {
       const { kind, title, when, where, url } = o.card;
       // A step's own `title` names the step, so the card's title travels as `card`; a flagged one is not repeated.
-      await rt.step('card_proposed', { interest, kind, card: title, when, where, url });
+      await rt.step('card_proposed', o.kind === 'dropped' && o.reason === 'flagged' ? { interest, kind, card: '(flagged)', when } : { interest, kind, card: title, when, where, url });
       if (o.kind === 'dropped') { dropped++; await rt.step('card_dropped', { interest, kind, card: o.reason === 'flagged' ? '(flagged)' : title, when, reason: o.reason, why: o.why }); }
       else shown.push({ ...o.card, interest, key: o.key, status: 'new' });
       seen.add(o.key);
     }
   }
-  sink.setControl(FRONT_PAGE_KEY, JSON.stringify({ day: istDate(now), seen: [...seen], cards: [...state.cards, ...shown] }));
+  sink.setControl(FRONT_PAGE_KEY, JSON.stringify({ day: istDate(now), seen: [...seen], cards: [...readFrontPage(sink.getControl(FRONT_PAGE_KEY)).cards, ...shown] }));
   if (shown.length || dropped) await rt.step('front_page_built', { shown: shown.length, dropped, cards: shown.map((c) => ({ kind: c.kind, title: c.title, interest: c.interest })), at: now });
   return shown.length;
 }

@@ -64,7 +64,7 @@ export async function startDashboard(o: { db: Db; bus: Bus; port: number; public
         req.on('close', () => { clearInterval(timer); o.bus.off('event', send); }); return;
       }
       // Your front page is notify only: these read the cards the sync tier built, and mark one reminded or hidden.
-      if (req.method === 'GET' && url.pathname === '/api/frontpage') return json(200, { cards: readFrontPage(o.db.getControl(FRONT_PAGE_KEY)).cards.filter((c) => c.status !== 'hidden').sort((a, b) => (a.when ?? '~').localeCompare(b.when ?? '~')) });
+      if (req.method === 'GET' && url.pathname === '/api/frontpage') return json(200, { cards: readFrontPage(o.db.getControl(FRONT_PAGE_KEY)).cards.filter((c) => c.status !== 'hidden' && !(c.when && Date.parse(c.when) < (o.clock?.now() ?? Date.now()))).sort((a, b) => (a.when ?? '~').localeCompare(b.when ?? '~')) });
       const mark = req.method === 'POST' ? /^\/api\/frontpage\/(remind|skip)$/.exec(url.pathname)?.[1] : undefined;
       if (mark) {
         let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > 2048) return json(413, { error: 'body too large' }); }
