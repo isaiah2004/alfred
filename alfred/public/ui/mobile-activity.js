@@ -1,7 +1,7 @@
 // What Alfred did: the trace as a checklist in plain words, newest last. Rules is everything code settled this week.
 import { api, el } from './api.js';
 import { activitySteps, openPicks } from './activity-words.js';
-import { usd } from './format.js';
+import { clock, usd } from './format.js';
 import { liveRun } from './liverun.js';
 import { div, icon, span } from './kit.js';
 import { decided } from './mobile-kit.js';
@@ -72,13 +72,15 @@ const fact = (label, ...value) => div('live-line', span('sub', label), span('', 
 function monitor(ctx) {
   const run = liveRun([...ctx.events.values()], ctx.data.runs ?? [], [...(ctx.pinned?.values() ?? [])]);
   if (!run) return null;
+  // A long run's start may have left the page's window: its counts are then only what is in view.
+  const seen = run.partial ? ' (in view)' : '';
   return div('card live',
-    div('', span('eyebrow', run.running ? 'Running now' : 'Latest run'), span(`chip ${run.running ? 'pick' : 'ok'}`, run.running ? 'live' : 'finished')),
+    div('', span('eyebrow', run.running ? 'Running now' : 'Latest run'), span(`chip ${run.tone}`, run.state)),
     fact('Step', run.step),
-    fact('Tool calls', `${run.toolCalls}`, run.lastCall && ` · last: ${run.lastCall}`),
-    fact('Decisions', `${run.rule} settled by rule, ${run.forYou} for you`),
+    fact('Tool calls', `${run.toolCalls}${seen}`, run.lastCall && ` · last: ${run.lastCall}`),
+    fact('Decisions', `${run.rule} settled by rule, ${run.forYou} for you${seen}`),
     fact('Cost so far', el('b', { className: 'num' }, usd(run.costUsd)), ` this run${run.paidUsd > 0 ? ` (Treg and Keenable ${usd(run.paidUsd)})` : ''} · ${usd(run.totalUsd)} across recent runs`),
-    run.paid && fact('Paid data', run.paid.text));
+    run.paid && fact(run.paid.here ? 'Paid data' : `Last paid call, ${clock(run.paid.ts)}`, run.paid.text));
 }
 
 export function activityView(ctx) {

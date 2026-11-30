@@ -44,7 +44,7 @@ function aiSpend(s) {
     el('p', { className: 'figure num' }, total > 0 && total < 0.01 ? '< $0.01' : usd(total)),
     // Treg and Keenable calls are paid on the same run, so a run with no model can still cost something.
     offline && total === 0 ? span('sub', 'This run used Alfred’s built-in planner, so there was nothing to pay.')
-      : s.costBudgetUsd !== null && span('sub', `Each run stops before it spends more than ${usd(s.costBudgetUsd)} on AI.`));
+      : s.costBudgetUsd !== null && span('sub', `Each run stops before it spends more than ${usd(s.costBudgetUsd)} on AI and web data.`));
 }
 
 function tasteRules(d) {

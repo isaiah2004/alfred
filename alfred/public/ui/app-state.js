@@ -14,7 +14,7 @@ export const state = { data: null, upcoming: null, budget: null, waiting: 0, kil
 const open = new Set(); // disclosures left open, kept across redraws
 const events = new Map(); // recent bus events by id, for What Alfred did
 const pinned = new Map(); // every Treg and Keenable call and its verdict, kept after it leaves `events`
-const KEPT_PAID = 60;
+const KEPT_PAID = 180; // entries: a call, its result and its verdict are three
 let latestId = 0;
 let polled = 0;
 let version = 0;
@@ -30,7 +30,11 @@ function keep(e) {
   latestId = Math.max(latestId, e.id);
   if (events.size > KEPT_EVENTS) events.delete(Math.min(...events.keys()));
   if (keepsPaid(e)) pinned.set(e.id, e);
-  if (pinned.size > KEPT_PAID) pinned.delete(Math.min(...pinned.keys()));
+  // Over the cap, the oldest run's paid events go together, so a call never outlives its result.
+  if (pinned.size > KEPT_PAID) {
+    const oldest = pinned.get(Math.min(...pinned.keys())).runId;
+    for (const [id, p] of pinned) if (p.runId === oldest) pinned.delete(id);
+  }
 }
 
 // What is coming up changes slowly, so it is fetched once a minute, not on every poll.

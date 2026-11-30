@@ -12,7 +12,7 @@ const isTreg = (tool) => String(tool).startsWith('treg.');
 export function paidOutcome(d) {
   const r = d?.result ?? {};
   if (d?.ok !== true) return d?.error?.code === 'ABORTED' ? 'stopped' : REFUSED.test(d?.error?.code ?? '') ? 'refused' : isTreg(d?.tool) ? 'no market check' : 'not read';
-  if (!isTreg(d.tool)) return r.source === 'keenable' ? 'ok' : 'saved copy';
+  if (!isTreg(d.tool)) return r.source === 'keenable' ? 'ok' : r.source === 'saved_copy' ? 'saved copy' : 'not read';
   if (!r.market || r.source === 'none') return 'no market check';
   return r.source === 'live' ? 'ok' : r.sample ? 'sample data' : 'saved copy';
 }

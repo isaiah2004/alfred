@@ -49,6 +49,8 @@ test('every Keenable recipe read reads as its outcome and its cost', () => {
     'bad: I couldn’t read the recipe linked in your calendar through Keenable: refused, cost $0.',
     'bad: I couldn’t read the recipe linked in your calendar through Keenable: not read, cost $0.',
   ]);
+  // A source this page does not know is not taken for a saved copy.
+  assert.deepEqual(say(recipe({ source: 'something_new', costUsd: 0 }, undefined, 'k5')), ['bad: I couldn’t read the recipe linked in your calendar through Keenable: not read, cost $0.']);
 });
 
 test('a paid call kept past the event window is still told, and older run summaries are not lost to it', () => {
@@ -78,14 +80,21 @@ test('the live run shows its current step, tool calls, decisions and a cost that
   // The stored cost lags the trace: the paid calls in the trace count until it catches up.
   const lagging = [{ id: 'w', state: 'running', kind: 'weekly', cost_usd: 0.001 }, { id: 's', state: 'done', kind: 'sync', cost_usd: 0 }, { id: 'p', state: 'done', cost_usd: 0.5 }];
   const run = liveRun(events, lagging);
-  assert.deepEqual({ ...run, paid: run.paid.text }, {
-    runId: 'w', job: 'weekly', running: true, step: 'I filled your Instamart cart: 8 items, ₹2,593.', toolCalls: 3,
+  assert.deepEqual({ ...run, paid: run.paid.text, here: run.paid.here }, {
+    runId: 'w', job: 'weekly', running: true, state: 'live', tone: 'info', partial: false, step: 'I filled your Instamart cart: 8 items, ₹2,593.', toolCalls: 3,
     lastCall: 'Treg price check: ok', rule: 1, forYou: 1, costUsd: 0.006, paidUsd: 0.006, totalUsd: 0.506,
-    paid: 'I checked online prices for whey protein through Treg: ok, cost $0.0020.',
+    paid: 'I checked online prices for whey protein through Treg: ok, cost $0.0020.', here: true,
   });
   // Once stored, the run's total (model, Treg and Keenable) is the figure, and a finished run hands over to the newest.
   assert.equal(liveRun(events, [{ ...lagging[0], cost_usd: 0.0091 }]).costUsd, 0.0091);
-  const latest = liveRun(events, [{ id: 'w', state: 'done', cost_usd: 0.0091 }]);
-  assert.deepEqual([latest.runId, latest.running, latest.step, latest.toolCalls, latest.totalUsd], ['s', false, 'Checking prices, your calendar and your workouts…', 0, 0.0091]);
+  // A finished run never reads as in progress; its paid call line belongs to the earlier run, and says so.
+  const latest = liveRun(events, [{ id: 'w', state: 'completed', cost_usd: 0.0091 }, { id: 's', state: 'killed', cost_usd: 0 }]);
+  assert.deepEqual([latest.runId, latest.running, latest.state, latest.tone, latest.step, latest.toolCalls, latest.totalUsd, latest.paid.here],
+    ['s', false, 'stopped', 'bad', 'Finished.', 0, 0.0091, false]);
   assert.equal(liveRun([], []), null);
+});
+
+test('a run whose start has left the window says its counts are only what is in view, and a nameless call is not named', () => {
+  const run = liveRun([ev('trace.tool_call', {}, 'long'), ev('trace.tool_result', { ok: true }, 'long')], [{ id: 'long', state: 'running', cost_usd: 0 }]);
+  assert.deepEqual([run.partial, run.toolCalls, run.lastCall, run.step], [true, 1, null, 'Working on it…']);
 });
