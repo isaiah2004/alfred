@@ -17,6 +17,7 @@ Serves 4
 - 1 bunch mint leaves
 - 3 pinches kasoori methi
 - 2cm cinnamon stick
+- 1 tsp nigella seeds
 - salt, to taste
 
 - kcal320
