@@ -25,10 +25,16 @@ mock follows the tools of Swiggy's Instamart MCP, which needs an Indian phone nu
 - **Sunday 09:00**, it plans the week from what it saw (training load, the calendar, the pantry, your budget), searches
   both stores, writes both carts and reads them back.
 - **Occasions:** two weeks out, it notices an anniversary and offers to plan it. The model drafts plans from what
-  you've told Alfred about your partner; the rules check budget and delivery; you choose.
+  you've told Alfred about your partner; the rules check budget and delivery. You pick a plan, and Alfred asks before
+  buying anything for it.
+- **Your front page:** once a day, on the 30-minute sync, it adds things around your interests (a film night, a
+  painting class, a video). An event on a day you're away or hosting is left off, and the trace says why. It only
+  tells you; nothing is booked. In the demo the candidates come from a committed mock.
 
-**What you sign, and what still asks**
-- At the Sunday review you sign **the week's mandate** with one tap: up to ₹1,500 on staples, usual brands, prices
+**What you approve, and what you sign**
+- Alfred never places an order without your OK: you approve each cart, or you sign a weekly mandate in advance.
+  Auto-buy is off until you sign it (the mandate card starts "Not signed").
+- At the Sunday review you can sign **the week's mandate** with one tap: up to ₹1,500 on staples, usual brands, prices
   within 10%, at most ₹600 an order. Then you approve the carts. Every order gets a single-use token for that exact
   cart; one bought under the mandate is checked against it at the gateway before that token is minted.
 - Inside the mandate he buys on his own (Monday's oats, no tap). Outside it he asks (the whey deal, the anniversary
@@ -71,10 +77,10 @@ a plain gift shortlist instead of plans; the week still finishes.
 
 ## Where this goes
 
-Your front page for the internet, with one rule: nothing reaches you unless it deserves your attention. Each new job
-is one more thing Alfred watches and, when money moves, one more line in the mandate you sign: new seasons of the
-shows you follow, a comedy night booked inside a fun budget, a price drop on the sneakers on your wishlist. **None of
-that is built yet.** This repo is the household part, done properly.
+A front page for the whole internet, with one rule: nothing reaches you unless it deserves your attention. Today's
+front page is rule-built from a mock; next it reads the web for real. Each new job is one more thing Alfred watches
+and, when money moves, one more line in the mandate you sign: new seasons of the shows you follow, a comedy night booked inside a fun budget, a price drop on the sneakers on your wishlist. **None of
+those jobs is built yet.** This repo is the household part, done properly.
 
 ## Judge in 5 minutes
 
