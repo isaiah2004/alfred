@@ -236,6 +236,7 @@ export async function runDemo(o: { port?: number; speed?: number; auto?: boolean
   const queuedLeft = alfred.supervisor.db.queuedSignals().map((s) => s.kind);
   const saved = (id: string) => Session.parse(alfred.supervisor.db.getSession(id));
   Object.assign(r, tallyOrders(sunday === undefined ? undefined : saved(sunday), midweekIds.map(saved)));
+  r.choices = Session.safeParse(alfred.supervisor.db.latestWeekSession()).data?.choices;
   alfred.supervisor.bus.off('event', onEvent);
   const sundayStores = persona.sundayStores ?? alfred.supervisor.stores.map((s) => s.id);
   const dealWindow = deal && { productId: deal.productId, midweek: deal.midweek, from: Date.parse(deal.dropAt), to: deal.backAt ? Date.parse(deal.backAt) : NEXT_SUNDAY_MS };

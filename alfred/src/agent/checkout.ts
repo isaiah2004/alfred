@@ -5,6 +5,9 @@ import type { ApprovalTokens } from '../core/tokens.ts';
 import { maybeSent, type ToolOutcome } from '../core/runner.ts';
 import { comboHash, storeCart } from '../domain/cart.ts';
 import { applyPick, checkCaps, settleUnanswerable, staleStores } from '../domain/combo.ts';
+import { parseMemory, picksToRemember } from '../domain/memory.ts';
+import { rememberPick, rememberedPicks } from '../core/tastedb.ts';
+import { istDate } from '../domain/signals.ts';
 import { cartArgs } from './normalise.ts';
 import { CartLine, Session, type StoreCart, type StoreResult } from '../domain/schemas.ts';
 
@@ -41,6 +44,8 @@ export function createSessionActions(deps: {
   ordered?: (orderId: string, amount: number) => void;
   /** Called when a checkout may have reached the store but gave no answer: the amount still counts toward the weekly cap. */
   unknown?: (key: string, amount: number) => void;
+  /** The week's date (IST `YYYY-MM-DD`) stamped on each remembered pick; defaults to today. */
+  today?: () => string;
 }): SessionActions {
   const { db, tokens, step } = deps;
   // Token strings stay in memory: the saved session (and the dashboard) only sees token ids.
@@ -56,6 +61,16 @@ export function createSessionActions(deps: {
     return Session.parse(raw);
   };
   const save = (s: Session): Session => { db.saveSession(s); return s; };
+  /**
+   * Taste memory: what the user settled on, so next week does not ask again. An explicit pick (`item`)
+   * always writes; Approve all writes only choices that differ from the remembered product.
+   */
+  const remember = (s: Session, item?: string) => {
+    const memory = item === undefined ? parseMemory(rememberedPicks(db)) : {};
+    for (const { item: it, ...pick } of picksToRemember(s, deps.today?.() ?? istDate(new Date().toISOString()), memory)) {
+      if (item === undefined || it === item) rememberPick(db, it, pick);
+    }
+  };
   const refuse = (s: Session, rule: string, reason: string): never => {
     step('approval_refused', { sessionId: s.id, rule, reason });
     throw new ToolError(rule.startsWith('spend_cap') ? 'CAP_EXCEEDED' : 'POLICY_DENIED', reason, { rule });
@@ -112,7 +127,9 @@ export function createSessionActions(deps: {
         const stale = staleStores(next);
         for (const id of stale) revoke(s, s.results.find((r) => r.storeId === id));
         step('taste_pick', { sessionId, decisionId, optionId, written: changed.map((c) => c.storeId), reapprove: stale });
-        return save(next);
+        save(next);
+        remember(next, decision.topic);
+        return next;
       } finally {
         submitting.delete(sessionId);
       }
@@ -130,6 +147,8 @@ export function createSessionActions(deps: {
       const caps = checkCaps(s.carts, deps.caps);
       if (!caps.ok) refuse(s, caps.rule ?? 'spend_cap_combo', caps.reason);
       const carts = s.carts.filter((c) => c.lines.length > 0);
+      // A replayed approval of a finished session teaches nothing new.
+      if (s.status !== 'submitted' && s.status !== 'killed') remember(s);
       if (deps.approvalMode === 'handoff') {
         const results = carts.map((c): StoreResult => ({ storeId: c.storeId, status: 'handed_off', detail: `Open ${c.storeId} and pay for the ready cart (₹${c.total}).` }));
         step('approval', { sessionId, mode: 'handoff', stores: results.map((r) => r.storeId), reason: caps.reason });

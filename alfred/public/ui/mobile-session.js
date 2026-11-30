@@ -23,7 +23,7 @@ function optionCard(s, d, o, ctx) {
   const cheapest = d.options.length > 1 && o.price === Math.min(...d.options.map((x) => x.price));
   const card = button(`${d.id} ${o.id}`, 'card option', () => ctx.pick(s, d, o),
     span('top', thumb(o.storeId ?? '', 'cover'), span('info',
-      chosen && chip('pick', icon('spark'), d.status === 'answered' ? 'Your pick' : 'Best pick'),
+      chosen && chip('pick', icon('spark'), d.status === 'answered' ? 'Your pick' : d.rule === 'remembered_pick' ? 'Your usual' : 'Best pick'),
       span('title', o.label),
       span('sub', [o.storeId && storeName(o.storeId), o.qty && plural(o.qty, 'pack')].filter(Boolean).join(' · ')),
       span('tags', need && chip('', topic(need.source)), cheapest && chip('', 'Lowest price')))),
@@ -88,12 +88,14 @@ export function sessionView(ctx) {
   const s = ctx.data.week;
   const filled = s ? s.carts.filter((c) => c.lines.length) : [];
   const head = div('head', button('back', 'back', () => { location.hash = 'today'; }, icon('back')),
-    div('', el('h2', {}, 'Your week'), s && div('sub', `Week of ${day(s.weekStart)} · ${plural(filled.length, 'store')} · ${money(sum(filled))}`)));
+    div('', el('h2', {}, 'Your week'), s && div('sub', `Week of ${day(s.weekStart)} · ${plural(filled.length, 'store')} · ${money(sum(filled))}`),
+      s?.choices && div('sub', `You decide ${s.choices.yours} of ${s.choices.total}${s.choices.lastWeek === undefined ? '' : `, last week ${s.choices.lastWeek}`}`)));
   head.firstChild.setAttribute('aria-label', 'Back to Today');
   if (!s) return [head, bubble('Your week is on its way', 'I’m putting your Sunday session together. It shows up here when it’s ready.')];
   const now = standing(s);
   if (now.finished) return [head, ...finished(s, now, ctx)];
-  const tastes = s.decisions.filter((d) => d.kind === 'taste');
+  // A remembered pick is shown with the picks, so one tap changes it (and the memory).
+  const tastes = s.decisions.filter((d) => d.kind === 'taste' || d.rule === 'remembered_pick');
   const out = new Set(trims(s).map((a) => a.needId));
   const left = tastes.filter((d) => d.chosenId !== undefined && out.has(d.needId));
   const shown = tastes.filter((d) => !left.includes(d)).sort((a, b) => Number(a.rule !== 'gift_needs_you') - Number(b.rule !== 'gift_needs_you'));

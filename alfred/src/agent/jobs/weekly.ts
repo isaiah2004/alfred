@@ -48,6 +48,8 @@ export interface WeeklyDeps<I> {
   recover?: Recover;
   /** Signals the check-in queued for Sunday; folded into the inputs and needs, marked once the session is saved. */
   signals?: SignalStore;
+  /** How many choices last Sunday's session left to the user, if there was one. */
+  lastWeek?: number;
 }
 
 type Loaded<I> = { inputs: WeekInputs; ingredients: I[]; skipped?: string[]; flagged?: Array<{ id: string; title: string; phrase: string; hiding: Hiding }> };
@@ -61,6 +63,14 @@ const TASTE_DECISION_MINUTES = 1;
 const MAX_RECOVERY_RETRIES = 2;
 /** How a flagged instruction was hidden, in words, for the trace reason. */
 const HIDDEN_IN: Record<Hiding, string> = { plain: '', zero_width: ' between zero-width characters', base64: ' in base64' };
+
+/** Choices left to the user: taste decisions with something to choose (an option-less one is closed at approval). */
+export const choicesLeft = (decisions: Decision[]): number => decisions.filter((d) => d.kind === 'taste' && d.options.length > 0).length;
+/** The previous Sunday's count, only if that session is for exactly the week before `weekStart`. */
+export function lastWeekChoices(previous: Session | undefined, weekStart: string): number | undefined {
+  const lastWeekStart = new Date(Date.parse(`${weekStart}T00:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10);
+  return previous?.weekStart === lastWeekStart ? choicesLeft(previous.decisions) : undefined;
+}
 
 const storeFor = (need: Need): string => (need.source === 'wishlist' || need.source === 'gift' ? 'dealsmart' : 'instamart');
 
@@ -181,10 +191,11 @@ export async function weeklyJob<I>(rt: WeeklyRt, deps: WeeklyDeps<I>): Promise<J
     adjustments: [...built.adjustments, ...plan.adjustments], carts, decisions,
     comboHash: comboHash(carts), results: [], skus,
     minutesSaved: counts.auto * AUTO_DECISION_MINUTES + counts.taste * TASTE_DECISION_MINUTES,
+    choices: { yours: choicesLeft(decisions), total: counts.total, ...(deps.lastWeek !== undefined && { lastWeek: deps.lastWeek }) },
   };
   deps.sink.save(session);
   for (const s of queued) deps.signals?.mark(s.id, 'weekly');
   rt.step('session_ready', { sessionId: session.id, needs: needs.length, auto: counts.auto, taste: counts.taste,
-    carts: carts.map((c) => ({ storeId: c.storeId, total: c.total })), comboHash: session.comboHash, minutesSaved: session.minutesSaved });
+    carts: carts.map((c) => ({ storeId: c.storeId, total: c.total })), comboHash: session.comboHash, minutesSaved: session.minutesSaved, choices: session.choices });
   return { state: 'awaiting_approval', reason: `session ready: ${needs.length} needs, ${counts.taste} for you to decide`, sessionId: session.id };
 }

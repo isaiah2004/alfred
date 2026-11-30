@@ -8,7 +8,9 @@ import { parseIcs } from '../domain/calendar.ts';
 import { DELIVERIES_KEY, carryStages, deliveredItems, parseDeliveries, restock, type Delivery } from '../domain/carryover.ts';
 import { awayOn, type SignalStore } from '../domain/checkin.ts';
 import { weekStartAfter } from '../domain/schedule.ts';
-import { Session, WishItem } from '../domain/schemas.ts';
+import { parseMemory } from '../domain/memory.ts';
+import { Session, WishItem, type TasteMemory } from '../domain/schemas.ts';
+import { rememberedPicks } from '../core/tastedb.ts';
 import { Signal, istDate } from '../domain/signals.ts';
 import { WEEK_STAGES } from '../domain/week.ts';
 import { WEEK_PARSERS, loadCalendar, loadWeekInputs } from './inputs.ts';
@@ -19,7 +21,7 @@ import { dealWatch } from './jobs/dealwatch.ts';
 import { followUp } from './jobs/followup.ts';
 import { pantryTick } from './jobs/pantrytick.ts';
 import { readRows, runNow, sync, type ScriptDeps } from './jobs/sync.ts';
-import { weeklyJob } from './jobs/weekly.ts';
+import { lastWeekChoices, weeklyJob } from './jobs/weekly.ts';
 import type { AgentRuntime, Job, JobEnv, JobResult } from './runtime.ts';
 
 /** Per order, at most. With the stores' ETAs a delivery takes two or three; more orders share the run's call budget. */
@@ -58,6 +60,9 @@ function script(run: (rt: AgentRuntime, deps: ScriptDeps) => Promise<JobResult>)
   };
 }
 
+/** The remembered picks, by need item. */
+export const tasteMemory = (db: Db): TasteMemory => parseMemory(rememberedPicks(db));
+
 const sessions = (env: JobEnv) => ({ save: (session: Session) => env.db.saveSession(session) });
 
 /** The run's model through the gateway, if one is configured; `used` turns true only once an answer comes back. */
@@ -85,7 +90,7 @@ async function checkin(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
     calendarUnreadable = true; // fails closed: an unknown week never allows a mid-week order
   }
   // The job's own budget stops it cleanly, with a trace step, before the runtime's hard stop.
-  const result = await checkinJob({ now, away, calendarUnreadable, signals, sink: sessions(env), caps: env.caps, memory: {},
+  const result = await checkinJob({ now, away, calendarUnreadable, signals, sink: sessions(env), caps: env.caps, memory: tasteMemory(env.db),
     choose: ask && (async (v) => (await ask('checkin', v, v.allowed)).choice),
     deadlineMs: rt.budget?.deadlineMs, maxToolCalls: rt.budget?.toolCalls })(rt);
   return { ...result, signalsIn, usedModel: model.used, ...(signalsIn ? {} : { outcome: 'nothing_new' as const }) };
@@ -100,11 +105,14 @@ async function weekly(rt: AgentRuntime, env: JobEnv): Promise<JobResult> {
     const { choice, costUsd } = await ask('recovery', view, RecoveryAction.options);
     return { action: choice, costUsd };
   } });
+  const weekStart = weekStartAfter(runNow(rt));
+  // Last Sunday's count, so the new session can say how many choices memory took off the user.
+  const lastWeek = lastWeekChoices(Session.safeParse(env.db.latestWeekSession()).data, weekStart);
   // What the week left: delivered orders count in the pantry, and queued signals shape the stages.
   const deliveries = parseDeliveries(env.db.getControl(DELIVERIES_KEY)) ?? [];
   const loadInputs = (ws: string, l = loadWeekInputs(env.dataDir, ws, WEEK_PARSERS, runNow(rt))) => ({ ...l, inputs: { ...l.inputs, pantry: restock(l.inputs.pantry, deliveries, runNow(rt)) } });
-  const result = await weeklyJob(rt, { weekStart: weekStartAfter(runNow(rt)), loadInputs, stages: carryStages(WEEK_STAGES, { signals: signals.queued(), deliveries, now: runNow(rt) }),
-    sink: sessions(env), caps: env.caps, memory: {}, signals, recover });
+  const result = await weeklyJob(rt, { weekStart, loadInputs, stages: carryStages(WEEK_STAGES, { signals: signals.queued(), deliveries, now: runNow(rt) }),
+    sink: sessions(env), caps: env.caps, memory: tasteMemory(env.db), signals, recover, lastWeek });
   return { ...result, signalsIn, usedModel: model.used };
 }
 

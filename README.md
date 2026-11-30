@@ -177,7 +177,6 @@ CI runs typecheck, tests, the secret scan and the Trap Pack on Ubuntu, Windows a
 - The dashboard refuses cross-site and rebinding requests but has no user authentication ([known gaps](alfred/SAFETY.md#known-gaps)).
 - Mock stores only. No real store is configured, and there is no live calendar or Health Connect link: inputs are files in `alfred/data/`.
 - A model only picks the check-in action and the weekly job's failure recovery; every other choice is rules. These docs were checked without a provider key.
-- No taste memory, so brand questions repeat. On the sample data most weekly choices come to you.
 - Gift options are not filtered by delivery date. Allergens filter the grocery list, not each store product.
 - The diet file's `weeklyBudget` is ignored; the spend caps are the budget.
 - Trimming to the caps can drop items from a store that is under its cap.
