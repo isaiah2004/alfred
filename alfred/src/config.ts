@@ -78,6 +78,11 @@ export function apiKeyFor(provider: KeyedProvider): string | undefined {
   return process.env[KEY_VARS[provider]];
 }
 
+/** The Keenable key for recipe pages, if set. Gateway only; without it pages are fetched keyless. */
+export function keenableKey(): string | undefined {
+  return process.env.KEENABLE_API_KEY?.trim() || undefined;
+}
+
 /**
  * USD per million input and output tokens from `ALFRED_PRICE_IN_PER_MTOK` / `ALFRED_PRICE_OUT_PER_MTOK`,
  * when both are set. The per-run cost budget is only as good as this price.

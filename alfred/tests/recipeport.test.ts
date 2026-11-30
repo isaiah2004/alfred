@@ -1,12 +1,17 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { globSync, readFileSync } from 'node:fs';
+import { cpSync, globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { ROOT } from '../src/config.ts';
+import { Db } from '../src/core/db.ts';
 import { ToolError } from '../src/core/errors.ts';
 import { parseNutrition } from '../src/domain/nutrition.ts';
 import { SavedCopy, extractRecipe, isTopic } from '../src/domain/recipe.ts';
+import { Gateway } from '../src/proc/gateway.ts';
 import { RecipePort } from '../src/proc/recipeport.ts';
+import { start, writeStores } from './helpers/fakestore.ts';
 
 const DATA = join(ROOT, 'data');
 const catalogue = parseNutrition(JSON.parse(readFileSync(join(DATA, 'nutrition.json'), 'utf8')));
@@ -94,4 +99,34 @@ test('every committed saved copy holds ids, quantities, the URL, the date, a has
   assert.ok(!/method|step|saucepan|piece|pack|tsp/i.test(raw), 'no page text');
   const all = globSync('**/recipes/*.json', { cwd: DATA }).map((f) => SavedCopy.parse(JSON.parse(readFileSync(join(DATA, f), 'utf8'))));
   assert.ok(all.length >= 1 && all.every((c) => c.unmatched.every((t) => isTopic(t, catalogue))));
+});
+
+/** A gateway over a temp copy of the catalogue and saved copies, offline (no --live), with run1 running. */
+async function gateway(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), 'alfred-test-'));
+  const storesPath = writeStores(dir);
+  for (const f of ['nutrition.json', 'recipes']) cpSync(join(DATA, f), join(dir, f), { recursive: true });
+  const db = new Db(join(dir, 'alfred.db'));
+  db.createRun({ id: 'run1', kind: 'weekly', trigger: 'test' });
+  const gw = new Gateway({ storesPath, dbPath: join(dir, 'alfred.db'), varDir: dir, live: false, approvalSecret: randomBytes(32), startMock: start });
+  t.after(async () => {
+    await gw.close();
+    db.close();
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  });
+  await gw.start();
+  return { dir, db, gw, storesPath };
+}
+
+test('the gateway reads a recipe only for a leased, running run, and offline it answers from the saved copy', async (t) => {
+  const { db, gw } = await gateway(t);
+  const post = async () => (await fetch(`http://127.0.0.1:${gw.port}/recipe`, { method: 'POST', body: JSON.stringify({ url: SAVED_URL, guests: 6 }),
+    headers: { 'content-type': 'application/json', 'x-alfred-run': 'run1', 'x-alfred-capability': 'cap' } })).json();
+  assert.equal((await post()).error.code, 'NO_LEASE');
+  gw.grant('run1', 'cap');
+  const r = await post();
+  assert.deepEqual([r.ok, r.result.source, r.result.tier, r.result.lines.length], [true, 'saved_copy', 'offline', 11]);
+  assert.equal(db.getRun('run1')!.cost_usd, 0);
+  db.setRunState('run1', 'killed', 'test');
+  assert.equal((await post()).error.code, 'POLICY_DENIED');
 });

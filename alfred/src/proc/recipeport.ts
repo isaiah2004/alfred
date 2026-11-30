@@ -1,8 +1,9 @@
 // The gateway's recipe reader. It fetches a linked page with Keenable and quarantines the text right here
 // (injection scan, then the deterministic extractor), so only ids and numbers leave this file.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { z } from 'zod';
+import { keenableKey } from '../config.ts';
 import { ToolError, asToolError } from '../core/errors.ts';
 import { retry, withTimeout } from '../core/reliability.ts';
 import { readJson } from '../core/util.ts';
@@ -34,6 +35,11 @@ export interface RecipePortOptions {
   addCost: (runId: string, usd: number) => void;
   now?: () => number;
   random?: () => number;
+}
+
+/** The gateway's reader: real fetches only with --live, the key from config, costs on the run's row. */
+export function recipePort(o: { live: boolean; storesPath: string }, db: { addCost: (runId: string, usd: number) => void }): RecipePort {
+  return new RecipePort({ fetch: o.live ? fetch : undefined, apiKey: keenableKey(), dataDir: dirname(o.storesPath), addCost: (id, usd) => db.addCost(id, usd) });
 }
 
 /** Reads recipe pages for leased runs: one Keenable fetch with a deadline and retries, else the saved copy. */
