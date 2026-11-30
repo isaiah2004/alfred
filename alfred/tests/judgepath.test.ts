@@ -96,7 +96,7 @@ test('doctor says whether each optional key is set, and never prints its value',
   } finally { console.log = log; }
   const out = lines.join('\n');
   assert.ok(!out.includes(secret), 'the value never appears');
-  assert.match(out, /KEENABLE_API_KEY\s+set: Keenable web search.*\(not needed for the demo\)/);
+  assert.match(out, /KEENABLE_API_KEY\s+set: Keenable: keyed reads.*\(not needed for the demo\)/);
   assert.match(out, /TREG_TOKEN\s+not set: Treg.*\(not needed for the demo\)/);
   assert.doesNotMatch(out, /\[(warn|FAIL)\] (KEENABLE_API_KEY|TREG_TOKEN)/);
 });

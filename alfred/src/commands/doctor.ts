@@ -27,7 +27,7 @@ export async function doctor(_args: string[]): Promise<number> {
   }
 
   const envPath = join(ROOT, '.env');
-  checks.push({ name: '.env present', ok: existsSync(envPath), detail: existsSync(envPath) ? envPath : 'run: cp .env.example .env (optional, defaults work)' });
+  checks.push({ name: '.env', ok: true, detail: existsSync(envPath) ? envPath : 'none, which is fine: the demo needs no key (cp .env.example .env to add one)' });
   if (existsSync(envPath)) {
     const text = readFileSync(envPath, 'utf8');
     checks.push({ name: '.env line endings', ok: !text.includes('\r'), detail: text.includes('\r') ? 'CRLF found; values may carry a trailing \\r' : 'LF' });
