@@ -18,6 +18,7 @@ import { parseStores } from '../src/domain/stores.ts';
 import { StoreCart } from '../src/domain/schemas.ts';
 import { Gateway, type GatewayOptions } from '../src/proc/gateway.ts';
 import { GatewayClient } from '../src/proc/gatewayclient.ts';
+import { TregPort } from '../src/proc/treg.ts';
 import { scrubbedEnv } from '../src/proc/env.ts';
 import { PriceBook, storeTools } from '../src/agent/storetools.ts';
 import { fake, start, writeStores } from './helpers/fakestore.ts';
@@ -217,4 +218,14 @@ test('a kill committed the instant a write is stamped is seen by its check, so n
   await assert.rejects(client.call('instamart.update_cart', items('dal'), signal), code('POLICY_DENIED'));
   assert.equal(fake.writes, 0);
   assert.equal(gw.writes.length, 0);
+});
+
+test('a treg tool goes through the gateway only with a lease, and reads the snapshot with no token', async (t) => {
+  const treg = new TregPort({ caps: { tregCapRunUsd: 0.02, tregCapWeekUsd: 0.2 }, snapshotDir: join(ROOT, 'data', 'treg') });
+  const { client, url } = await setup(t, { treg });
+  const args = { q: 'whey protein', gl: 'in', hl: 'en', num: 40 };
+  const r = await client.call('treg.serper.google.serp.shopping', args, signal) as { source: string };
+  assert.equal(r.source, 'snapshot');
+  await assert.rejects(new GatewayClient(url, 'run2', 'cap1').call('treg.serper.google.serp.shopping', args, signal), code('NO_LEASE'));
+  await assert.rejects(client.call('treg.serper.google.serp.organic', args, signal), code('POLICY_DENIED'));
 });

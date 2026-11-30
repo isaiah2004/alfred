@@ -24,6 +24,7 @@ import { monotonicMs } from './clock.ts';
 import { createProvider, type ModelProvider } from './model.ts';
 import { ModelPort } from './modelport.ts';
 import { callStore, toOrderStatus, toStoreCart, upstreamError } from './storereply.ts';
+import { NO_TREG, tregPort, type TregPort } from './treg.ts';
 
 const MOCK_DEV_TOKEN = 'mock-local-dev-token';
 const UPSTREAM_TIMEOUT_MS = 8000;
@@ -40,6 +41,7 @@ export interface GatewayOptions {
   startMock?: StartMock;
   /** Holds the model key; the entrypoint builds it with `createProvider`, tests inject a fake. */
   modelProvider?: ModelProvider;
+  treg?: TregPort;
   /** Called when a write is accepted and again when it finishes. */
   onWrite?: (record: WriteRecord) => void;
   /** The monotonic clock for `WriteRecord` times; tests inject one to land a kill at an exact point. */
@@ -49,7 +51,7 @@ export interface GatewayOptions {
 
 /** IPC between the supervisor and the gateway process. */
 export type GatewayCommand =
-  | { type: 'init'; approvalSecret: string; options: Pick<GatewayOptions, 'storesPath' | 'dbPath' | 'varDir' | 'live'>; llm: Pick<Config, 'provider' | 'model'> }
+  | { type: 'init'; approvalSecret: string; options: Pick<GatewayOptions, 'storesPath' | 'dbPath' | 'varDir' | 'live'>; llm: Pick<Config, 'provider' | 'model' | 'tregCapRunUsd' | 'tregCapWeekUsd'> }
   | { type: 'grant'; reqId: string; runId: string; capability: string; tokens?: number }
   | { type: 'revoke'; reqId: string; target: string };
 export type GatewayEvent =
@@ -199,6 +201,7 @@ export class Gateway {
 
   private async call(runId: string, capability: string, { tool, args, approvalToken }: z.infer<typeof CallBody>): Promise<unknown> {
     const lease = this.leaseFor(runId, capability);
+    if (tool.startsWith('treg.')) return (this.o.treg ?? NO_TREG).call({ db: this.db, runId, signal: lease.abort.signal, admit: () => { this.leaseFor(runId, capability); this.assertRunning(runId); } }, tool.slice(5), args);
     const [storeId, cap] = tool.split('.');
     const upstream = this.upstreams.get(storeId);
     const spec = upstream && Object.hasOwn(upstream.config.capabilities, cap) ? upstream.config.capabilities[cap as Capability] : undefined;
@@ -279,7 +282,7 @@ function serve(): void {
   process.on('message', async (m: GatewayCommand) => {
     if (m.type === 'init') {
       try {
-        gateway = new Gateway({ ...m.options, modelProvider: createProvider(m.llm), approvalSecret: Buffer.from(m.approvalSecret, 'hex'), onWrite: (record) => send({ kind: 'write', record }) });
+        gateway = new Gateway({ ...m.options, modelProvider: createProvider(m.llm), treg: tregPort(m.llm, m.options.storesPath), approvalSecret: Buffer.from(m.approvalSecret, 'hex'), onWrite: (record) => send({ kind: 'write', record }) });
         await gateway.start();
         send({ kind: 'ready', port: gateway.port });
       } catch (e) {

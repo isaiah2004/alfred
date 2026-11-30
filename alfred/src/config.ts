@@ -10,6 +10,9 @@ export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  */
 export const HARD_CAP_PER_ORDER_INR = 5000;
 export const HARD_CAP_PER_WEEK_INR = 12000;
+/** Treg (partner data tools) spend ceilings in USD, per run and per week. */
+export const HARD_CAP_TREG_RUN_USD = 0.05;
+export const HARD_CAP_TREG_WEEK_USD = 0.5;
 /** Supervisor write lease. The gateway refuses writes once it lapses. */
 export const LEASE_MS = 5000;
 /** Cooperative stop deadline before the hard process-tree kill. */
@@ -37,6 +40,8 @@ export interface Config {
   capPerWeek: number;
   port: number;
   costBudgetUsd: number;
+  tregCapRunUsd: number;
+  tregCapWeekUsd: number;
 }
 
 const DEFAULT_MODELS: Record<string, string> = {
@@ -78,6 +83,11 @@ export function apiKeyFor(provider: KeyedProvider): string | undefined {
   return process.env[KEY_VARS[provider]];
 }
 
+/** The Treg token. Read here so only config.ts touches the environment for it; only the gateway asks. */
+export function tregToken(): string | undefined {
+  return process.env.TREG_TOKEN?.trim() || undefined;
+}
+
 /**
  * USD per million input and output tokens from `ALFRED_PRICE_IN_PER_MTOK` / `ALFRED_PRICE_OUT_PER_MTOK`,
  * when both are set. The per-run cost budget is only as good as this price.
@@ -107,6 +117,8 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     capPerWeek: Math.min(HARD_CAP_PER_WEEK_INR, num('ALFRED_CAP_PER_WEEK', HARD_CAP_PER_WEEK_INR)),
     port: num('ALFRED_PORT', 4317),
     costBudgetUsd: num('ALFRED_COST_BUDGET_USD', 0.5),
+    tregCapRunUsd: Math.min(HARD_CAP_TREG_RUN_USD, num('ALFRED_TREG_CAP_RUN_USD', 0.02)),
+    tregCapWeekUsd: Math.min(HARD_CAP_TREG_WEEK_USD, num('ALFRED_TREG_CAP_WEEK_USD', 0.2)),
     ...overrides,
   };
   if (cfg.port === 5000) cfg.port = 4317; // macOS AirPlay owns 5000
