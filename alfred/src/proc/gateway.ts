@@ -199,6 +199,7 @@ export class Gateway {
 
   private async call(runId: string, capability: string, { tool, args, approvalToken }: z.infer<typeof CallBody>): Promise<unknown> {
     const lease = this.leaseFor(runId, capability);
+    if (tool === 'research.search') return (await import('./researchport.ts')).researchPort(this.o.live).search({ db: this.db, runId, signal: lease.abort.signal, admit: () => { this.leaseFor(runId, capability); this.assertRunning(runId); } }, args);
     if (tool.startsWith('treg.')) return (this.o.treg ?? NO_TREG).call({ db: this.db, runId, signal: lease.abort.signal, admit: () => { this.leaseFor(runId, capability); this.assertRunning(runId); } }, tool.slice(5), args);
     const [storeId, cap] = tool.split('.');
     const upstream = this.upstreams.get(storeId);

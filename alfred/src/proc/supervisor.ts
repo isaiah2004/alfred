@@ -6,7 +6,7 @@ import type { ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { COOPERATIVE_STOP_MS, LEASE_MS, type Config } from '../config.ts';
+import { COOPERATIVE_STOP_MS, LEASE_MS, keenableKey, type Config } from '../config.ts';
 import { Bus, type BusEvent } from '../core/bus.ts';
 import { Db, type RunState } from '../core/db.ts';
 import { ToolError, asToolError } from '../core/errors.ts';
@@ -120,7 +120,7 @@ export class Supervisor {
     if (leaseExpiresAt) {
       post(child, {
         type: 'start', runId, job, trigger, params, capability, leaseExpiresAt, gatewayUrl: this.gatewayUrl, stores: this.stores,
-        cfg: { dbPath, dataDir: this.cfg.dataDir, tracesDir, live, capPerOrder, capPerWeek, costBudgetUsd, model: provider !== 'offline' && provider !== 'replay' },
+        cfg: { dbPath, dataDir: this.cfg.dataDir, tracesDir, live, capPerOrder, capPerWeek, costBudgetUsd, model: provider !== 'offline' && provider !== 'replay', research: live && keenableKey() !== undefined },
       });
       this.bus.publish('run_started', { job, trigger }, runId);
     } else if (this.db.getRun(runId)?.state === 'running' && this.db.getControl('kill_all') !== 'on') {
