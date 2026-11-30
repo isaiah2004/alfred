@@ -1,2 +1,2 @@
 file	run_id	job	trigger	simulated_now	records	state	last_hash
-001-cartchurn.jsonl	run_mx2vjlia5eadb69a	cartchurn	evidence		32	killed	4493c506fdd857e345a07b63b835939963f2c146bb03577f54f39390ebda50f4
+001-cartchurn.jsonl	run_mx2wb6br59eab1b5	cartchurn	evidence		34	killed	103be343a53a106ad51c11c1f31183d3748a77d7f4e4fa53a329d592ca6af62a
