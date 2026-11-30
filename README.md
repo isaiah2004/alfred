@@ -60,7 +60,7 @@ A week from Sunday 29 November 09:00 IST to the next Sunday, through the real su
 | Mon 00:00 | A whey deal appears and ends before Sunday: extra check-in, mid-week approval, order |
 | Mon 06:00 | Oats will run out before Sunday: a second mid-week order |
 | Tue, Thu | A training spike and a calendar change are queued for Sunday |
-| Next Sun 09:00 | The weekly job folds in the queued signals and leaves the session for you |
+| Next Sun 09:00 | The weekly job folds in the queued signals and the delivered orders: Greek yogurt for the heavy Tuesday, no oats (bought Monday). It leaves the session for you |
 
 Lines from a keyless run on Windows (ids shortened):
 
@@ -175,14 +175,13 @@ CI runs typecheck, tests, the secret scan and the Trap Pack on Ubuntu, Windows a
 ## Limitations
 
 - The dashboard refuses cross-site and rebinding requests but has no user authentication ([known gaps](alfred/SAFETY.md#known-gaps)).
-- Mock stores only. No real store is configured, and there is no live calendar or Health Connect link: inputs are files in `alfred/data/`, and orders do not update the pantry.
+- Mock stores only. No real store is configured, and there is no live calendar or Health Connect link: inputs are files in `alfred/data/`.
 - A model only picks the check-in action and the weekly job's failure recovery; every other choice is rules. These docs were checked without a provider key.
 - Gift options are not filtered by delivery date. Allergens filter the grocery list, not each store product.
 - The diet file's `weeklyBudget` is ignored; the spend caps are the budget.
 - Trimming to the caps can drop items from a store that is under its cap.
-- Queued training-spike and run-out signals change nothing by themselves: the weekly job plans from `data/week/`.
+- A delivered order counts in the pantry for 7 days as what the plan needed, not the whole pack. The pantry file is not written and nothing is used up between Sundays; the household page shows the start-of-week pantry.
 - The dashboard shows only the most recently updated session.
-- Order follow-up is stopped by the repeated-call limit after 9 checks; mock DealsMart orders never reach "delivered".
 - No resume command. `replay` re-checks only the policy decisions a trace holds enough facts for.
 
 ## Credits

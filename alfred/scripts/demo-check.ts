@@ -6,6 +6,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runDemo } from '../src/commands/demo.ts';
+import { Db } from '../src/core/db.ts';
+import { DELIVERIES_KEY, parseDeliveries } from '../src/domain/carryover.ts';
+import { Session } from '../src/domain/schemas.ts';
 
 const varDir = mkdtempSync(join(tmpdir(), 'alfred-demo-check-'));
 try {
@@ -22,6 +25,15 @@ try {
   assert.ok(r.choices?.lastWeek !== undefined && r.choices.lastWeek - r.choices.yours >= 10, `choices: ${JSON.stringify(r.choices)}`);
   assert.equal(r.traces.broken, 0);
   assert.ok(r.traces.total > 300);
+  // The loop closes: both grocery orders restocked the pantry once, and the next Sunday shows the queued spike and the mid-week oats.
+  const db = new Db(join(varDir, 'alfred.db'));
+  const deliveries = parseDeliveries(db.getControl(DELIVERIES_KEY));
+  const next = Session.parse(db.latestWeekSession());
+  db.close();
+  assert.deepEqual(deliveries?.map((d) => d.storeId), ['instamart', 'instamart']);
+  assert.ok(next.needs.some((n) => n.id === 'need_fitness_greek_yogurt'), 'the queued spike added no protein');
+  assert.match(next.adjustments.find((a) => a.rule === 'workload_spike_protein')?.reason ?? '', /^Added greek yogurt because your week looks heavy/);
+  assert.deepEqual(next.adjustments.filter((a) => a.rule === 'bought_midweek').map((a) => a.reason), ['Skipped rolled oats, bought on Mon.']);
   console.log('demo:check: the simulated week told the whole story');
 } finally {
   rmSync(varDir, { recursive: true, force: true });
