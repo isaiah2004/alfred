@@ -19,6 +19,17 @@ prove each claim.
    so Treg is never live in this week. Stores stay mock. `live.json` records the date, provider and model, model calls,
    the Keenable read (tier, source, attempts), the Treg source and the total cost (sum of `runs.cost_usd`).
    Without `--live`, a committed `live-week/` is kept as recorded and verified again.
+6. `live-deal/`: the default week, once, the same way, with the token: a real model and a real Treg market
+   check (`serper.google.serp.shopping`). Only when `TREG_TOKEN` is set (by presence, through `config.ts`); without it the
+   child prints `live-deal: skipped, TREG_TOKEN not set`, exits 3, and a committed `live-deal/` is kept as recorded.
+   Never a snapshot or sample: unless every Treg call succeeded with source `live` and a `deal_vs_market` step exists,
+   the run fails and nothing is swapped in. `live.json` adds the tool, call count, the Treg cost as recorded in the
+   trace (from `X-Treg-Cost-Micro`, the per-call cap if that header is missing) and the `deal_vs_market` outcome and
+   reason. A live market that says to wait leaves the deal unordered, so only that one week check is excused.
+
+## Regenerating
+`npm run treg:snapshot`, check and commit the snapshot; then `npm run evidence -- --live` and commit `evidence/`.
+The index repeats this order.
 
 ## Rules
 - `evidence_wiped_first`: built in a temp folder and swapped in only when every check passed; one command,
@@ -49,15 +60,17 @@ prove each claim.
 - Line N of an intact trace is the record with `seq` N-1.
 
 ## Files
-`scripts/evidence.ts` (runs and copies), `scripts/evidencelive.ts` (the live week), `scripts/evidenceindex.ts` (claims, leak scan, README),
+`scripts/evidence.ts` (runs and copies), `scripts/evidencelive.ts` (the live week and the live deal), `scripts/evidenceindex.ts` (claims, leak scan, README),
 `tests/evidence.test.ts`, `package.json` (one script line), `README.md` (Evidence section),
 `evidence/**` (generated).
 
 ## Tests
 `tests/evidence.test.ts`, on the committed folder: every trace verifies; every `file#Lnn` link in
 `evidence/README.md` names a line that exists and is a trace record; no copied line holds a local path or a key-like string; a committed live week's model call count and total cost
-match its traces; an integration is called live only if every source it used was live.
+match its traces; an integration is called live only if every source it used was live; a committed live deal
+names the Treg tool, at least one call, a cost and the outcome, and with none the index has no live-deal entry; the
+deal entry is built from a fake summary; without `TREG_TOKEN` the deal child exits 3 before running anything.
 
 ## Out of scope
 Regenerating `tests/kill-results.*` or `tests/trap-pack/RESULTS.md` content (the trap run may
-rewrite `RESULTS.md`; it is deterministic). More than one live week; live stores.
+rewrite `RESULTS.md`; it is deterministic). More than one live week or live deal; live stores.
