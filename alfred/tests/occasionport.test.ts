@@ -37,3 +37,19 @@ test('valid plans come back typed; a split over the budget falls back to keyless
   assert.equal((await planOccasion(reply(over), ledger().add, 'r4', 4000, body, signal, () => {})).source, 'keyless');
   assert.equal((await planOccasion(undefined, ledger().add, 'r5', undefined, body, signal, () => {})).why, 'no_model');
 });
+
+test('the model answers with a list split, which becomes the record split; an unknown category still falls back', async () => {
+  const reply = (output: unknown): PlanWriter => async () => ({ output, costUsd: 0.001, model: 'm', tokens: 500 });
+  const wire = (theme: string, split: unknown) => ({ ...plan(theme), split });
+  const listed = [{ category: 'flowers', amount: 1000 }, { category: 'gift', amount: 1500 }];
+  const ok = await planOccasion(reply({ plans: [wire('Kerala dinner', listed), wire('Jasmine and books', listed)] }), ledger().add, 'r6', 4000, body, signal, () => {});
+  assert.equal(ok.source, 'model');
+  assert.deepEqual((ok.plans?.[0] as { split: unknown }).split, { flowers: 1000, gift: 1500 });
+  const odd = { plans: [wire('a', listed), wire('b', [{ category: 'Kavya', amount: 3500 }])] };
+  const bad = await planOccasion(reply(odd), ledger().add, 'r7', 4000, body, signal, () => {});
+  assert.deepEqual([bad.source, bad.why], ['keyless', 'invalid_output']);
+  // Duplicates are summed, and the sum is held to the budget.
+  const twice = [{ category: 'flowers', amount: 3000 }, { category: 'flowers', amount: 3000 }];
+  const over = await planOccasion(reply({ plans: [wire('a', listed), wire('b', twice)] }), ledger().add, 'r8', 4000, body, signal, () => {});
+  assert.deepEqual([over.source, over.why], ['keyless', 'invalid_output']);
+});
