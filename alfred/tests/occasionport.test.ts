@@ -48,4 +48,8 @@ test('the model answers with a list split, which becomes the record split; an un
   const odd = { plans: [wire('a', listed), wire('b', [{ category: 'Kavya', amount: 3500 }])] };
   const bad = await planOccasion(reply(odd), ledger().add, 'r7', 4000, body, signal, () => {});
   assert.deepEqual([bad.source, bad.why], ['keyless', 'invalid_output']);
+  // Duplicates are summed, and the sum is held to the budget.
+  const twice = [{ category: 'flowers', amount: 3000 }, { category: 'flowers', amount: 3000 }];
+  const over = await planOccasion(reply({ plans: [wire('a', listed), wire('b', twice)] }), ledger().add, 'r8', 4000, body, signal, () => {});
+  assert.deepEqual([over.source, over.why], ['keyless', 'invalid_output']);
 });
