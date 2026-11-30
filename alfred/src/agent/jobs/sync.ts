@@ -1,4 +1,4 @@
-// The frequent script job: reads the fitness feed, the calendar and the wishlist deals, and writes
+// The frequent script job: reads the fitness feed, the calendar, the wishlist deals and the front page results, and writes
 // signals. No model, and no store write. Each script is its own trace step and fails on its own.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,6 +7,7 @@ import type { Db, RunState } from '../../core/db.ts';
 import { ToolError, asToolError } from '../../core/errors.ts';
 import { newId } from '../../core/util.ts';
 import { parseIcs } from '../../domain/calendar.ts';
+import { FRONT_PAGE_KEY, Interests, Result, matchInterest, readFrontPage, triage } from '../../domain/interests.ts';
 import { FitnessDay, WishItem } from '../../domain/schemas.ts';
 import { calendarChanges, dealHit, istDate, workloadSpikes, type Finding } from '../../domain/signals.ts';
 import { loadCalendar } from '../inputs.ts';
@@ -104,6 +105,36 @@ async function dealsWatch(rt: ScriptRt, { sink, dataDir }: ScriptDeps, now: stri
   }));
 }
 
+// frontpage.build: once an IST day, builds the front page by rules from the mock results for each interest.
+// No model, no tools and no money. Returns how many cards were shown; with no interests file it does nothing.
+export async function frontPageBuild(rt: ScriptRt, { sink, dataDir }: ScriptDeps, now: string): Promise<number> {
+  if (!existsSync(join(dataDir, 'week/interests.json'))) return 0;
+  const state = readFrontPage(sink.getControl(FRONT_PAGE_KEY));
+  if (state.day === istDate(now)) return 0;
+  const { interests } = Interests.parse(JSON.parse(readFileSync(join(dataDir, 'week/interests.json'), 'utf8')));
+  const mock = existsSync(join(dataDir, 'week/frontpage.mock.json')) ? readRows(dataDir, 'week/frontpage.mock.json', Result) : [];
+  const calendar = loadCalendar(dataDir, parseIcs, now).events;
+  const seen = new Set(state.seen);
+  const shown: typeof state.cards = [];
+  let dropped = 0;
+  for (const interest of interests) {
+    rt.signal.throwIfAborted();
+    const results = mock.filter((r) => matchInterest(r, [interest]) !== undefined);
+    await rt.step('interest_research', { interest, source: 'mock', tools: [], results: results.length, costUsd: 0 });
+    for (const o of triage(results, now, calendar, seen)) {
+      const { kind, title, when, where, url } = o.card;
+      // A step's own `title` names the step, so the card's title travels as `card`; a flagged one is not repeated.
+      await rt.step('card_proposed', o.kind === 'dropped' && o.reason === 'flagged' ? { interest, kind, card: '(flagged)', when } : { interest, kind, card: title, when, where, url });
+      if (o.kind === 'dropped') { dropped++; await rt.step('card_dropped', { interest, kind, card: o.reason === 'flagged' ? '(flagged)' : title, when, reason: o.reason, why: o.why }); }
+      else shown.push({ ...o.card, interest, key: o.key, status: 'new' });
+      seen.add(o.key);
+    }
+  }
+  sink.setControl(FRONT_PAGE_KEY, JSON.stringify({ day: istDate(now), seen: [...seen], cards: [...readFrontPage(sink.getControl(FRONT_PAGE_KEY)).cards, ...shown] }));
+  if (shown.length || dropped) await rt.step('front_page_built', { shown: shown.length, dropped, cards: shown.map((c) => ({ kind: c.kind, title: c.title, interest: c.interest })), at: now });
+  return shown.length;
+}
+
 type Script = [name: string, run: () => number | Promise<number>];
 
 /** Runs scripts in order. A failure is recorded on its step and the rest still run; an abort stops all. */
@@ -137,5 +168,7 @@ export async function sync(rt: ScriptRt, deps: ScriptDeps): Promise<{ state: Run
     ['fitness.sync', () => fitnessSync(deps, now)],
     ['calendar.sync', () => calendarSync(rt, deps, now)],
     ['deals.watch', () => dealsWatch(rt, deps, now)],
+    // The front page notifies only: it adds no signal, so its step counts none.
+    ['frontpage.build', async () => { await frontPageBuild(rt, deps, now); return 0; }],
   ]);
 }

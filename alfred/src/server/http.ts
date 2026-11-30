@@ -8,6 +8,8 @@ import { handleSession } from './session.ts';
 import { handleMandate } from './mandate.ts';
 import type { Mandates } from '../agent/mandaterun.ts';
 import { handleOccasion, type StartOccasionRun } from './occasion.ts';
+import { z } from 'zod';
+import { FRONT_PAGE_KEY, readFrontPage } from '../domain/interests.ts';
 import { timelineRuns } from './timeline.ts';
 import { createGuard } from './guard.ts';
 import { upcoming } from './upcoming.ts';
@@ -15,6 +17,8 @@ import { goals } from './goals.ts';
 import { household } from './household.ts';
 import { orderUpdates } from './orders.ts';
 import { weekTimeSaved } from './timesaved.ts';
+
+const MarkBody = z.object({ key: z.string().min(1).max(400) }).strict();
 
 /** Starts the bounded local monitoring server. */
 export async function startDashboard(o: { db: Db; bus: Bus; port: number; publicDir: string; costBudgetUsd?: number; caps?: { capPerOrder: number; capPerWeek: number }; dataDir?: string; clock?: Clock & { done?(): boolean }; checkEveryMinutes?: number; actions?: Parameters<typeof handleSession>[3]['actions']; forwardedHost?: (port: number) => string | undefined; tracesDir?: string; mandates?: Mandates; occasionRun?: StartOccasionRun }): Promise<{ port: number; close(): Promise<void> }> {
@@ -58,6 +62,18 @@ export async function startDashboard(o: { db: Db; bus: Bus; port: number; public
         const send = (event: BusEvent) => res.write(`data: ${JSON.stringify(stamp(event))}\n\n`);
         o.bus.on('event', send); const timer = setInterval(() => res.write(': heartbeat\n\n'), 15000);
         req.on('close', () => { clearInterval(timer); o.bus.off('event', send); }); return;
+      }
+      // Your front page is notify only: these read the cards the sync tier built, and mark one reminded or hidden.
+      if (req.method === 'GET' && url.pathname === '/api/frontpage') return json(200, { cards: readFrontPage(o.db.getControl(FRONT_PAGE_KEY)).cards.filter((c) => c.status !== 'hidden' && !(c.when && Date.parse(c.when) < (o.clock?.now() ?? Date.now()))).sort((a, b) => (a.when ?? '~').localeCompare(b.when ?? '~')) });
+      const mark = req.method === 'POST' ? /^\/api\/frontpage\/(remind|skip)$/.exec(url.pathname)?.[1] : undefined;
+      if (mark) {
+        let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > 2048) return json(413, { error: 'body too large' }); }
+        const key = MarkBody.safeParse((() => { try { return JSON.parse(raw); } catch { return undefined; } })()).data?.key;
+        const state = readFrontPage(o.db.getControl(FRONT_PAGE_KEY));
+        const card = state.cards.find((c) => c.key === key);
+        if (!card) return json(404, { error: 'no such card' });
+        card.status = mark === 'remind' ? 'reminded' : 'hidden';
+        o.db.setControl(FRONT_PAGE_KEY, JSON.stringify(state)); return json(200, { ok: true, status: card.status });
       }
       if (req.method === 'POST' && ['/api/kill', '/api/kill/clear'].includes(url.pathname)) {
         let size = 0; for await (const chunk of req) { size += chunk.length; if (size > 65536) { json(413, { error: 'body too large' }); return; } }
