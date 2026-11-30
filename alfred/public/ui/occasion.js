@@ -42,7 +42,9 @@ function render(o) {
     chosen: '<p>Finding things that arrive a day early…</p>',
     cart_ready: '<p><strong>The occasion cart is ready.</strong> It is waiting for your approval with the top-ups.</p>',
   }[o.status] ?? '';
-  card.innerHTML = `<div style="font:700 17px/1.3 var(--f-head,system-ui)">${esc(o.nudge)}</div>${who}${body}`;
+  // Every state but the nudge itself (which has its own) offers a way out, so a run that died never strands the card.
+  const out = o.status === 'noticed' ? '' : '<button class="btn btn-secondary" data-act="dismiss" style="margin-top:10px;min-height:40px">Not this time</button>';
+  card.innerHTML = `<div style="font:700 17px/1.3 var(--f-head,system-ui)">${esc(o.nudge)}</div>${who}${body}${out}`;
 }
 
 card.addEventListener('click', (e) => {
