@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { tregToken, type Config } from '../config.ts';
+import { ROOT, tregToken, type Config } from '../config.ts';
 import { CLOCK_MARK, followClock } from '../core/clock.ts';
 import type { Db } from '../core/db.ts';
 import { ToolError } from '../core/errors.ts';
@@ -77,6 +77,7 @@ export class TregPort {
     let [result, charged, clamped]: [Attempt | undefined, number, boolean] = [undefined, 0, false];
     try {
       for (let attempt = 0; attempt < 2 && (!result || result.retry); attempt++) {
+        if (attempt > 0) ctx.admit(); // a kill during attempt 1 stops the retry from being sent
         result = undefined;
         result = await this.send(toolId, max, token, idem, body, ctx.signal);
         [charged, clamped] = [charged + result.costUsd, clamped || result.clamped];
@@ -158,4 +159,4 @@ export function tregPort(caps: TregCaps, storesPath: string): TregPort {
 }
 
 /** Used when a gateway was built without a port (tests): snapshots only, nothing to spend. */
-export const NO_TREG = new TregPort({ caps: { tregCapRunUsd: 0, tregCapWeekUsd: 0 }, snapshotDir: '' });
+export const NO_TREG = new TregPort({ caps: { tregCapRunUsd: 0, tregCapWeekUsd: 0 }, snapshotDir: join(ROOT, 'data', 'treg') });

@@ -24,7 +24,7 @@ the check uses a committed snapshot, and a failing Treg never blocks the week.
 - `treg_allowlist`: only the tool ids in `TREG_TOOLS` (read-only data tools) are ever sent.
 - `treg_job_scope`: each tool names the jobs that may call it (shopping: `checkin`), checked
   against the run's kind in the gateway's database.
-- The run is admitted (lease, run state, `kill_all`) before any spend write or request.
+- The run is admitted (lease, run state, `kill_all`) before any spend write or request, and again before the one retry, so a kill during the first attempt stops the second.
 - `treg_cap_run`, `treg_cap_week`: each call reserves its tool's `maxCostUsd` before it is sent,
   and is refused (`CAP_EXCEEDED`) if the run's or the week's Treg spend would pass its cap. An
   unreadable week record counts as the cap reached. The reservation settles in `finally`: to the

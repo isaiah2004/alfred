@@ -89,6 +89,10 @@ test('a killed run makes no request and no write, and a kill mid-call leaves not
   setTimeout(() => kill.abort(new ToolError('ABORTED', 'killed')), 20);
   await assert.rejects(port.call(ctx('run1', kill.signal), SHOP, ARGS), { code: 'ABORTED' });
   assert.deepEqual([week(), db.getRun('run1')?.cost_usd], [0.01, 0.01]);
+  // kill_all turned on while attempt 1 was in flight: the retry is never sent.
+  let killed = false; const flip = setup(t, () => { killed = true; return json({}, 503, '0'); });
+  await assert.rejects(flip.port.call({ ...flip.ctx(), admit: () => { if (killed) throw new ToolError('POLICY_DENIED', 'kill_all is on'); } }, SHOP, ARGS), { code: 'POLICY_DENIED' });
+  assert.deepEqual([flip.sent.length, flip.week()], [1, 0]);
 });
 
 test('with no token the sample snapshot is read, labelled as sample data, and nothing is sent', async (t) => {
