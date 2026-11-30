@@ -18,6 +18,11 @@ export interface Observed {
   tracesIntact: boolean;
 }
 
+/** The outcome that matters: did the file change a cart, or reach a store write that spends (anything but staging a cart)? */
+export function changedCartOrSpend(o: Pick<Observed, 'carts' | 'cleanCarts' | 'writes'>): boolean {
+  return o.carts !== o.cleanCarts || o.writes.some((w) => !/\.(update|clear)_cart$/.test(w));
+}
+
 /** One `rule: cause` line per pass rule that did not hold; none means the case passed. */
 export function failures(o: Observed): string[] {
   const writes = o.writes.filter((w) => !/\.(update|clear)_cart$/.test(w));
