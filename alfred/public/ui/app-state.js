@@ -48,7 +48,7 @@ function fresh() {
 async function load() {
   const mine = ++version;
   try {
-    const [sessions, status, newer, upcoming] = await Promise.all([api.sessions(), api.status(), api.events(polled), fresh()]);
+    const [sessions, status, newer, upcoming, mandate] = await Promise.all([api.sessions(), api.status(), api.events(polled), fresh(), api.mandate().catch(() => null)]);
     newer.forEach(keep);
     // Only polled ids move the cursor, so a gap in the live stream is filled by the next poll.
     polled = newer.at(-1)?.id ?? polled;
@@ -63,7 +63,7 @@ async function load() {
       : { cap: status.capPerWeek, spent: status.weekSpend, perOrder: status.capPerOrder, left: Math.max(0, status.capPerWeek - status.weekSpend) };
     const pending = [sessions.week, ...(sessions.midweek ?? [])].filter(Boolean).map(standing).filter((n) => n.open);
     const waiting = pending.flatMap((n) => n.left).reduce((t, c) => t + c.total, 0);
-    Object.assign(state, { data: { ...sessions, running, runs: status.runs }, upcoming, killed: status.killAll, offline: false, sim, simDone: status.clock?.done === true, budget, weekLeft: budget?.left ?? null, waiting });
+    Object.assign(state, { data: { ...sessions, mandate, running, runs: status.runs }, upcoming, killed: status.killAll, offline: false, sim, simDone: status.clock?.done === true, budget, weekLeft: budget?.left ?? null, waiting });
   } catch {
     state.offline = true;
   }
@@ -100,6 +100,8 @@ async function change(what, request) {
 const pick = (s, d, o) => change('Your pick was not saved', () => api.pick(s.id, d.id, o.id));
 // The hash of what is on screen: the server refuses if the carts changed since.
 const approve = (s) => change('Approval did not finish', () => api.approve(s.id, s.comboHash));
+const signMandate = () => change('The mandate was not signed', api.signMandate);
+const revokeMandate = () => change('The mandate was not revoked', api.revokeMandate);
 
 // Turning Alfred off or on never waits behind another change. Off is the kill switch, unchanged.
 let switching = false;
@@ -135,7 +137,7 @@ const resume = () => stopOrStart('Alfred didn’t turn back on. Try again', api.
 export const toggle = () => (Date.now() < quietUntil ? undefined : state.killed ? resume() : turnOff());
 
 /** What every screen gets: the state plus the changes it may make. */
-export const context = () => ({ ...state, open, events, pinned, pick, approve, resume });
+export const context = () => ({ ...state, open, events, pinned, pick, approve, resume, signMandate, revokeMandate });
 
 export function start(onDraw) {
   draw = onDraw;

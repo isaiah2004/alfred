@@ -50,36 +50,41 @@ npm start                        # judge portal at http://127.0.0.1:4317, Ctrl-C
 
 ## What the demo shows
 
-A week from Sunday 29 November 09:00 IST to the next Sunday, through the real supervisor, gateway, scheduler, mock stores and checkout. The demo approves for you, answering each open gift choice with its first option.
+A week from Sunday 29 November 09:00 IST to the next Sunday, through the real supervisor, gateway, scheduler, mock stores and checkout. A demo stand-in (`demo_standin` in the trace) approves Sunday's session for you, answering each open gift choice with its first option, and signs the 7-day mandate. It never approves anything mid-week: a mid-week cart is bought only if it fits the mandate, and otherwise waits for you.
 
 | Simulated time | What happens |
 |---|---|
-| Sun 09:00 | The weekly job builds the session. It is approved: one order per store |
+| Sun 09:00 | The weekly job builds the session. The mandate is signed (staples, ₹1,500 for 7 days, ₹600 an order, your usual brands, at most 10% over your usual price) and the session is approved: one order per store |
 | Every 30 min | `sync` reads fitness, calendar and wishlist deals |
 | 08:00 and 20:00 | A check-in. Most find nothing new |
-| Mon 00:00 | A whey deal appears and ends before Sunday: extra check-in, mid-week approval, order |
-| Mon 06:00 | Oats will run out before Sunday: a second mid-week order |
+| Mon 00:00 | A ₹2,299 whey deal appears and ends before Sunday: extra check-in and a mid-week request. It is not a staple and is over the mandate's caps, so the mandate refuses it and it asks you |
+| Mon 06:00 | Oats will run out before Sunday: the usual oats fit the mandate, so they are bought with no tap, under authority `mandate:<id>` |
+| Wed 00:00 | Nobody answered the whey request in 48 hours: it expires, nothing bought |
 | Tue, Thu | A training spike and a calendar change are queued for Sunday |
 | Next Sun 09:00 | The weekly job folds in the queued signals and the delivered orders: Greek yogurt for the heavy Tuesday, no oats (bought Monday). It leaves the session for you |
 
 Lines from a keyless run on Windows (ids shortened):
 
 ```
-Sun, 29 Nov 09:00  weekly         840 ms  model no   done
+Sun, 29 Nov 09:00  weekly         885 ms  model no   done
+Sun, 29 Nov 09:00  mandate   signed mandate:mdt_… by the demo stand-in (demo_standin): dairy, eggs, bread, oats, fruit; ₹1500 a week, ₹600 an order, price drift 10%, usual brands only; until Sun, 06 Dec 09:00
+Sun, 29 Nov 09:00  approved  sunday ses_…: submitted, instamart im_…, dealsmart dm_…; ₹8508 left this week
 Mon, 30 Nov 00:00  story     DealsMart D2015 now ₹2299
-Mon, 30 Nov 00:00  checkin        610 ms  model no   done: midweek deal_hit
-Mon, 30 Nov 00:00  approved  midweek mid_2026-11-30_sig_…: submitted, dealsmart dm_…; ₹… left this week
-Mon, 30 Nov 08:00  checkin        458 ms  model no   nothing_new
+Mon, 30 Nov 00:00  mandate   refused mid_2026-11-30_sig_…: categories: MuscleVeda Whey Protein Concentrate 1 kg (Double Chocolate) is not a staple you signed for (dairy, eggs, bread, oats, fruit); per_order_cap: the order is ₹2299, over the ₹600 per-order cap; budget: ₹2299 would take the mandate past its ₹1500 budget (₹0 used); asking you until Wed, 02 Dec 00:00
+Mon, 30 Nov 00:00  checkin        209 ms  model no   done: midweek deal_hit
+Mon, 30 Nov 06:00  checkin        276 ms  model no   done: midweek runs_out_before_sunday
+Mon, 30 Nov 06:00  mandate   bought mid_2026-11-30_sig_… under mandate:mdt_…, no tap: instamart im_…; ₹207 of ₹1500 used, ₹1293 left
+Wed, 02 Dec 00:00  expired   mid_2026-11-30_sig_…: nobody answered, nothing was bought
 
 Summary
-  runs        sync 337, weekly 2, checkin 16, pantry.tick 7, followup 3
+  runs        sync 337, weekly 2, checkin 16, pantry.tick 7, followup 2
   check-ins   16, 11 nothing_new; model calls 0
-  orders      first Sunday: instamart 1, dealsmart 1; mid-week: dealsmart 1, instamart 1 (2 of 2 top-ups approved)
+  orders      first Sunday: instamart 1, dealsmart 1; mid-week: instamart 1 (1 of 2 top-ups ordered)
   signals     queued workload_spike 1, calendar_changed 1; folded into the next Sunday 2
   choices     you decide 2 of 13, last week 13
   traces      372 of 372 intact
-  time saved  ~112 min this week (an estimate), from 1063 steps Alfred took
-  time        94.1 s
+  time saved  ~109 min this week (an estimate), from 1060 steps Alfred took
+  time        68.6 s
 
 demo: the week happened as planned
 ```
@@ -97,7 +102,7 @@ npm run demo -- --persona saver --pace slow   # the same week over about 5 minut
 
 No `--persona` means `default`, the week above. `--pace fast` (the default) is about 90 s per week. Each approval line ends with what is left of the weekly cap.
 
-The demo prints its own dashboard URL. To approve the first session yourself, run `npm run demo -- --no-auto`; mid-week approvals do not pause the clock, so missing one ends the run as incomplete. The demo uses a temporary folder: stop it with Ctrl-C (turning Alfred off with the switch on `/m` only pauses him), because `alfred kill` and `alfred verify` look at `var/` and `traces/`.
+The demo prints its own dashboard URL. To sign and approve yourself, run `npm run demo -- --no-auto`: on the Sunday review tap **Sign mandate for 7 days**, then approve the session (the clock waits for the approval before Monday). Mid-week requests do not pause the clock: one you leave unanswered expires after 48 hours of the week, unbought, and the trace says so. The demo uses a temporary folder: stop it with Ctrl-C (turning Alfred off with the switch on `/m` only pauses him), because `alfred kill` and `alfred verify` look at `var/` and `traces/`.
 
 You can switch Alfred off at any point, from `/m` or the dashboard. The week's clock stands still until you switch him back on, and the run in progress stops and saves nothing, by design. The end-of-week check then says which steps the switch stopped instead of failing them, for example `kill switch Alfred was switched off during Sunday's run. Nothing was saved, as designed. 4 orders from earlier in the week stand.`, and the demo still exits 0. Anything a switch-off does not explain is still a `PROBLEM` and exits 1. Once the week is over, the demo keeps the dashboard open on the final state ("Simulated week · done") until Ctrl-C, which then exits with the week's result, 0 or 1. Ctrl-C during the week exits 130. These are the exit codes of `node src/cli.ts demo`; on Windows, `npm run demo` adds npm's own "Terminate batch job (Y/N)?" prompt.
 
@@ -157,7 +162,8 @@ Options: --live (real stores; off by default)
 
 - Job and checkout tool calls pass a policy engine in code: spend caps, a supervisor lease and an approval token for checkout.
 - A token works once, for one store cart at one hash and total.
-- The on/off switch in the middle of the phone's bottom bar, and on desktop in the header, is the kill switch. Turning Alfred off calls the existing kill: it stops runs mid-way, cancels pending calls, revokes approval tokens and pauses the scheduler. Turning him on calls the existing resume. `alfred kill` does the same from the CLI. A killed run stays killed.
+- Alfred buys without a tap only inside a mandate you signed: staples, your usual brands, a budget and a per-order cap that only narrow the caps. The gateway checks the cart against it again at checkout. Anything outside asks you. The kill switch revokes the mandate, and switching back on does not restore it.
+- The on/off switch in the middle of the phone's bottom bar, and on desktop in the header, is the kill switch. Turning Alfred off calls the existing kill: it stops runs mid-way, cancels pending calls, revokes approval tokens and the mandate, and pauses the scheduler. Turning him on calls the existing resume. `alfred kill` does the same from the CLI. A killed run stays killed.
 - Workers get no store or model keys in their environment.
 - A model, if configured, only picks among choices the rules offer.
 - Every run writes a hash-chained trace; `npm run verify` checks it.

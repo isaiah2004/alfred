@@ -52,7 +52,7 @@ With no unhandled signal it records `nothing_new` and stops. Otherwise rules lis
 
 | Action | Allowed | Effect |
 |---|---|---|
-| `midweek` | Only under `wait_loses_value`: an open deal ends before Sunday, or an item runs out before it | Stages a one-need cart and a session for approval |
+| `midweek` | Only under `wait_loses_value`: an open deal ends before Sunday, or an item runs out before it | Stages a one-need cart and a mid-week request. Inside the signed mandate it checks out with no tap; otherwise it asks (see Mandate) |
 | `queue` | Always | Held for the weekly job |
 | `note` | Always | Trace only |
 
@@ -127,5 +127,16 @@ A failed search that asks becomes a question in the session; a failed cart write
 | Per store cart | `ALFRED_CAP_PER_ORDER`, at most ₹5000 | Planning, cart writes, approval, checkout |
 | All carts | `ALFRED_CAP_PER_WEEK`, at most ₹12000 | Planning and approval |
 | Rolling 7 days | the same weekly cap | Checkout |
+| Mandate | ₹1500 budget, ₹600 an order, never above the caps above | Mid-week checkouts with no tap |
+
+## Mandate
+
+A mandate is what lets Alfred buy without a tap (AP2's *intent mandate*, standing-rule kind). `src/domain/mandate.ts` holds the rules, `src/core/mandatedb.ts` the rows and the gateway check, `src/agent/mandaterun.ts` the main-process side.
+
+- **Signing.** One tap, **Sign mandate for 7 days**, on the mandate card at the Sunday review or on Home (`POST /api/mandate/sign`). The default terms: staples only (dairy, eggs, bread, oats, fruit), a ₹1500 budget for 7 days, ₹600 an order, at most 10% over the price taste memory remembers (`remembered_pick`), and only your usual product for each item (no new brands). The terms are typed, not words. A mandate only narrows: its budget and per-order cap are cut to the configured caps, which stay absolute ceilings and are still checked by policy on every order. Trace: `mandate_signed` with the rules, the window and who signed.
+- **The cart mandate check.** When a check-in stages a mid-week cart, the main process checks every line against the active mandate. If it fits, it mints the usual cart-bound single-use token with authority `mandate:<id>` (the `approval` step says so), links the token to the mandate and checks out through policy. The gateway, in the tick it checks out, checks again: the token's mandate must still be active and the store's cart must still fit it, with the budget used so far. Trace: `mandate_check`, then `checkout_authority` with the budget used and left. A Sunday session is always approved by the user (`user_click`).
+- **Outside the mandate it asks.** A cart that breaks a rule gets no token. Trace: `mandate_refused`, listing each line and the rule it broke (`categories`, `usuals_only`, `price_drift`, `per_order_cap`, `budget`). The request waits on the phone for 48 hours of the week's clock, then expires unbought (`midweek_expired`).
+- **Revoking.** The **Revoke** button (`POST /api/mandate/revoke`) or the kill switch revokes it (`mandate_revoked`, `by` is `user` or `kill_switch`). Switching Alfred back on does not restore it: the card says to sign again.
+- **The demo stand-in.** In `npm run demo` without `--no-auto`, a stand-in signs Sunday's session and the mandate, labelled `demo_standin` in the trace and on the card. It never approves anything mid-week.
 
 `ALFRED_COST_BUDGET_USD` (default $0.50) caps a run's estimated model spend: once reached, policy denies the run's further tool calls. See [SAFETY.md](SAFETY.md).

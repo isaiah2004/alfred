@@ -44,7 +44,7 @@ export async function startAlfred(cfg: Config, o: { clock: Clock; actions?: Sess
     const checkout = o.actions ? undefined : createCheckout({ supervisor, db: supervisor.db, cfg });
     actions = o.actions ?? checkout!;
     mandates = createMandates({ db: supervisor.db, bus: supervisor.bus, tracesDir: cfg.tracesDir, caps: cfg, now: () => o.clock.now(), checkout });
-    dashboard = await startDashboard({ db: supervisor.db, bus: supervisor.bus, port: cfg.port, publicDir: join(cfg.root, 'public'), costBudgetUsd: cfg.costBudgetUsd, caps: cfg, dataDir: cfg.dataDir, clock: o.clock, checkEveryMinutes: priceCheckEvery(), actions, forwardedHost, tracesDir: cfg.tracesDir });
+    dashboard = await startDashboard({ mandates, db: supervisor.db, bus: supervisor.bus, port: cfg.port, publicDir: join(cfg.root, 'public'), costBudgetUsd: cfg.costBudgetUsd, caps: cfg, dataDir: cfg.dataDir, clock: o.clock, checkEveryMinutes: priceCheckEvery(), actions, forwardedHost, tracesDir: cfg.tracesDir });
   } catch (e) {
     clearInterval(marks);
     mandates?.stop();

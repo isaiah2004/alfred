@@ -5,6 +5,7 @@ import { raised, section, settle } from './kit.js';
 import { button, chip, div, fold, icon, span, sum, thumb, tidy, topic } from './mobile-kit.js';
 import { lineFor, resultFor, reviewNote, standing, trims } from './mobile-model.js';
 import { bubble, eyebrow, storeCarts, totalCard, whatIDid } from './mobile-review-kit.js';
+import { mandateCard } from './mandate.js';
 
 /** What choosing this option would mean for the cart, as the status pill. */
 function verdict(s, d, o) {
@@ -112,5 +113,6 @@ export function sessionView(ctx) {
     left.length > 0 && fold(ctx, 'left', `${left.length} left out to stay under your caps`, ...left.map((d) => choice(s, d, ctx))),
     filled.length > 0 && section('Your carts'), div('stack', ...storeCarts(s)),
     totalCard(s, now, ctx.weekLeft),
+    ...mandateCard(ctx),
     now.open && approval(s, now, ctx)];
 }
