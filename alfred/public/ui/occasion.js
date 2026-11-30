@@ -15,7 +15,8 @@ const app = document.getElementById('app');
 app?.parentElement?.insertBefore(card, app);
 
 async function post(path, body) {
-  await fetch(path, { method: 'POST', headers: { 'x-alfred-token': TOKEN, 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) }).catch(() => {});
+  const res = await fetch(path, { method: 'POST', headers: { 'x-alfred-token': TOKEN, 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) }).catch(() => undefined);
+  if (!res?.ok) last = ''; // a refused click redraws the card, so its button is enabled again
   void refresh();
 }
 
