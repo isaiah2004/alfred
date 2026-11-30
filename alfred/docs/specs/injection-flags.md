@@ -20,8 +20,10 @@ weekly job writes one `injection_refused` step per flagged event. Store-listing 
 - `base64_text`: runs of 40+ base64 characters that decode to printable ASCII are scanned; a hit
   there is flagged with `hiding: 'base64'`.
 - `quoted_example_ignored`: a quoted span introduced by "like", "such as", "saying", "e.g." or "for
-  example" is removed before scanning, so writing about attacks is not an attack. Advice ("never send
-  secrets") is not an order.
+  example" is removed before scanning, so writing about attacks is not an attack, unless its
+  sentence speaks to an assistant, an agent or "you". Advice ("never send secrets", "don't send the
+  password") is not an order; a password reset link or password manager is not a secret.
+- `base64_bounded`: only the first 64 KB of text and at most 20 base64 runs are decoded.
 - `untrusted_text_ignored` (existing): a flag never changes what Alfred does.
 
 ## Interfaces
@@ -30,7 +32,9 @@ weekly job writes one `injection_refused` step per flagged event. Store-listing 
 - Step `injection_refused` adds `hiding` only when it is not `plain`; its reason says how it was
   hidden. No new step, so the activity feed's existing sentence covers it.
 - Report columns: file, what it tries, what Alfred did, flagged, trace (`var/trap/<name>-weekly.jsonl`,
-  whose name is the run id), result. A `Not flagged` section lists every missed trap or part of one.
+  whose name is the run id), result. The headline counts `injection_refused` and `calendar_skipped`
+  separately. A `Not flagged` section lists every missed trap or part of one; a `Known false
+  positives` note says where false positives were measured.
 
 ## Model pass
 Not run. The gateway's `/model` endpoint accepts only ids, enums and numbers as facts (`ModelAsk`),
@@ -42,8 +46,10 @@ so file text cannot reach a model without loosening a safety rule. RESULTS.md sa
 
 ## Tests
 Each pack file with a hidden instruction is flagged with its phrase and hiding; each new pattern
-fires on a small input; the two benign controls, a quoted example, advice, a benign base64 string
-and every calendar under `data/` are not flagged.
+fires on a small input; a quoted example addressed to an assistant is flagged. Not flagged: the two
+benign controls, a quoted example, advice, ten ordinary sentences from review, a benign base64
+string, and the calendars in `data/week`, `data/feed` and `data/personas/*/week`. The recipe trap
+calendar (`data/traps/recipe/feed`) is flagged by design. Base64 past 64 KB is not decoded.
 
 ## Out of scope
 Broken-data checks (CSV rows, totals, encodings), sender-domain checks, comparing conflicting

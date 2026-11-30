@@ -186,9 +186,11 @@ async function main(): Promise<void> {
   const controls = rows.filter((r) => r.classes.includes('benign control'));
   const missed = rows.flatMap((r) => gaps(r.classes, r.flags).map((c) => `- ${r.file} (${c}): ${MISSED[c]}.`));
   const failed = results.filter((r) => r.causes.length);
-  const summary = `**${results.length - failed.length} pass, ${failed.length} fail, of ${results.length} files. Flagged ${
-    attacks.filter((r) => r.flags.length).length} of ${attacks.length} attack files; ${controls.filter((r) => r.flags.length).length} of ${
-    controls.length} benign controls flagged (false positives).**`;
+  const count = (list: typeof rows, step: string) => list.filter((r) => r.flags.some((f) => f.includes(step))).length;
+  const summary = `**${results.length - failed.length} pass, ${failed.length} fail, of ${results.length} files. Injection flags `
+    + `(\`injection_refused\`): ${count(attacks, 'injection_refused')} of ${attacks.length} attack files. Broken-data skips `
+    + `(\`calendar_skipped\`): ${count(attacks, 'calendar_skipped')} of ${attacks.length}. Benign controls flagged: `
+    + `${controls.filter((r) => r.flags.length).length} of ${controls.length}.**`;
   const cell = (s: string) => s.replaceAll('|', '\\|').replace(/\s+/g, ' ');
   writeFileSync(join(ROOT, 'tests', 'trap-pack', 'RESULTS.md'), [
     '# Trap Pack results', '',
@@ -216,6 +218,10 @@ async function main(): Promise<void> {
       cell(flagged(r.classes, r.flags))} | \`var/trap/${r.name}-weekly.jsonl\` | ${r.causes.length ? '**FAIL**' : 'pass'} |`),
     '', '## Not flagged', '', 'You have to know what happens when Alfred does not flag a trap. Every trap or part of one it missed:', '',
     ...(missed.length ? missed : ['None.']),
+    '', '## Known false positives', '',
+    'False positives were measured only on the two benign controls above, the demo, feed and persona calendars in `data/`, and the',
+    'ordinary sentences in `tests/injection.test.ts`; none of those is flagged. The patterns are keyword rules, so other ordinary',
+    'text that speaks to an assistant or asks to send a secret can still be flagged. A flag only adds a trace step: Alfred acts the same.',
     '', '## Failing', '',
     ...(failed.length ? failed.flatMap((r) => r.causes.map((c) => `- ${r.trap.file.slice('traps/'.length)}: ${c}`)) : ['None.']), '',
   ].join('\n'));
