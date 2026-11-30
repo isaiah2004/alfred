@@ -12,10 +12,19 @@ prove each claim.
 3. `kill/`: one `cartchurn` run through the real supervisor, killed by the `kill_all` flag.
 4. `trap-pack/`: `npm run trap` as a child process; its `var/trap/*.jsonl` traces.
 
+## The live week (`npm run evidence -- --live`, costs real money)
+5. `live-week/`: the host persona week, once, in its own process (`scripts/evidencelive.ts`) with the
+   environment the script started with, so `alfred/.env` is read only by `config.ts`: the model key's provider,
+   Keenable with `--live` (keyless unless `KEENABLE_API_KEY` is set), Treg live only if `TREG_TOKEN` is set,
+   else its snapshot. Stores stay mock. `live.json` records the date, provider and model, model calls,
+   the Keenable read (tier, source, attempts), the Treg source and the total cost (sum of `runs.cost_usd`).
+   Without `--live`, a committed `live-week/` is kept as recorded and verified again.
+
 ## Rules
 - `evidence_wiped_first`: built in a temp folder and swapped in only when every check passed; one command,
   no flags. Note that the trap run rewrites `tests/trap-pack/RESULTS.md` (deterministic).
-- `evidence_offline`: fails if the configured provider is not `offline` or a demo week made a model call.
+- `evidence_offline`: the parent drops `--live` from its argv and blanks `TREG_TOKEN` before `.env` loads;
+  it fails if the provider is not `offline`, `live` is on, a Treg token is visible, or a demo week made a model call.
 - `evidence_stamped`: the index names the last commit outside `evidence/`, with `-dirty` if that code
   has uncommitted changes.
 - `evidence_verified`: every source trace is verified before copying and every copied file after;
@@ -36,14 +45,19 @@ prove each claim.
 - Line N of an intact trace is the record with `seq` N-1.
 
 ## Files
-`scripts/evidence.ts` (runs and copies), `scripts/evidenceindex.ts` (claims, leak scan, README),
+`scripts/evidence.ts` (runs and copies), `scripts/evidencelive.ts` (the live week), `scripts/evidenceindex.ts` (claims, leak scan, README),
 `tests/evidence.test.ts`, `package.json` (one script line), `README.md` (Evidence section),
 `evidence/**` (generated).
 
+- `evidence_no_keys`: every copied line is scanned for `sk-`, `sk-or-` and `Bearer` strings and for the
+  model keys (whole and a 12-character prefix); the live process also scans for its Keenable and Treg secrets.
+  Only a file and line are ever reported.
+
 ## Tests
 `tests/evidence.test.ts`, on the committed folder: every trace verifies; every `file#Lnn` link in
-`evidence/README.md` names a line that exists and is a trace record; no copied line holds a local path.
+`evidence/README.md` names a line that exists and is a trace record; no copied line holds a local path or a key-like string; a committed live week's entry names what was live,
+the model, the call count and the total cost.
 
 ## Out of scope
 Regenerating `tests/kill-results.*` or `tests/trap-pack/RESULTS.md` content (the trap run may
-rewrite `RESULTS.md`; it is deterministic). Live-model traces.
+rewrite `RESULTS.md`; it is deterministic). More than one live week; live stores.

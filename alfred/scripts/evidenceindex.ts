@@ -17,10 +17,10 @@ export function readFolder(root: string, dir: string): Trace[] {
 /** An idempotency key as written in a trace: a quoted 32-hex sha256 prefix, never a credential. */
 export const IDEM_KEY = /^"[0-9a-f]{32}"$/;
 
-/** Drive-letter paths (raw or JSON-escaped) and macOS or Linux home folders. */
-const PATH_PATTERNS = [/\b[A-Za-z]:(\\\\|\/)[A-Za-z]/, /\/(Users|home)\/[A-Za-z]/];
+/** Drive-letter paths (raw or JSON-escaped), macOS or Linux home folders, and key-like strings (sk-, sk-or-, Bearer). */
+const PATH_PATTERNS = [/\b[A-Za-z]:(\\\\|\/)[A-Za-z]/, /\/(Users|home)\/[A-Za-z]/, /\bsk-(or-)?[A-Za-z0-9_-]{8,}/i, /\bBearer\s+\S{8,}/i];
 
-/** 1-based line numbers of `text` holding a local path or any of `needles` (case-insensitive). */
+/** 1-based line numbers of `text` holding a local path, a key-like string or any of `needles` (case-insensitive). */
 export function pathLeaks(text: string, needles: string[] = []): number[] {
   const lower = needles.filter(Boolean).flatMap((n) => [n, JSON.stringify(n).slice(1, -1)]).map((n) => n.toLowerCase());
   return text.split('\n').flatMap((line, i) => {
@@ -76,6 +76,19 @@ function shows(t: Trace): string {
   const end = t.records.findLast((r) => r.type === 'run_end');
   const killed = t.records.some((r) => r.type === 'kill') ? '; kill record appended' : '';
   return (end ? `${str(end.data.state)}: ${str(end.data.reason)}` : `last record: ${t.records.at(-1)?.type ?? 'none'}`) + killed;
+}
+
+/** What scripts/evidencelive.ts records about the live week. */
+export interface LiveSummary { date: string; provider: string; model: string; costUsd: number; modelCalls: number; modelCallsFailed: number; keenable: string; treg: string }
+
+/** The live week's entry: what was live, what was a snapshot or saved copy, the model, its calls and the total cost. */
+export function liveBlurb(o: LiveSummary): string {
+  const keenable = `Keenable recipe read with \`--live\` (${o.keenable})`, treg = `Treg market check (${o.treg})`;
+  const live = [`model \`${o.provider}\` / \`${o.model}\`: ${o.modelCalls} model calls, ${o.modelCallsFailed} failed`, ...(o.keenable.includes('keenable') ? [keenable] : []), ...(o.treg.startsWith('token set') ? [treg] : [])];
+  const saved = [...(o.keenable.includes('keenable') ? [] : [keenable]), ...(o.treg.startsWith('token set') ? [] : [treg])];
+  return [`\`npm run evidence -- --live\`, recorded ${o.date}: the host persona's week (a dinner for six with a linked recipe), run once with real integrations.`,
+    `**Live:** ${live.join('; ')}. **Snapshot or saved copy:** ${saved.join('; ') || 'none'}. **Mock:** both stores (no real store is configured).`,
+    `**Total cost:** $${o.costUsd.toFixed(6)}, the sum of every run's recorded cost. All runs: [runs.tsv](live-week/runs.tsv).`].join(' ');
 }
 
 export function readme(o: { commit: string; date: string; sections: Section[]; claims: string[]; bytes: number }): string {
