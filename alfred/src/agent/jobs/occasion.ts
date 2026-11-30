@@ -72,7 +72,9 @@ async function cart(rt: AgentRuntime, env: JobEnv, s: State, index: number, toda
   }
   const planned = planCarts({ needs, candidates, memory: {}, caps: env.caps });
   const staged = [];
-  for (const c of planned.carts) {
+  // While the week's session is open its picks rewrite the store carts (update_cart), which would silently drop this one.
+  const weekOpen = ['ready', 'approved', 'partial', 'failed'].includes(String((env.db.latestWeekSession() as { status?: unknown } | undefined)?.status));
+  for (const c of weekOpen ? [] : planned.carts) {
     const held = await rt.call(`${c.storeId}.get_cart`, {}, 'check the store cart is free before an occasion cart');
     const lines = held.ok ? z.object({ lines: z.array(z.unknown()).default([]) }).safeParse(held.result).data?.lines : undefined;
     if (!lines || lines.length > 0) { rt.step('store_cart_busy', { storeId: c.storeId, rule: 'store_cart_busy' }); continue; }
@@ -80,7 +82,7 @@ async function cart(rt: AgentRuntime, env: JobEnv, s: State, index: number, toda
   }
   if (!staged.length) { // back to the plans, to choose again once a busy store cart (an unapproved session) clears
     save(env, { ...s, status: 'planned' });
-    rt.step('occasion_cart_empty', { occasionId: s.id, reason: planned.carts.length ? 'the store carts are busy with another session; approve it, then choose again' : 'nothing arrives a day early within the budget' });
+    rt.step('occasion_cart_empty', { occasionId: s.id, reason: weekOpen ? "your week's carts are still open; approve your week, then choose again" : planned.carts.length ? 'the store carts are busy with another session; approve it, then choose again' : 'nothing arrives a day early within the budget' });
     return { state: 'completed', reason: 'no occasion cart' };
   }
   const session: Session = { id: `mid_occ_${s.date}`, runId: rt.runId, weekStart: today, status: 'ready', needs, adjustments: planned.adjustments,

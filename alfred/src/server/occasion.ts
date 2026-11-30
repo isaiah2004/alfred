@@ -3,12 +3,19 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
 import type { Db } from '../core/db.ts';
 import { OCCASION_KEY, OccasionState, nudgeText } from '../domain/occasion.ts';
+import { Session } from '../domain/schemas.ts';
 
 const MAX_BODY_BYTES = 4096;
 const ChooseBody = z.object({ plan: z.number().int().min(0).max(2) }).strict();
 export type StartOccasionRun = (params: { mode: 'plan' | 'cart'; plan?: number }) => Promise<unknown>;
 
-const read = (db: Db) => { try { return OccasionState.parse(JSON.parse(db.getControl(OCCASION_KEY) ?? 'null')); } catch { return undefined; } };
+/** The occasion; a cart that can no longer go through (failed, or its store cart changed) goes back to the plans, to choose again. */
+function read(db: Db) {
+  let s; try { s = OccasionState.parse(JSON.parse(db.getControl(OCCASION_KEY) ?? 'null')); } catch { return undefined; }
+  const cart = s.status === 'cart_ready' && s.sessionId ? Session.safeParse(db.getSession(s.sessionId)).data : undefined;
+  if (cart && (cart.status === 'failed' || cart.results.some((r) => r.status === 'failed' || r.status === 'needs_reapproval'))) db.setControl(OCCASION_KEY, JSON.stringify(s = { ...s, status: 'planned' }));
+  return s;
+}
 
 async function body(req: IncomingMessage): Promise<unknown> {
   let size = 0;
