@@ -11,6 +11,7 @@ import { TraceWriter } from '../core/trace.ts';
 import type { StoreConfig } from '../domain/stores.ts';
 import { GatewayClient, ModelAnswer, ModelAsk } from '../proc/gatewayclient.ts';
 import { recipeTool } from './recipes.ts';
+import { PlanArgs } from '../domain/occasion.ts';
 import { PriceBook, storeTools } from './storetools.ts';
 import { tregTools } from './tregtools.ts';
 
@@ -89,6 +90,8 @@ export class AgentRuntime {
     const gateway = new GatewayClient(start.gatewayUrl, runId, start.capability);
     for (const tool of [...storeTools(gateway, start.stores, this.prices), ...tregTools(gateway)]) registry.register(tool);
     registry.register(recipeTool(gateway));
+    registry.register({ name: 'occasion.plan', kind: 'read', dependency: 'planner', description: 'the gateway plans an occasion: typed plans only',
+      args: PlanArgs, timeoutMs: 25_000, retries: 0, execute: (args, ctx) => gateway.occasionPlan(args, ctx.signal) });
     this.costBudgetUsd = cfg.costBudgetUsd;
     if (cfg.model) {
       // No retries: a repeated model call spends twice. The gateway's own timeout is shorter.

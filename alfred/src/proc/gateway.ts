@@ -24,6 +24,7 @@ import { monotonicMs } from './clock.ts';
 import { createProvider, type ModelProvider } from './model.ts';
 import { ModelPort } from './modelport.ts';
 import { recipePort } from './recipeport.ts';
+import { createPlanWriter, planOccasion, type PlanWriter } from './occasionport.ts';
 import { callStore, toOrderStatus, toStoreCart, upstreamError } from './storereply.ts';
 import { NO_TREG, tregPort, type TregPort } from './treg.ts';
 
@@ -42,6 +43,8 @@ export interface GatewayOptions {
   startMock?: StartMock;
   /** Holds the model key; the entrypoint builds it with `createProvider`, tests inject a fake. */
   modelProvider?: ModelProvider;
+  /** Writes occasion plans; it only plans, never touching a token. */
+  planWriter?: PlanWriter;
   treg?: TregPort;
   /** Called when a write is accepted and again when it finishes. */
   onWrite?: (record: WriteRecord) => void;
@@ -100,7 +103,7 @@ export class Gateway {
     this.models = new ModelPort(o.modelProvider, this.db);
     this.server = createServer(async (req, res) => {
       const reply = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
-      if (req.method !== 'POST' || !['/call', '/model', '/recipe'].includes(req.url ?? '')) return void reply(404, {});
+      if (req.method !== 'POST' || !['/call', '/model', '/recipe', '/occasion-plan'].includes(req.url ?? '')) return void reply(404, {});
       try {
         reply(200, { ok: true, result: await this.handle(req) });
       } catch (e) {
@@ -171,6 +174,7 @@ export class Gateway {
     if (req.url !== '/call') {
       // A model call spends money and a page fetch reaches the web, so each faces the same checks as a write, again just before it is sent.
       const lease = this.leaseFor(runId, capability), admit = () => { this.leaseFor(runId, capability); this.assertRunning(runId); };
+      if (req.url === '/occasion-plan') return planOccasion(this.o.planWriter, (id, usd) => this.db.addCost(id, usd), runId, json, lease.abort.signal, admit);
       return req.url === '/model' ? this.models.ask(runId, lease.tokens, json, lease.abort.signal, admit) : recipePort(this.o, this.db).read(runId, json, lease.abort.signal, admit);
     }
     const body = CallBody.safeParse(json);
@@ -275,7 +279,7 @@ function serve(): void {
   process.on('message', async (m: GatewayCommand) => {
     if (m.type === 'init') {
       try {
-        gateway = new Gateway({ ...m.options, modelProvider: createProvider(m.llm), treg: tregPort(m.llm, m.options.storesPath), approvalSecret: Buffer.from(m.approvalSecret, 'hex'), onWrite: (record) => send({ kind: 'write', record }) });
+        gateway = new Gateway({ ...m.options, modelProvider: createProvider(m.llm), planWriter: createPlanWriter(m.llm), treg: tregPort(m.llm, m.options.storesPath), approvalSecret: Buffer.from(m.approvalSecret, 'hex'), onWrite: (record) => send({ kind: 'write', record }) });
         await gateway.start();
         send({ kind: 'ready', port: gateway.port });
       } catch (e) {

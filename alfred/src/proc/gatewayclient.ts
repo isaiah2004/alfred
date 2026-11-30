@@ -44,6 +44,11 @@ export class GatewayClient {
     return this.post('/recipe', args, signal);
   }
 
+  /** Asks the gateway to plan an occasion; only typed plans (or `keyless`) come back. */
+  occasionPlan(args: unknown, signal: AbortSignal): Promise<unknown> {
+    return this.post('/occasion-plan', args, signal);
+  }
+
   private async post(path: string, body: unknown, signal: AbortSignal): Promise<unknown> {
     let reply: z.infer<typeof Reply>;
     try {
