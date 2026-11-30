@@ -138,3 +138,5 @@
 }
 @keyframes sheet-up { from { opacity: 0; transform: translateY(24px); } }
 @keyframes fade-in { from { opacity: 0; } }
+/* ?capture=1 (the `capture` class on <html>): no Details for nerds link anywhere. */
+.capture a[href^="/classic"], .capture .nerds, .capture .side-nerds { display: none !important; }
