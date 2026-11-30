@@ -4,6 +4,7 @@ import { cpSync, globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { mergeNeeds, readRecipes } from '../src/agent/recipes.ts';
 import { AgentRuntime } from '../src/agent/runtime.ts';
 import { ROOT } from '../src/config.ts';
 import { Db } from '../src/core/db.ts';
@@ -12,6 +13,7 @@ import { readTrace, verifyTrace } from '../src/core/trace.ts';
 import { parseIcs } from '../src/domain/calendar.ts';
 import { parseNutrition } from '../src/domain/nutrition.ts';
 import { SavedCopy, extractRecipe, isTopic } from '../src/domain/recipe.ts';
+import type { Need, WeekInputs } from '../src/domain/schemas.ts';
 import { parseStores } from '../src/domain/stores.ts';
 import { Gateway } from '../src/proc/gateway.ts';
 import { RecipePort } from '../src/proc/recipeport.ts';
@@ -162,4 +164,18 @@ test('a calendar event keeps its URL only when it is a web link, and its descrip
   assert.equal(parseIcs(ics(['URL:https://example.com/dal'])).events[0]!.url, 'https://example.com/dal');
   assert.equal(parseIcs(ics(['URL:javascript:alert(1)'])).events[0]!.url, undefined);
   assert.equal(parseIcs(ics(['DESCRIPTION:recipe at https://example.com/dal'])).events[0]!.url, undefined);
+});
+
+test('two events linking one recipe add up under both reasons, and an amount in a unit the list cannot take is named, not a second line', async () => {
+  const reader = new RecipePort({ dataDir: DATA, addCost: () => {} });
+  const rt = { step: () => {}, call: async (_name: string, args: unknown) => ({ ok: true as const, result: await reader.read('run1', args, signal, () => {}) }) };
+  const event = (id: string, title: string, start: string) => ({ id, title, start, end: start, url: SAVED_URL, guests: 4 });
+  const inputs = { weekStart: '2026-11-30', diet: { householdSize: 2 }, calendar: [event('a', 'Lunch', '2026-12-01'), event('b', 'Dinner', '2026-12-05')] } as unknown as WeekInputs;
+  const { needs } = await readRecipes(rt, inputs, () => false);
+  const chickpeas = needs.find((n) => n.item === 'kabuli_chana')!;
+  assert.equal(chickpeas.qty, 1600);
+  assert.match(chickpeas.reason, /^Lunch on 2026-12-01: .*; Dinner on 2026-12-05: /);
+  const list: Need[] = [{ id: 'need_pantry_ghee', source: 'pantry', item: 'ghee', qty: 1, unit: 'pc', perishable: false, reason: 'the pantry is low' }];
+  mergeNeeds(list, [{ id: 'need_recipe_ghee', source: 'calendar', item: 'ghee', qty: 34, unit: 'g', perishable: false, reason: 'Dinner' }]);
+  assert.deepEqual(list.map((n) => [n.id, n.qty, n.reason]), [['need_pantry_ghee', 1, 'the pantry is low; Dinner (34 g, not added: the list counts it in pc)']]);
 });

@@ -1,5 +1,5 @@
 // Recipe links on calendar events. The gateway reads each page and quarantines it; what comes back is ids and
-// numbers, which become needs, plus the short ingredient lines it could not match, which become questions.
+// numbers, which become needs, plus fixed topics for the lines it could not match, which become questions.
 import type { ToolOutcome } from '../core/runner.ts';
 import type { ToolSpec } from '../core/tools.ts';
 import { PIECE_G, RecipeArgs, RecipeReading } from '../domain/recipe.ts';
@@ -51,14 +51,16 @@ export async function readRecipes(rt: RecipeRt, inputs: WeekInputs, perishable: 
     const { tier, costUsd, attempts, contentHash, serves, servesStated } = read.data;
     rt.step('recipe_read', { eventId: event.id, url: event.url, source, label, tier, costUsd, attempts, contentHash, serves, servesStated, guests,
       lines: lines.length, questions: unmatched.length });
+    const why = `${event.title} on ${event.start}: the linked recipe for ${guests}${servesStated ? '' : ` (the page gives no serving count; it is taken as ${serves})`}, ${label}`;
     for (const l of lines) {
-      const id = `need_recipe_${l.ingredientId}`;
-      needs.set(id, { id, source: 'calendar', item: l.ingredientId, qty: (needs.get(id)?.qty ?? 0) + l.qty, unit: l.unit, perishable: perishable(l.ingredientId),
-        reason: `${event.title} on ${event.start}: the linked recipe for ${guests}${servesStated ? '' : ` (the page gives no serving count; it is taken as ${serves})`}, ${label}` });
+      const id = `need_recipe_${l.ingredientId}`, before = needs.get(id);
+      needs.set(id, { id, source: 'calendar', item: l.ingredientId, qty: (before?.qty ?? 0) + l.qty, unit: l.unit, perishable: perishable(l.ingredientId),
+        reason: before ? `${before.reason}; ${why}` : why });
     }
-    for (const line of unmatched) {
-      questions.push({ id: `dec_recipe_${questions.length + 1}`, kind: 'taste', topic: line, options: [], rule: 'recipe_line_unmatched', status: 'pending',
-        reason: `The recipe for ${event.title} lists "${line}", which Alfred could not match to something it can buy in a known amount. Add it yourself, or skip it.` });
+    // A topic is a fixed word, a catalogue name or a line number: never the page's own text.
+    for (const topic of unmatched) {
+      questions.push({ id: `dec_recipe_${questions.length + 1}`, kind: 'taste', topic, options: [], rule: 'recipe_line_unmatched', status: 'pending',
+        reason: `The recipe for ${event.title} lists ${topic}, in an amount Alfred cannot buy without guessing. Add it yourself, or skip it.` });
     }
   }
   return { needs: [...needs.values()], questions };
@@ -67,13 +69,18 @@ export async function readRecipes(rt: RecipeRt, inputs: WeekInputs, perishable: 
 /**
  * Adds recipe needs to the week's list. A need for an item already on it raises that need instead: two needs for
  * one item would put one product on two cart lines, which the store merges, and the approved cart would differ.
+ * When the units differ and cannot be converted, the existing need is kept and its reason names the recipe's amount.
  */
 export function mergeNeeds(into: Need[], extra: Need[]): void {
   for (const need of extra) {
     const same = into.find((n) => n.item === need.item && n.source !== 'wishlist' && n.source !== 'gift');
+    if (!same) {
+      into.push(need);
+      continue;
+    }
     // A list that counts the item in pieces gets the recipe's grams as whole pieces, by the extractor's own weights.
-    const qty = same?.unit === need.unit ? need.qty : same?.unit === 'pc' && need.unit === 'g' && PIECE_G[need.item] ? Math.ceil(need.qty / PIECE_G[need.item]!) : undefined;
-    if (!same || qty === undefined) into.push(need);
-    else Object.assign(same, { qty: same.qty + qty, reason: `${same.reason}; ${need.reason}`, perishable: same.perishable || need.perishable });
+    const qty = same.unit === need.unit ? need.qty : same.unit === 'pc' && need.unit === 'g' && PIECE_G[need.item] ? Math.ceil(need.qty / PIECE_G[need.item]!) : undefined;
+    const reason = qty === undefined ? `${same.reason}; ${need.reason} (${need.qty} ${need.unit}, not added: the list counts it in ${same.unit})` : `${same.reason}; ${need.reason}`;
+    Object.assign(same, { qty: same.qty + (qty ?? 0), reason, perishable: same.perishable || need.perishable });
   }
 }

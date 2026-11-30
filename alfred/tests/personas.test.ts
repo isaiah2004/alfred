@@ -112,10 +112,13 @@ test('host persona scales the week for six guests, buys the linked Saturday reci
   assert.match(need('onion').reason, /; Dinner for six at home on 2026-12-05: the linked recipe for 6/);
   assert.ok(w.session.carts.some((c) => c.lines.some((l) => l.needId === 'need_recipe_kabuli_chana')));
   for (const c of w.session.carts) assert.equal(new Set(c.lines.map((l) => l.productId)).size, c.lines.length, `one line per product at ${c.storeId}`);
-  // Lines the page has that Alfred cannot match or measure are questions for you, not guesses.
+  // Lines the page has that Alfred cannot match or measure are questions for you, named by a fixed topic, never page text.
   const asked = w.session.decisions.filter((d) => d.rule === 'recipe_line_unmatched');
-  assert.deepEqual(asked.map((d) => [d.topic, d.status, d.options.length]), [['5cm piece of ginger', 'pending', 0], ['½ tsp ground cumin', 'pending', 0],
-    ['1 ½ tsp amchoor powder (optional)', 'pending', 0], ['½ small pack coriander leaves, to serve', 'pending', 0]]);
+  assert.deepEqual(asked.map((d) => [d.topic, d.status, d.options.length]), [['ginger', 'pending', 0], ['cumin', 'pending', 0], ['amchoor', 'pending', 0], ['coriander leaves', 'pending', 0]]);
+  assert.equal(asked[0]!.reason, 'The recipe for Dinner for six at home lists ginger, in an amount Alfred cannot buy without guessing. Add it yourself, or skip it.');
+  // The dinner's ingredients still fit the caps: each Sunday order under the per-order cap, all of them under the weekly one.
+  assert.ok(w.session.carts.every((c) => c.total <= w.caps.perStore && c.total <= HARD_CAP_PER_ORDER_INR), JSON.stringify(w.session.carts.map((c) => c.total)));
+  assert.ok(w.total <= w.caps.combo && w.total <= HARD_CAP_PER_WEEK_INR, `₹${w.total} this week`);
 });
 
 test('saver persona trims the wishlist under a tight cap, then the Wednesday deal opens a mid-week approval it can afford', async (t) => {
