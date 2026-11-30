@@ -2,7 +2,7 @@
 import type { Bus, BusEvent } from '../core/bus.ts';
 import type { Db } from '../core/db.ts';
 import { ToolError, asToolError } from '../core/errors.ts';
-import { activeMandate, dueAsks, latestMandate, linkToken, raiseAsk, revokeMandate, settleAsk, signMandate, untracedRevokes, usedBy, type Mandate } from '../core/mandatedb.ts';
+import { activeMandate, dueAsks, latestMandate, raiseAsk, revokeMandate, revokeTokens, settleAsk, signMandate, untracedRevokes, usedBy, type Mandate } from '../core/mandatedb.ts';
 import { rememberedPicks } from '../core/tastedb.ts';
 import { TraceWriter } from '../core/trace.ts';
 import { newId } from '../core/util.ts';
@@ -86,7 +86,7 @@ export function createMandates(o: { db: Db; bus: Bus; tracesDir: string; caps: {
           if (breaks.length) return void write('mandate_refused', { sessionId, mandateId: m.id, breaks, asks: 'user', expiresAt });
           write('mandate_check', { sessionId, mandateId: m.id, ap2: 'cart_mandate', fits: true, used: usedBy(db, m.id), budget: m.rules.budget });
           return `mandate:${m.id}`;
-        }, (ids) => ids.forEach((t) => linkToken(db, t, m.id)));
+        });
         if (!s.results.length) return; // refused, or not ours to buy: it asks
         if (!settled(s)) return void write('mandate_checkout_failed', { sessionId, mandateId: m.id, reason: s.results.map((r) => r.detail ?? r.status).join('; '), asks: 'user' });
         settleAsk(db, sessionId);
@@ -112,7 +112,8 @@ export function createMandates(o: { db: Db; bus: Bus; tracesDir: string; caps: {
       const s = Session.safeParse(db.getSession(ask.sessionId)).data;
       settleAsk(db, ask.sessionId);
       if (!s || !['ready', 'approved', 'failed'].includes(s.status) || settled(s)) continue;
-      db.saveSession({ ...s, status: 'expired' });
+      // Expired, and every token it still holds revoked with it.
+      db.tx(() => { db.saveSession({ ...s, status: 'expired' }); revokeTokens(db, s.results.flatMap((r) => (r.tokenId ? [r.tokenId] : []))); });
       traced('midweek', (write) => write('midweek_expired', { sessionId: s.id, raisedAt: iso(ask.raisedAt), expiredAt: iso(o.now()), reason: 'Nobody answered, so nothing was bought.' }));
     }
   };

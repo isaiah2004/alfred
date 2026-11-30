@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { revokeOnKill } from './mandatedb.ts';
+import { killLatch } from './mandatedb.ts';
 
 export type RunState =
   | 'running'
@@ -176,8 +176,8 @@ export class Db {
       'INSERT INTO control(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at',
       key, value, new Date().toISOString(),
     );
-    // The kill switch revokes every mandate in the same transaction, from any path (CLI, dashboard, supervisor).
-    if (key === 'kill_all' && value === 'on') this.tx(() => { write(); revokeOnKill(this); });
+    // The kill switch revokes every mandate in its own write, from any path; the latch lands even if that fails.
+    if (key === 'kill_all' && value === 'on') killLatch(this, write);
     else write();
   }
   getControl(key: string): string | undefined {

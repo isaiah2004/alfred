@@ -50,7 +50,7 @@ npm start                        # judge portal at http://127.0.0.1:4317, Ctrl-C
 
 ## What the demo shows
 
-A week from Sunday 29 November 09:00 IST to the next Sunday, through the real supervisor, gateway, scheduler, mock stores and checkout. A demo stand-in (`demo_standin` in the trace) approves Sunday's session for you, answering each open gift choice with its first option, and signs the 7-day mandate. It never approves anything mid-week: a mid-week cart is bought only if it fits the mandate, and otherwise waits for you.
+A week from Sunday 29 November 09:00 IST to the next Sunday, through the real supervisor, gateway, scheduler, mock stores and checkout. A demo stand-in (`demo_standin` in the trace) approves Sunday's session for you, answering each open gift choice with its first option, and signs the 7-day mandate. It never approves a mid-week request: a mid-week top-up that fits the signed mandate is bought under the mandate, with no tap, and anything else waits for you.
 
 | Simulated time | What happens |
 |---|---|

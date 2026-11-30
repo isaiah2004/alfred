@@ -33,14 +33,24 @@ const parse = (r: Row | undefined): Mandate | undefined => r && {
 /** How many times the kill switch has been turned on: a mandate signed before the last kill is never active. */
 const killEpoch = (db: Db): number => Number(db.getControl('kill_epoch') ?? 0);
 
-/** In `Db.setControl`'s kill transaction: bump the kill epoch, revoke every active mandate (`revoked_at` waits for the trace). */
-export function revokeOnKill(db: Db): void {
-  db.run("INSERT INTO control(key,value,updated_at) VALUES('kill_epoch','1',?) ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1, updated_at=excluded.updated_at", new Date().toISOString());
-  table(db).run("UPDATE mandates SET status='revoked', revoked_by='kill_switch' WHERE status='active'");
+const bumpEpoch = (db: Db): void => void db.run("INSERT INTO control(key,value,updated_at) VALUES('kill_epoch','1',?) ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1, updated_at=excluded.updated_at", new Date().toISOString());
+const revokeAll = (db: Db): void => void table(db).run("UPDATE mandates SET status='revoked', revoked_by='kill_switch' WHERE status='active'");
+export function revokeOnKill(db: Db): void { bumpEpoch(db); revokeAll(db); }
+
+/**
+ * `Db.setControl`'s kill write: the latch, the epoch and every mandate's revoke in one transaction (`revoked_at` waits
+ * for the trace). The latch never depends on mandate code: if that throws, it lands with the epoch alone, or by itself.
+ */
+export function killLatch(db: Db, write: () => void, revoke = revokeOnKill): void {
+  try { db.tx(() => { write(); revoke(db); }); } catch {
+    try { db.tx(() => { write(); bumpEpoch(db); }); } catch { write(); }
+  }
 }
 
 /** Mandates the kill switch revoked that no trace records yet; each is stamped `at` as it is returned. */
 export function untracedRevokes(db: Db, at: number): Mandate[] {
+  // One a failed kill write left active is retired by the epoch already; revoke it for the record.
+  table(db).run("UPDATE mandates SET status='revoked', revoked_by='kill_switch' WHERE status='active' AND epoch<?", killEpoch(db));
   const rows = table(db).all<Row>("SELECT * FROM mandates WHERE status='revoked' AND revoked_at IS NULL");
   for (const r of rows) db.run('UPDATE mandates SET revoked_at=? WHERE id=?', at, r.id);
   return rows.map((r) => parse({ ...r, revoked_at: at })!);
@@ -108,3 +118,5 @@ export const raiseAsk = (db: Db, sessionId: string, at: number, expiresAt: numbe
 export const dueAsks = (db: Db, at: number): Array<{ sessionId: string; raisedAt: number; expiresAt: number }> =>
   table(db).all('SELECT session_id AS sessionId, raised_at AS raisedAt, expires_at AS expiresAt FROM midweek_asks WHERE expires_at<=? ORDER BY expires_at', at);
 export const settleAsk = (db: Db, sessionId: string): void => void table(db).run('DELETE FROM midweek_asks WHERE session_id=?', sessionId);
+/** Revokes the tokens an expired request still holds, so none of them can check out. */
+export const revokeTokens = (db: Db, ids: string[]): void => ids.forEach((id) => db.run("UPDATE tokens SET status='revoked' WHERE id=? AND status='active'", id));

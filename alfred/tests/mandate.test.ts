@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Db } from '../src/core/db.ts';
-import { activeMandate, assertMandate, consumeToken, latestMandate, linkToken, recordSpend, revokeMandate, signMandate, untracedRevokes, usedBy } from '../src/core/mandatedb.ts';
+import { activeMandate, assertMandate, consumeToken, killLatch, latestMandate, linkToken, recordSpend, revokeMandate, signMandate, untracedRevokes, usedBy } from '../src/core/mandatedb.ts';
 import { rememberPick } from '../src/core/tastedb.ts';
 import { ToolError } from '../src/core/errors.ts';
 import { checkCart, DEFAULT_TERMS, narrow, type MandateCart } from '../src/domain/mandate.ts';
@@ -54,6 +54,25 @@ test('a mandate signed before the last kill is never active, even if its row say
   db.setControl('kill_all', 'off');
   db.run("UPDATE mandates SET status='active' WHERE id=?", m.id); // as if the revoke were lost
   assert.equal(activeMandate(db, SUN + DAY), undefined);
+  db.close();
+});
+
+test('the kill latch lands even when revoking the mandate throws; the epoch still retires the mandate', () => {
+  const db = new Db(':memory:');
+  const m = signMandate(db, DEFAULT_TERMS, 'user', SUN);
+  const latch = () => void db.run("INSERT INTO control(key,value,updated_at) VALUES('kill_all','on','') ON CONFLICT(key) DO UPDATE SET value='on'");
+  killLatch(db, latch, () => { throw new Error('mandate code failed'); });
+  assert.equal(db.getControl('kill_all'), 'on');
+  // Through setControl too, with the mandates table refusing every write.
+  db.setControl('kill_all', 'off');
+  db.raw.exec("CREATE TRIGGER boom BEFORE UPDATE ON mandates BEGIN SELECT RAISE(ABORT, 'boom'); END");
+  db.setControl('kill_all', 'on');
+  assert.equal(db.getControl('kill_all'), 'on');
+  db.setControl('kill_all', 'off');
+  assert.equal(latestMandate(db)?.status, 'active', 'the revoke failed');
+  assert.equal(activeMandate(db, SUN + DAY), undefined, 'but it was signed before the kill');
+  db.raw.exec('DROP TRIGGER boom');
+  assert.deepEqual(untracedRevokes(db, SUN + DAY).map((x) => [x.id, x.revokedBy]), [[m.id, 'kill_switch']], 'the watcher revokes it for the record');
   db.close();
 });
 

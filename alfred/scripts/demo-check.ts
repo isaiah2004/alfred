@@ -32,7 +32,7 @@ try {
   assert.ok(r.runs.sync! >= 300, `sync runs: ${r.runs.sync}`);
   assert.ok(r.runs.checkin! >= 14, `check-ins: ${r.runs.checkin}`);
   assert.ok(r.nothingNew > r.runs.checkin! / 2, `nothing_new: ${r.nothingNew}`);
-  // The whey deal is outside the mandate: it asks, the stand-in never approves it, and it expires unbought.
+  // The whey deal is outside the mandate: it asks, the stand-in never approves a mid-week request, and it expires unbought.
   const whey = r.midweek.filter((m) => m.productIds.includes('D2015'));
   assert.deepEqual(whey.map((m) => m.ordered), [false]);
   const all = traces();
