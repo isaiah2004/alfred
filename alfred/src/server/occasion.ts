@@ -23,13 +23,15 @@ export async function handleOccasion(req: IncomingMessage, res: ServerResponse, 
   const send = (status: number, value: unknown) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(value)); return true; };
   const action = req.method === 'POST' ? /^\/api\/occasion\/(plan|dismiss|choose)$/.exec(url.pathname)?.[1] : undefined;
   if (!(req.method === 'GET' && url.pathname === '/api/occasion') && !action) return false;
-  const s = read(o.db);
-  if (!action) return send(200, { occasion: s && s.status !== 'dismissed' ? { ...s, nudge: nudgeText(s) } : null });
+  if (!action) { const s = read(o.db); return send(200, { occasion: s && s.status !== 'dismissed' ? { ...s, nudge: nudgeText(s) } : null }); }
   if (['cross-site', 'same-site'].includes(String(req.headers['sec-fetch-site']))) return send(403, { error: 'cross-site request refused' });
   const parsed = action === 'choose' ? ChooseBody.safeParse(await body(req)) : undefined;
   if (parsed && !parsed.success) return send(400, { error: 'invalid body' });
+  // Read after the last await, so the status checked is the one set below in the same tick: two clicks start one run.
+  const s = read(o.db);
   if (!s) return send(404, { error: 'no occasion is coming up' });
-  const allowed = action === 'choose' ? s.status === 'planned' && parsed!.data!.plan < (s.plans?.length ?? 0) : s.status === 'noticed' || s.status === 'planned';
+  // One paid plan per nudge; dismiss always works, so a run that died mid-step never leaves the card stuck.
+  const allowed = action === 'choose' ? s.status === 'planned' && parsed!.data!.plan < (s.plans?.length ?? 0) : action === 'plan' ? s.status === 'noticed' : s.status !== 'dismissed';
   if (!allowed) return send(409, { error: `the occasion is ${s.status}` });
   if (action === 'dismiss') { o.db.setControl(OCCASION_KEY, JSON.stringify({ ...s, status: 'dismissed' })); return send(200, { ok: true }); }
   if (!o.start) return send(503, { error: 'planning is not wired yet' });
