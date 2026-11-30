@@ -50,7 +50,8 @@ async function plan(rt: AgentRuntime, env: JobEnv, s: State, today: string): Pro
   const modelPlans = reply?.source === 'model' ? reply.plans?.flatMap((p) => Plan.safeParse(p).data ?? []) : undefined;
   const source = modelPlans && modelPlans.length >= 2 ? 'model' : 'keyless';
   const plans = source === 'model' ? modelPlans! : [keylessPlan(person, s.budget)];
-  const kept = save(env, { ...s, status: 'planned', source, plans });
+  const why = source === 'keyless' ? (reply?.why ?? (r.ok ? 'unreadable_reply' : 'gateway_refused')).slice(0, 60) : undefined;
+  const kept = save(env, { ...s, status: 'planned', source, plans, ...(why && { why }) });
   rt.step('plan_proposed', { occasionId: s.id, source, model: reply?.model ?? 'none', costUsd: reply?.costUsd ?? 0, ...(source === 'keyless' && { why: reply?.why ?? (r.ok ? 'unreadable_reply' : 'gateway_refused') }),
     plans: plans.map((p) => ({ theme: p.theme, items: p.items.map((i) => `${i.category}:${i.term}`), split: p.split })) });
   return kept ? { state: 'completed', reason: `${plans.length} ${source} plan${plans.length === 1 ? '' : 's'}`, usedModel: source === 'model' } : { ...DISMISSED, usedModel: source === 'model' };

@@ -53,3 +53,16 @@ test('the model answers with a list split, which becomes the record split; an un
   const over = await planOccasion(reply({ plans: [wire('a', listed), wire('b', twice)] }), ledger().add, 'r8', 4000, body, signal, () => {});
   assert.deepEqual([over.source, over.why], ['keyless', 'invalid_output']);
 });
+
+test('a long or punctuated term is normalised to what a store takes; one with no letters still falls back', async () => {
+  const reply = (output: unknown): PlanWriter => async () => ({ output, costUsd: 0.001, model: 'm', tokens: 500 });
+  const listed = [{ category: 'dinner_ingredients', amount: 2000 }];
+  const withTerm = (term: string) => ({ theme: 'A Kerala dinner at home for the two of you', reason: 'She loves it.', split: listed, items: [{ category: 'dinner_ingredients', term }] });
+  const long = await planOccasion(reply({ plans: [withTerm('Kerala-style vegetarian dinner ingredients'), withTerm('jasmine')] }), ledger().add, 'r9', 4000, body, signal, () => {});
+  assert.equal(long.source, 'model');
+  const p = long.plans![0] as { theme: string; items: Array<{ term: string }> };
+  assert.equal(p.items[0]!.term, 'kerala style vegetarian dinner');
+  assert.ok(p.theme.length <= 40 && !p.theme.endsWith(' '));
+  const symbols = await planOccasion(reply({ plans: [withTerm('$$$ 123 !!!'), withTerm('jasmine')] }), ledger().add, 'r10', 4000, body, signal, () => {});
+  assert.deepEqual([symbols.source, symbols.why], ['keyless', 'invalid_output']);
+});

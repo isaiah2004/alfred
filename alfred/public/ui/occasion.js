@@ -47,7 +47,7 @@ function render(o) {
   const body = {
     noticed: `<div class="occasion-actions" style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-primary" data-act="plan">Plan it</button><button class="btn btn-secondary" data-act="dismiss">Not this time</button></div>`,
     planning: '<p>Planning…</p>',
-    planned: `<div style="font-size:13px;color:var(--muted,#667085)">${o.source === 'model' ? 'Plans from the planner model' : 'No planner model: the usual gift shortlist'}</div>${(o.plans ?? []).map(planHtml).join('')}`,
+    planned: `<div style="font-size:13px;color:var(--muted,#667085)">${o.source === 'model' ? 'Plans from the planner model' : o.why && o.why !== 'no_model' ? 'The planner model gave no usable answer: the usual gift shortlist' : 'No planner model: the usual gift shortlist'}</div>${(o.plans ?? []).map(planHtml).join('')}`,
     chosen: '<p>Finding things that arrive a day early…</p>',
     cart_ready: '<p><strong>The occasion cart is ready.</strong> It is waiting for your approval with the top-ups.</p>',
   }[o.status] ?? '';

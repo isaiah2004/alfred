@@ -45,19 +45,35 @@ export const modelPlans = (budget: number) => z.object({ plans: z.array(Plan).mi
  * key constraint (`propertyNames`), so the model never saw which categories exist. `fromWire` turns it into a `Plan`'s record.
  */
 const WireSplit = z.array(z.object({ category: ItemCategory, amount: z.number().int().nonnegative() }).strict()).min(1).max(4);
-export const wirePlans = z.object({ plans: z.array(Plan.extend({ split: WireSplit })).min(2).max(3) }).strict();
-/** The model's reply with each wire split folded into a record; anything else passes through for the strict parse to judge. */
+/**
+ * Text lengths and the term's pattern are not enforced by structured output either, so the wire takes any strings and
+ * `fromWire` normalises them; the strict `Plan` parse still decides. A store only ever sees a term of [a-z ]{2,30}.
+ */
+export const wirePlans = z.object({ plans: z.array(z.object({ theme: z.string(), reason: z.string(), split: WireSplit,
+  items: z.array(z.object({ category: ItemCategory, term: z.string() }).strict()).min(1).max(5) }).strict()).min(2).max(3) }).strict();
+/** Cut at the last word boundary that fits. */
+const fit = (s: string, max: number): string => {
+  const t = s.replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max + 1).lastIndexOf(' ');
+  return (cut > 0 ? t.slice(0, cut) : t.slice(0, max)).trim();
+};
+/** A search term as a store takes it: lowercase letters and spaces, at most 30 characters. */
+export const searchTerm = (s: string): string => fit(s.toLowerCase().replace(/[^a-z ]+/g, ' '), 30);
+/** The model's reply normalised: wire split folded into a record, text fitted. Anything else passes through for the strict parse to judge. */
 export function fromWire(output: unknown): unknown {
   const wire = wirePlans.safeParse(output);
   if (!wire.success) return output;
-  return { plans: wire.data.plans.map((p) => ({ ...p, split: p.split.reduce<Record<string, number>>((a, x) => ({ ...a, [x.category]: (a[x.category] ?? 0) + x.amount }), {}) })) };
+  return { plans: wire.data.plans.map((p) => ({ theme: fit(p.theme, 40), reason: fit(p.reason, 120),
+    split: p.split.reduce<Record<string, number>>((a, x) => ({ ...a, [x.category]: (a[x.category] ?? 0) + x.amount }), {}),
+    items: p.items.map((i) => ({ category: i.category, term: searchTerm(i.term) })) })) };
 }
 
 /** What the job keeps between the nudge, the plans and the choice. */
 export const OccasionState = z.object({
   id: z.string(), kind: OccasionKind, date: z.string(), name: z.string(), budget: z.number(),
   status: z.enum(['noticed', 'dismissed', 'planning', 'planned', 'chosen', 'cart_ready']),
-  source: z.enum(['model', 'keyless']).optional(), plans: z.array(Plan).optional(), chosen: z.number().int().optional(), sessionId: z.string().optional(),
+  source: z.enum(['model', 'keyless']).optional(), why: z.string().max(60).optional(), plans: z.array(Plan).optional(), chosen: z.number().int().optional(), sessionId: z.string().optional(),
 });
 export type OccasionState = z.infer<typeof OccasionState>;
 export const daysUntil = (date: string, today: string) => Math.round((Date.parse(date) - Date.parse(today)) / DAY_MS);
