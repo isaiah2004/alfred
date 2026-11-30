@@ -130,6 +130,6 @@ export function optionalKeys(): Array<{ name: string; enables: string; set: bool
  * The dashboard guard accepts exactly this name besides the loopback ones.
  */
 export function forwardedHost(port: number): string | undefined {
-  const name = process.env.CODESPACE_NAME, domain = process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN;
+  const name = process.env.CODESPACE_NAME?.trim().toLowerCase(), domain = process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN?.trim().toLowerCase();
   return name && domain ? `${name}-${port}.${domain}` : undefined;
 }

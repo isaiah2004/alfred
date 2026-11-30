@@ -85,7 +85,9 @@ export function dashboardUrl(port: number): string {
 
 /** alfred start [--port N] : runs Alfred until Ctrl-C, then stops everything cleanly. */
 export async function start(args: string[]): Promise<number> {
-  const port = parsePort(parseArgs({ args, options: { port: { type: 'string' } } }).values.port);
+  let raw: string | undefined;
+  try { raw = parseArgs({ args, options: { port: { type: 'string' } } }).values.port; } catch { console.error('usage: alfred start [--port N]'); return 2; }
+  const port = parsePort(raw);
   if (Number.isNaN(port)) { console.error('--port must be a whole number from 0 to 65535'); return 2; }
   // Held for the whole run, so the first Ctrl-C shuts down cleanly; a second exits at once if that hangs.
   let interrupted!: () => void;
