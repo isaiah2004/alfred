@@ -105,8 +105,13 @@ test('host persona scales the week for six guests, buys the linked Saturday reci
   // Saturday's dinner links a recipe: offline, its saved copy, scaled from four servings to six guests.
   const read = w.steps.find((s) => s.title === 'recipe_read')!.data!;
   assert.deepEqual([read.source, read.label, read.tier, read.costUsd, read.guests, read.lines, read.questions], ['saved_copy', 'saved copy of 2026-11-30', 'offline', 0, 6, 11, 4]);
-  assert.deepEqual(w.session.needs.filter((n) => n.id.startsWith('need_recipe_')).slice(0, 2).map((n) => [n.item, n.qty]), [['kabuli_chana', 1200], ['onion', 675]]);
+  const need = (item: string) => w.session.needs.find((n) => n.item === item)!;
+  assert.deepEqual([need('kabuli_chana').id, need('kabuli_chana').qty], ['need_recipe_kabuli_chana', 1200]);
+  // An item the list already has is raised, not added twice: 675 g of onion is 5 more pieces on the pantry's need.
+  assert.equal(need('onion').id, 'need_pantry_onion');
+  assert.match(need('onion').reason, /; Dinner for six at home on 2026-12-05: the linked recipe for 6/);
   assert.ok(w.session.carts.some((c) => c.lines.some((l) => l.needId === 'need_recipe_kabuli_chana')));
+  for (const c of w.session.carts) assert.equal(new Set(c.lines.map((l) => l.productId)).size, c.lines.length, `one line per product at ${c.storeId}`);
   // Lines the page has that Alfred cannot match or measure are questions for you, not guesses.
   const asked = w.session.decisions.filter((d) => d.rule === 'recipe_line_unmatched');
   assert.deepEqual(asked.map((d) => [d.topic, d.status, d.options.length]), [['5cm piece of ginger', 'pending', 0], ['½ tsp ground cumin', 'pending', 0],

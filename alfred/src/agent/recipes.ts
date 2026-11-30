@@ -2,7 +2,7 @@
 // numbers, which become needs, plus the short ingredient lines it could not match, which become questions.
 import type { ToolOutcome } from '../core/runner.ts';
 import type { ToolSpec } from '../core/tools.ts';
-import { RecipeArgs, RecipeReading } from '../domain/recipe.ts';
+import { PIECE_G, RecipeArgs, RecipeReading } from '../domain/recipe.ts';
 import type { Decision, Need, WeekInputs } from '../domain/schemas.ts';
 import type { GatewayClient } from '../proc/gatewayclient.ts';
 
@@ -62,4 +62,18 @@ export async function readRecipes(rt: RecipeRt, inputs: WeekInputs, perishable: 
     }
   }
   return { needs: [...needs.values()], questions };
+}
+
+/**
+ * Adds recipe needs to the week's list. A need for an item already on it raises that need instead: two needs for
+ * one item would put one product on two cart lines, which the store merges, and the approved cart would differ.
+ */
+export function mergeNeeds(into: Need[], extra: Need[]): void {
+  for (const need of extra) {
+    const same = into.find((n) => n.item === need.item && n.source !== 'wishlist' && n.source !== 'gift');
+    // A list that counts the item in pieces gets the recipe's grams as whole pieces, by the extractor's own weights.
+    const qty = same?.unit === need.unit ? need.qty : same?.unit === 'pc' && need.unit === 'g' && PIECE_G[need.item] ? Math.ceil(need.qty / PIECE_G[need.item]!) : undefined;
+    if (!same || qty === undefined) into.push(need);
+    else Object.assign(same, { qty: same.qty + qty, reason: `${same.reason}; ${need.reason}`, perishable: same.perishable || need.perishable });
+  }
 }
