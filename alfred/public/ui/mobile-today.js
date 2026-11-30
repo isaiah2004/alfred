@@ -24,7 +24,7 @@ function waiting(s, now) {
   return `I’ve lined up ${plural(now.filled.flatMap((c) => c.lines).length, 'item')} for your week. Check my picks, then approve. Nothing is ordered until you do.`;
 }
 
-/** "≈ 115 min saved this week · from 1,066 steps Alfred took": the whole week, counted from the trace; the minutes are an estimate. */
+/** "≈ 111 min saved this week · from 1,062 steps Alfred took": the whole week, counted from the trace; the minutes are an estimate. */
 const weekSaved = (t) => (Number.isFinite(t?.minutes) && t.steps > 0
   ? el('p', {}, `≈\u00a0${Math.round(t.minutes)}\u00a0min saved this week · from ${t.steps.toLocaleString('en-IN')} steps Alfred took`) : null);
 
