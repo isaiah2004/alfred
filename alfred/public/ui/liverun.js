@@ -35,7 +35,8 @@ export function liveRun(events, runs = [], pinned = []) {
   const [state, tone] = STATES[row?.state] ?? (isRunning ? STATES.running : STATES.completed);
   return {
     runId, job, running: isRunning, state, tone,
-    partial: !recent.some((e) => e.runId === runId && e.type === 'run_started'),
+    // Every run writes run_start to its trace; a checkout started from the session publishes no run_started.
+    partial: !recent.some((e) => e.runId === runId && /^(run_started|trace\.run_start)$/.test(e.type)),
     step: activitySteps(mine).at(-1)?.text ?? (isRunning ? `${workingOn(job)}…` : 'Finished.'),
     toolCalls: mine.filter((e) => e.type === 'trace.tool_call').length,
     lastCall: typeof last?.tool === 'string' ? `${callName(last.tool, STORES)}${isPaid(last.tool) ? `: ${paidOutcome(last)}` : last.ok ? '' : ': failed'}` : null,

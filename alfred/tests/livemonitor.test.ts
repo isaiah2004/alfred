@@ -97,4 +97,6 @@ test('the live run shows its current step, tool calls, decisions and a cost that
 test('a run whose start has left the window says its counts are only what is in view, and a nameless call is not named', () => {
   const run = liveRun([ev('trace.tool_call', {}, 'long'), ev('trace.tool_result', { ok: true }, 'long')], [{ id: 'long', state: 'running', cost_usd: 0 }]);
   assert.deepEqual([run.partial, run.toolCalls, run.lastCall, run.step], [true, 1, null, 'Working on it…']);
+  const checkout = liveRun([ev('trace.run_start', { job: 'checkout' }, 'c'), ev('trace.tool_call', { tool: 'instamart.checkout' }, 'c')], [{ id: 'c', state: 'running', kind: 'checkout' }]);
+  assert.deepEqual([checkout.partial, checkout.job, checkout.step], [false, 'checkout', 'Placing your order…']);
 });
