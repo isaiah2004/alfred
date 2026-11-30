@@ -15,7 +15,8 @@ function read(db: Db) {
   const cart = s.status === 'cart_ready' && s.sessionId ? Session.safeParse(db.getSession(s.sessionId)).data : undefined;
   // Never once any store took an order: choosing again would be a second purchase.
   const stuck = cart && !cart.results.some((r) => r.status === 'submitted') && (cart.status === 'failed' || cart.results.some((r) => r.status === 'failed' || r.status === 'needs_reapproval'));
-  if (stuck) db.setControl(OCCASION_KEY, JSON.stringify(s = { ...s, status: 'planned' }));
+  // The dead cart leaves the pending top-ups, so it isn't shown as a mid-week top-up waiting for you.
+  if (stuck) { db.saveSession({ ...cart, status: 'expired' }); db.setControl(OCCASION_KEY, JSON.stringify(s = { ...s, status: 'planned' })); }
   return s;
 }
 
@@ -37,7 +38,7 @@ export async function handleOccasion(req: IncomingMessage, res: ServerResponse, 
     // What the occasion cart actually ordered, store by store, so the card can say so instead of "waiting for your approval".
     const cart = s?.status === 'cart_ready' && s.sessionId ? Session.safeParse(o.db.getSession(s.sessionId)).data : undefined;
     const ordered = (cart?.results ?? []).filter((r) => r.status === 'submitted').map((r) => ({ storeId: r.storeId, total: cart!.carts.find((c) => c.storeId === r.storeId)?.total ?? 0 }));
-    const missed = ordered.length ? cart!.carts.filter((c) => !ordered.some((x) => x.storeId === c.storeId)).map((c) => c.storeId) : [];
+    const missed = ordered.length ? cart!.results.filter((r) => r.status === 'failed').map((r) => r.storeId) : [];
     return send(200, { occasion: s && s.status !== 'dismissed' ? { ...s, nudge: nudgeText(s), ...(ordered.length && { ordered, missed }) } : null });
   }
   if (['cross-site', 'same-site'].includes(String(req.headers['sec-fetch-site']))) return send(403, { error: 'cross-site request refused' });
