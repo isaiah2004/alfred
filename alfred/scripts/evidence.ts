@@ -135,7 +135,8 @@ try {
   scanLeaks(sections);
   const files = sections.flatMap((s) => s.traces.map((t) => join(OUT, t.file)));
   const bytes = files.reduce((n, f) => n + statSync(f).size, 0);
-  const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
+  // The code that made the traces: the last commit outside evidence/, not an earlier evidence commit.
+  const commit = execFileSync('git', ['log', '-1', '--format=%h', '--', '.', ':!evidence'], { cwd: ROOT, encoding: 'utf8' }).trim();
   const text = readme({ commit, date: new Date().toISOString().slice(0, 10), sections, bytes,
     claims: claims(sections[0]!.traces, sections[1]!.traces, sections[2]!.traces) });
   writeFileSync(join(OUT, 'README.md'), text);
