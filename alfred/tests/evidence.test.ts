@@ -5,7 +5,7 @@ import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { ROOT } from '../src/config.ts';
 import { readTrace, verifyTrace } from '../src/core/trace.ts';
-import { IDEM_KEY, pathLeaks } from '../scripts/evidenceindex.ts';
+import { IDEM_KEY, liveBlurb, pathLeaks } from '../scripts/evidenceindex.ts';
 
 const DIR = join(ROOT, 'evidence');
 const traces = readdirSync(DIR, { recursive: true, withFileTypes: true })
@@ -40,6 +40,15 @@ test('the leak scan finds drive, home and named paths and key-like strings in tr
   assert.deepEqual(pathLeaks(text, ['someone']), [1, 2, 4, 5, 6]);
 });
 
+test('the live week entry calls an integration live only if every source was live', () => {
+  const o = { date: 'd', provider: 'p', model: 'm', costUsd: 0, modelCalls: 1, modelCallsFailed: 0, keenable: 'no recipe read', treg: 'token set; live, snapshot' };
+  const text = liveBlurb(o);
+  assert.match(text, /\*\*Snapshot or saved copy:\*\* Treg market check \(token set; live, snapshot\)\./);
+  assert.match(text, /\*\*Not called this week:\*\* Keenable recipe read with `--live` \(no recipe read\)\./);
+  assert.ok(!text.includes('Keenable read.'), 'claims a Keenable read');
+  assert.match(liveBlurb({ ...o, keenable: 'keyless, keenable, 1 attempt(s)', treg: 'token set; live' }), /\*\*Live:\*\* [^*]*Keenable[^*]*Treg[^*]*\*\*Snapshot or saved copy:\*\* none\./);
+});
+
 test('committed evidence pads only 32-hex idemKeys, where secret scanners do not read them as keys', () => {
   for (const t of traces) {
     for (const [, gap, value] of readFileSync(t, 'utf8').matchAll(/"idemKey"(\s*:\s*)([^,}]*)/g)) {
@@ -49,9 +58,15 @@ test('committed evidence pads only 32-hex idemKeys, where secret scanners do not
 });
 
 test('a committed live week says what was live, the model, its calls and the total cost', () => {
-  if (!traces.some((t) => t.includes(join(DIR, 'live-week')))) return;
+  const weekTraces = traces.filter((t) => t.includes(join(DIR, 'live-week')));
+  if (!weekTraces.length) return;
   const live = JSON.parse(readFileSync(join(DIR, 'live-week', 'live.json'), 'utf8'));
-  assert.ok(live.provider !== 'offline' && live.modelCalls >= 0 && live.costUsd >= 0, JSON.stringify(live));
+  assert.ok(live.provider !== 'offline', JSON.stringify(live));
+  // Recounted from the committed traces: the model calls that succeeded, and every tool result's recorded cost.
+  const results = weekTraces.flatMap((t) => readTrace(t)).filter((r) => r.type === 'tool_result');
+  assert.equal(results.filter((r) => String(r.data.tool).startsWith('model.') && r.data.ok === true).length, live.modelCalls);
+  const cost = results.reduce((n, r) => n + Number((r.data.result as { costUsd?: number } | undefined)?.costUsd ?? 0), 0);
+  assert.ok(Math.abs(cost - live.costUsd) < 1e-9, `traces cost ${cost}, live.json ${live.costUsd}`);
   const readme = readFileSync(join(DIR, 'README.md'), 'utf8');
   for (const want of ['## Live week', '**Live:**', '**Snapshot or saved copy:**', '**Total cost:**', live.model]) assert.ok(readme.includes(want), want);
 });

@@ -81,14 +81,20 @@ function shows(t: Trace): string {
 /** What scripts/evidencelive.ts records about the live week. */
 export interface LiveSummary { date: string; provider: string; model: string; costUsd: number; modelCalls: number; modelCallsFailed: number; keenable: string; treg: string }
 
+/** Live only if every source is the live one; not called if there are none; a snapshot or saved copy otherwise. */
+const bucket = (sources: string[], live: string): 'live' | 'saved' | 'unused' => !sources.length ? 'unused' : sources.every((s) => s === live) ? 'live' : 'saved';
+
 /** The live week's entry: what was live, what was a snapshot or saved copy, the model, its calls and the total cost. */
 export function liveBlurb(o: LiveSummary): string {
-  const keenable = `Keenable recipe read with \`--live\` (${o.keenable})`, treg = `Treg market check (${o.treg})`;
-  const tregBucket = o.treg.endsWith('no Treg call') ? 'unused' : /;.*\blive\b/.test(o.treg) ? 'live' : 'saved';
-  const live = [`model \`${o.provider}\` / \`${o.model}\`: ${o.modelCalls} model calls, ${o.modelCallsFailed} failed`, ...(o.keenable.includes('keenable') ? [keenable] : []), ...(tregBucket === 'live' ? [treg] : [])];
-  const saved = [...(o.keenable.includes('keenable') ? [] : [keenable]), ...(tregBucket === 'saved' ? [treg] : [])];
-  return [`\`npm run evidence -- --live\`, recorded ${o.date}: the host persona's week (a dinner for six with a linked recipe), run once with real integrations.`,
-    `**Live:** ${live.join('; ')}. **Snapshot or saved copy:** ${saved.join('; ') || 'none'}.${tregBucket === 'unused' ? ` **Not called this week:** ${treg}.` : ''} **Mock:** both stores (no real store is configured).`,
+  // live.json: keenable is "<tier>, <source>, <n> attempt(s)" or "no recipe read"; treg is "<token>; <sources>" or "<token>; no Treg call".
+  const keen = { text: `Keenable recipe read with \`--live\` (${o.keenable})`, at: bucket(o.keenable === 'no recipe read' ? [] : [o.keenable.split(', ')[1] ?? ''], 'keenable') };
+  const sources = o.treg.split('; ')[1] ?? '';
+  const treg = { text: `Treg market check (${o.treg})`, at: bucket(sources === 'no Treg call' ? [] : sources.split(', '), 'live') };
+  const where = (at: string) => [keen, treg].filter((x) => x.at === at).map((x) => x.text);
+  const live = [`model \`${o.provider}\` / \`${o.model}\`: ${o.modelCalls} model calls, ${o.modelCallsFailed} failed`, ...where('live')];
+  const realKeenable = keen.at === 'live' ? ` and a real ${o.keenable.startsWith('keyless') ? 'keyless ' : ''}Keenable read` : '';
+  return [`\`npm run evidence -- --live\`, recorded ${o.date}: the host persona's week (a dinner for six with a linked recipe), run once with a real model${realKeenable}.`,
+    `**Live:** ${live.join('; ')}. **Snapshot or saved copy:** ${where('saved').join('; ') || 'none'}.${where('unused').length ? ` **Not called this week:** ${where('unused').join('; ')}.` : ''} **Mock:** both stores (no real store is configured).`,
     `**Total cost:** $${o.costUsd.toFixed(6)}, the sum of every run's recorded cost. All runs: [runs.tsv](live-week/runs.tsv).`].join(' ');
 }
 

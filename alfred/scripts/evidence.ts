@@ -6,7 +6,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statS
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { basename, join } from 'node:path';
 import { runDemo } from '../src/commands/demo.ts';
-import { apiKeyFor, loadConfig, ROOT, tregToken, type Config } from '../src/config.ts';
+import { apiKeyFor, keenableKey, loadConfig, loadEnv, ROOT, tregToken, type Config } from '../src/config.ts';
 import { listTraces, readTrace, verifyTrace, type TraceRecord } from '../src/core/trace.ts';
 import { withTimeout } from '../src/core/reliability.ts';
 import { sleep } from '../src/core/util.ts';
@@ -14,12 +14,16 @@ import { Supervisor } from '../src/proc/supervisor.ts';
 import { claims, IDEM_KEY, liveBlurb, pathLeaks, readFolder, readme, type Section } from './evidenceindex.ts';
 
 const LIVE = process.argv.includes('--live');
-// The live week runs in its own process with this environment; config reads --live from argv and Treg goes live
-// on a token alone, so this process drops both before .env is loaded and its offline weeks never see them.
+// The live week runs in its own process with this environment, from before .env is read; it reads .env itself.
 const liveEnv = { ...process.env };
+// This process and the children of its offline runs (the gateway among them) inherit its environment, so it must
+// hold no key: config reads --live from argv, so that goes; .env is read here, every model, Keenable and Treg key
+// is kept only in SECRETS (for the leak scan), and each variable holding one is deleted before any run starts.
 process.argv = process.argv.filter((a) => a !== '--live');
 process.env.ALFRED_PROVIDER = 'offline';
-process.env.TREG_TOKEN = '';
+loadEnv();
+const SECRETS = [...(['anthropic', 'openai', 'google', 'openrouter'] as const).map(apiKeyFor), keenableKey(), tregToken()].flatMap((s) => s?.trim() || []);
+for (const [k, v] of Object.entries(process.env)) if (v && SECRETS.includes(v.trim())) delete process.env[k];
 const FINAL = join(ROOT, 'evidence');
 /** Built here and swapped in only when everything passed. */
 const work = mkdtempSync(join(tmpdir(), 'alfred-evidence-'));
@@ -116,8 +120,7 @@ function trapPack(): void {
 
 /** Fails on any copied line holding this machine's paths or user name. Never redacts: that would break the chain. */
 function scanLeaks(sections: Section[]): void {
-  const keys = (['anthropic', 'openai', 'google', 'openrouter'] as const).flatMap((p) => apiKeyFor(p) ?? []).flatMap((k) => [k, k.slice(0, 12)]);
-  const needles = [homedir(), tmpdir(), ROOT, userInfo().username.length >= 4 ? userInfo().username : '', ...keys];
+  const needles = [homedir(), tmpdir(), ROOT, userInfo().username.length >= 4 ? userInfo().username : '', ...SECRETS.flatMap((k) => [k, k.slice(0, 12)])];
   const leaks = sections.flatMap((s) => s.traces.flatMap((t) => pathLeaks(readFileSync(join(OUT, t.file), 'utf8'), needles).map((n) => `${t.file}:${n}`)));
   if (leaks.length) throw new Error(`evidence: local paths, the user name or key-like strings in ${leaks.slice(0, 10).join(', ')}; not committing (redacting would break the hash chain)`);
 }
@@ -126,7 +129,7 @@ function scanLeaks(sections: Section[]): void {
 function liveWeek(): void {
   console.log('evidence: live-week (host persona week with a real model and Keenable)');
   const varDir = join(work, 'live');
-  const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(ROOT, 'scripts', 'evidencelive.ts'), varDir, '--live'], { cwd: ROOT, stdio: 'inherit', env: liveEnv });
+  const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(ROOT, 'scripts', 'evidencelive.ts'), varDir, '--live'], { cwd: ROOT, stdio: 'inherit', env: { ...liveEnv, TREG_TOKEN: '' } });
   if (r.status !== 0) throw new Error(`evidence: the live week exited ${String(r.status)}`);
   copyRuns(join(varDir, 'traces'), 'live-week', true);
   cpSync(join(varDir, 'live.json'), join(OUT, 'live-week', 'live.json'));

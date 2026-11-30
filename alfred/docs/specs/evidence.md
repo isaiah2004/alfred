@@ -15,15 +15,16 @@ prove each claim.
 ## The live week (`npm run evidence -- --live`, costs real money)
 5. `live-week/`: the host persona week, once, in its own process (`scripts/evidencelive.ts`) with the
    environment the script started with, so `alfred/.env` is read only by `config.ts`: the model key's provider,
-   Keenable with `--live` (keyless unless `KEENABLE_API_KEY` is set), Treg live only if `TREG_TOKEN` is set,
-   else its snapshot. Stores stay mock. `live.json` records the date, provider and model, model calls,
+   Keenable with `--live` (keyless unless `KEENABLE_API_KEY` is set). The parent passes `TREG_TOKEN` blank,
+   so Treg is never live in this week. Stores stay mock. `live.json` records the date, provider and model, model calls,
    the Keenable read (tier, source, attempts), the Treg source and the total cost (sum of `runs.cost_usd`).
    Without `--live`, a committed `live-week/` is kept as recorded and verified again.
 
 ## Rules
 - `evidence_wiped_first`: built in a temp folder and swapped in only when every check passed; one command,
   no flags. Note that the trap run rewrites `tests/trap-pack/RESULTS.md` (deterministic).
-- `evidence_offline`: the parent drops `--live` from its argv and blanks `TREG_TOKEN` before `.env` loads;
+- `evidence_offline`: the parent drops `--live` from its argv, reads `.env`, keeps every model, Keenable and Treg
+  key only for the leak scan and deletes each variable holding one, so no offline run or child it forks sees a key;
   it fails if the provider is not `offline`, `live` is on, a Treg token is visible, or a demo week made a model call.
 - `evidence_stamped`: the index names the last commit outside `evidence/`, with `-dirty` if that code
   has uncommitted changes.
@@ -54,8 +55,8 @@ prove each claim.
 
 ## Tests
 `tests/evidence.test.ts`, on the committed folder: every trace verifies; every `file#Lnn` link in
-`evidence/README.md` names a line that exists and is a trace record; no copied line holds a local path or a key-like string; a committed live week's entry names what was live,
-the model, the call count and the total cost.
+`evidence/README.md` names a line that exists and is a trace record; no copied line holds a local path or a key-like string; a committed live week's model call count and total cost
+match its traces; an integration is called live only if every source it used was live.
 
 ## Out of scope
 Regenerating `tests/kill-results.*` or `tests/trap-pack/RESULTS.md` content (the trap run may

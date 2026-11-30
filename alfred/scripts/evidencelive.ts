@@ -1,5 +1,6 @@
-// The live week for `npm run evidence -- --live`: the host persona's week with a real model, a real keyless
-// Keenable read and Treg live only if its token is set. Its own process, so the offline weeks never see a key.
+// The live week for `npm run evidence -- --live`: the host persona's week with a real model and a real Keenable
+// read (keyless unless KEENABLE_API_KEY is set). The parent blanks TREG_TOKEN, so Treg is never live here. It runs
+// in its own process, with the environment the parent started with; the parent's own environment holds no key.
 //   node scripts/evidencelive.ts <varDir> --live
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
