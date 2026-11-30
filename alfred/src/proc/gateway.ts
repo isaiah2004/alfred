@@ -15,7 +15,7 @@ import { CLOCK_MARK, followClock } from '../core/clock.ts';
 import { Db } from '../core/db.ts';
 import { ToolError, asToolError } from '../core/errors.ts';
 import { ApprovalTokens } from '../core/tokens.ts';
-import { sha256 } from '../core/util.ts';
+import { readJson, sha256 } from '../core/util.ts';
 import type { StoreCart } from '../domain/schemas.ts';
 import { parseStores, type Capability, type StoreConfig } from '../domain/stores.ts';
 import { start as startDealsmart } from '../stores/dealsmart/server.ts';
@@ -23,13 +23,14 @@ import { start as startInstamart } from '../stores/instamart/server.ts';
 import { monotonicMs } from './clock.ts';
 import { createProvider, type ModelProvider } from './model.ts';
 import { ModelPort } from './modelport.ts';
-import { readJsonBody } from './requestbody.ts';
+import { recipePort } from './recipeport.ts';
 import { callStore, toOrderStatus, toStoreCart, upstreamError } from './storereply.ts';
 import { NO_TREG, tregPort, type TregPort } from './treg.ts';
 
 const MOCK_DEV_TOKEN = 'mock-local-dev-token';
 const UPSTREAM_TIMEOUT_MS = 8000;
 const DRAIN_MS = 1500;
+const MAX_BODY_BYTES = 256_000;
 
 export interface GatewayOptions {
   storesPath: string;
@@ -99,7 +100,7 @@ export class Gateway {
     this.models = new ModelPort(o.modelProvider, this.db);
     this.server = createServer(async (req, res) => {
       const reply = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
-      if (req.method !== 'POST' || (req.url !== '/call' && req.url !== '/model')) return void reply(404, {});
+      if (req.method !== 'POST' || !['/call', '/model', '/recipe'].includes(req.url ?? '')) return void reply(404, {});
       try {
         reply(200, { ok: true, result: await this.handle(req) });
       } catch (e) {
@@ -165,12 +166,12 @@ export class Gateway {
   }
 
   private async handle(req: IncomingMessage): Promise<unknown> {
-    const json = await readJsonBody(req);
+    const json = await readJson(req, MAX_BODY_BYTES, 'INVALID_ARGS', 'request body');
     const [runId, capability] = [String(req.headers['x-alfred-run']), String(req.headers['x-alfred-capability'])];
-    if (req.url === '/model') {
-      const lease = this.leaseFor(runId, capability);
-      // A model call spends money, so it faces the same checks as a write, again just before it is sent.
-      return this.models.ask(runId, lease.tokens, json, lease.abort.signal, () => { this.leaseFor(runId, capability); this.assertRunning(runId); });
+    if (req.url !== '/call') {
+      // A model call spends money and a page fetch reaches the web, so each faces the same checks as a write, again just before it is sent.
+      const lease = this.leaseFor(runId, capability), admit = () => { this.leaseFor(runId, capability); this.assertRunning(runId); };
+      return req.url === '/model' ? this.models.ask(runId, lease.tokens, json, lease.abort.signal, admit) : recipePort(this.o, this.db).read(runId, json, lease.abort.signal, admit);
     }
     const body = CallBody.safeParse(json);
     if (!body.success) throw new ToolError('INVALID_ARGS', 'expected { tool, args }');

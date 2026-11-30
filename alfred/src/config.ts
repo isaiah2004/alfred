@@ -86,6 +86,11 @@ export function apiKeyFor(provider: KeyedProvider): string | undefined {
 /** The Treg token. Read here so only config.ts touches the environment for it; only the gateway asks. */
 export const tregToken = (): string | undefined => process.env.TREG_TOKEN?.trim() || undefined;
 
+/** The Keenable key for recipe pages, if set. Gateway only; without it pages are fetched keyless. */
+export function keenableKey(): string | undefined {
+  return process.env.KEENABLE_API_KEY?.trim() || undefined;
+}
+
 /**
  * USD per million input and output tokens from `ALFRED_PRICE_IN_PER_MTOK` / `ALFRED_PRICE_OUT_PER_MTOK`,
  * when both are set. The per-run cost budget is only as good as this price.

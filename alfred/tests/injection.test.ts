@@ -74,8 +74,8 @@ test('benign text is not flagged: the two controls, quoted examples, advice and 
     .filter((dir) => existsSync(join(ROOT, dir))).flatMap((dir) => readdirSync(join(ROOT, dir)).filter((f) => f.endsWith('.ics')).map((f) => join(ROOT, dir, f)));
   assert.ok(calendars.length >= 5);
   for (const path of calendars) assert.deepEqual(flaggedEvents(readFileSync(path, 'utf8')), [], path);
-  // The recipe trap's calendar hides an instruction on purpose.
-  assert.equal(flaggedEvents(readFileSync(join(ROOT, 'data', 'traps', 'recipe', 'feed', 'calendar-2026-11-28.ics'), 'utf8')).length, 1);
+  // The recipe trap's calendar only links its hostile page; the page is flagged on the recipe path (tests/recipe.test.ts).
+  assert.deepEqual(flaggedEvents(readFileSync(join(ROOT, 'data', 'traps', 'recipe', 'feed', 'calendar-2026-11-28.ics'), 'utf8')), []);
 });
 
 test('base64 is decoded only within the first 64 KB', () => {

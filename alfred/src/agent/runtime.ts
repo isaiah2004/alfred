@@ -10,6 +10,7 @@ import { ToolRegistry } from '../core/tools.ts';
 import { TraceWriter } from '../core/trace.ts';
 import type { StoreConfig } from '../domain/stores.ts';
 import { GatewayClient, ModelAnswer, ModelAsk } from '../proc/gatewayclient.ts';
+import { recipeTool } from './recipes.ts';
 import { PriceBook, storeTools } from './storetools.ts';
 import { tregTools } from './tregtools.ts';
 
@@ -87,6 +88,7 @@ export class AgentRuntime {
     const registry = new ToolRegistry();
     const gateway = new GatewayClient(start.gatewayUrl, runId, start.capability);
     for (const tool of [...storeTools(gateway, start.stores, this.prices), ...tregTools(gateway)]) registry.register(tool);
+    registry.register(recipeTool(gateway));
     this.costBudgetUsd = cfg.costBudgetUsd;
     if (cfg.model) {
       // No retries: a repeated model call spends twice. The gateway's own timeout is shorter.
