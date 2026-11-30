@@ -23,6 +23,7 @@
     "kill": "node --disable-warning=ExperimentalWarning src/cli.ts kill",
     "killtest": "node --disable-warning=ExperimentalWarning scripts/killtest.ts",
     "trap": "node --disable-warning=ExperimentalWarning scripts/trap.ts",
+    "evidence": "node --disable-warning=ExperimentalWarning scripts/evidence.ts",
     "test": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 \"tests/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "secrets": "node scripts/secret-scan.mjs --all",
